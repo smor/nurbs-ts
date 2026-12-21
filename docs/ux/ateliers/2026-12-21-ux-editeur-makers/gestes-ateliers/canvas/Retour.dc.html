@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Revenir à Imaginer sans rien perdre</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.col{flex:1;background:#fff;border:1.5px solid #c9c9c9;border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.col h3{margin:0;font-size:18px}
+.col li{font-size:13.5px;line-height:1.4;margin-bottom:6px}
+.col ul{margin:0;padding-left:18px}
+.pl{border-radius:14px;padding:12px 16px;font-size:14px;line-height:1.35;background:#fff;border:1.5px solid #c9c9c9}
+.pl b{display:block;font-size:16px}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; padding: 30px 40px; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column; gap: 16px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.05">On peut revenir à Imaginer à tout moment : l'atelier suit</h1>
+<div style="display: flex; align-items: stretch; gap: 12px">
+<div class="pl" style="flex: 1; border-color: #2a6fdb"><b style="color: #1f5fc4">Imaginer</b>La recette : la forme, ses cotes, ses textes. La seule source de la pièce.</div>
+<div style="align-self: center; font-size: 26px; color: #555">⇄</div>
+<div class="pl" style="flex: 1; border-color: #2e8b57"><b style="color: #1f6b41">Fabriquer</b>Pour chaque atelier, une préparation posée sur la recette : machine, matériau, pose, couleurs, rangement.</div>
+<div style="align-self: center; font-size: 26px; color: #555">→</div>
+<div class="pl" style="flex: 1"><b>Les fichiers</b>SVG pour Ruby, 3MF avec ses couleurs et ses pauses, notice, fiche animateur.</div>
+</div>
+<div style="background: #fff6ea; border: 2px solid #d9822b; border-radius: 14px; padding: 12px 16px; display: flex; align-items: center; gap: 14px">
+<svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="#d9822b" stroke-width="3"></circle><path d="M20 10v13M20 28v2" stroke="#d9822b" stroke-width="3.5" stroke-linecap="round"></path></svg>
+<div style="flex: 1; font-size: 15px; line-height: 1.4"><b>La lampe a changé dans Imaginer : l'abat-jour fait 20 mm de plus.</b><br>Les 4 plaques sont rangées à nouveau, ta disposition du pied est gardée. Une plaque ne tient plus dans le bois 600 × 400.</div>
+<span style="background: #a85d14; color: #fff; border-radius: 999px; padding: 10px 16px; font-weight: 700">Prendre une plaque 800 × 500</span>
+<span style="border: 1.5px solid #222; border-radius: 999px; padding: 9px 16px; font-weight: 600">Voir le changement</span>
+</div>
+<div style="display: flex; gap: 14px; flex-grow: 1">
+<div class="col" style="border-top: 5px solid #2e8b57">
+<h3>Ce que l'atelier garde</h3>
+<ul>
+<li>La machine choisie pour chaque pièce, le matériau, l'ajustement des encoches.</li>
+<li>La pose sur le plateau d'impression, tant que la face posée existe.</li>
+<li>Les couleurs peintes sur les faces qui existent encore.</li>
+</ul>
+</div>
+<div class="col" style="border-top: 5px solid #2a6fdb">
+<h3>Ce qu'il refait tout seul</h3>
+<ul>
+<li>Le rangement des plaques sur le bois, puis le temps et la matière.</li>
+<li>Les encoches à la nouvelle épaisseur quand on change de bois.</li>
+<li>Les pauses de couleur : les bandes sont des fractions de la hauteur, elles suivent la pièce.</li>
+</ul>
+</div>
+<div class="col" style="border-top: 5px solid #d9822b">
+<h3>Ce qu'il te demande</h3>
+<ul>
+<li>Une face peinte a disparu : où remettre sa couleur ?</li>
+<li>Une plaque ne tient plus sur le bois : plus grand, ou couper en deux ?</li>
+<li>La pose conseillée a changé : garder la tienne ou prendre la nouvelle ?</li>
+</ul>
+</div>
+</div>
+<div style="display: flex; gap: 14px; font-size: 13px; line-height: 1.4">
+<div style="flex: 1; color: #1f5fc4; border-left: 3px solid #2a6fdb; padding-left: 8px">Règle : un atelier ne change jamais la forme en silence. Ce qui ajoute de la matière (encoches, tenons de centrage) devient une étape de la recette, visible dans Imaginer.</div>
+<div style="flex: 1; color: #1f5fc4; border-left: 3px solid #2a6fdb; padding-left: 8px">Pour les avancés : dans « Regarder dedans », chaque atelier est un nœud de sortie au bout du graphe, avec ses réglages en entrée.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

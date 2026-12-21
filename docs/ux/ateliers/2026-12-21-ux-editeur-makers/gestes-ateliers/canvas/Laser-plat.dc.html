@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier laser : à plat et assembler</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.rk{background-color:#efe9df;background-image:radial-gradient(#cbbfae 1.6px,transparent 1.7px);background-size:16px 16px;border-radius:16px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.tl{background:#fff;border:1.5px solid #c9c9c9;border-radius:12px;padding:8px 10px;display:flex;gap:9px;align-items:center;font-size:13.5px;font-weight:600}
+.tl i{width:30px;height:30px;border-radius:8px;background:#f0f0ee;display:block;flex:none}
+.tl.on{border-color:#d9822b;background:#fff6ea}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #eee}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column">
+<div style="height: 60px; background: #fff; border-bottom: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 14px; padding: 0 20px">
+<b style="font-size: 17px">Lampe mixte</b>
+<div style="display: flex; background: #f0f0ee; border-radius: 999px; padding: 4px">
+<span style="padding: 6px 16px; font-weight: 600; font-size: 14px; color: #555">Imaginer</span>
+<span style="background: #2e8b57; color: #fff; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px">Fabriquer</span>
+</div>
+<span style="background: #fbeedd; color: #a85d14; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px">Atelier laser</span>
+<span style="color: #555; font-size: 14px">Atelier 3D</span>
+</div>
+<div style="flex: 1; display: flex; gap: 14px; padding: 14px 20px">
+<div class="rk" style="width: 190px">
+<div style="font-size: 12px; font-weight: 700; color: #6b5a44">Le rack du laser</div>
+<div class="tl on"><i style="background: #fbeedd"></i>Mettre à plat</div>
+<div class="tl"><i></i>Assembler</div>
+<div class="tl"><i></i>Simuler la découpe</div>
+<div class="tl"><i></i>Découper ou graver</div>
+<div class="tl"><i></i>Matériau</div>
+<div class="tl"><i></i>Ajustement</div>
+<div class="tl"><i></i>Notice de montage</div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 10px 14px; display: flex; align-items: center; gap: 14px">
+<svg width="60" height="44" viewBox="0 0 60 44" aria-hidden="true"><path d="M14 6 L28 3 V32 L14 35Z M30 3 L46 6 V35 L30 32Z" fill="#fff6ea" stroke="#a85d14" stroke-width="1.5"></path></svg>
+<span style="font-size: 13px; font-weight: 600">Assemblée</span>
+<div style="flex: 1; height: 8px; background: #eee; border-radius: 4px; position: relative"><div style="position: absolute; left: 0; top: 0; width: 100%; height: 8px; background: #d9822b; border-radius: 4px"></div><div style="position: absolute; right: -11px; top: -8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 3px solid #d9822b"></div></div>
+<span style="font-size: 13px; font-weight: 600">À plat</span>
+</div>
+<div style="flex: 1; position: relative; background: #fff; border: 1.5px solid #c9c9c9; border-radius: 16px; overflow: hidden">
+<div style="position: absolute; left: 16px; top: 10px; font-size: 13px; color: #555">Plateau du Speedy 400 · 1016 × 610 mm · une plaque de peuplier 600 × 400 posée dessus</div>
+<svg width="640" height="420" viewBox="0 0 640 420" role="img" aria-label="Le plateau du laser avec une plaque où sont rangées quatre plaques d'abat-jour et un anneau, chacune avec sa lettre" style="position: absolute; left: 14px; top: 34px">
+<rect x="4" y="4" width="620" height="372" fill="#fafafa" stroke="#bbb" stroke-width="1.5"></rect>
+<rect x="20" y="20" width="366" height="244" fill="#f6efe3" stroke="#a85d14" stroke-width="1.5" stroke-dasharray="6 4"></rect>
+<path d="M36 40 L106 30 L106 190 L36 200Z" fill="#fff" stroke="#c0392b" stroke-width="2"></path>
+<path d="M118 30 L188 40 L188 200 L118 190Z" fill="#fff" stroke="#c0392b" stroke-width="2"></path>
+<path d="M200 40 L270 30 L270 190 L200 200Z" fill="#fff" stroke="#c0392b" stroke-width="2"></path>
+<path d="M282 30 L352 40 L352 200 L282 190Z" fill="#fff" stroke="#c0392b" stroke-width="2"></path>
+<path d="M40 214 H360 L370 248 H30Z" fill="#fff" stroke="#c0392b" stroke-width="2"></path>
+<circle cx="71" cy="110" r="9" fill="none" stroke="#c0392b" stroke-width="2"></circle><circle cx="153" cy="110" r="9" fill="none" stroke="#c0392b" stroke-width="2"></circle><circle cx="235" cy="110" r="9" fill="none" stroke="#c0392b" stroke-width="2"></circle><circle cx="317" cy="110" r="9" fill="none" stroke="#c0392b" stroke-width="2"></circle>
+<text x="60" y="170" font-size="16" font-weight="700" fill="#888">A</text><text x="143" y="170" font-size="16" font-weight="700" fill="#888">B</text><text x="225" y="170" font-size="16" font-weight="700" fill="#888">C</text><text x="307" y="170" font-size="16" font-weight="700" fill="#888">D</text><text x="190" y="240" font-size="14" font-weight="700" fill="#888">E</text>
+<path d="M70 60 h10M150 60 h10" stroke="#222" stroke-width="5"></path>
+<text x="400" y="60" font-size="13" fill="#c0392b" font-weight="700">rouge : découpe</text>
+<text x="400" y="82" font-size="13" fill="#222" font-weight="700">noir : gravure</text>
+<text x="400" y="104" font-size="13" fill="#1f5fc4" font-weight="700">bleu : marquage</text>
+</svg>
+<div class="nt" style="position: absolute; right: 16px; bottom: 14px; width: 220px">Le curseur rejoue l'éclatement : les plaques quittent la lampe et se couchent sur la plaque. Dans l'autre sens, c'est la notice de montage.</div>
+</div>
+</div>
+<div style="width: 250px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 12px 14px">
+<b style="font-size: 15px">Trotec Speedy 400</b>
+<div class="kv"><span>Logiciel</span><b>Ruby</b></div>
+<div class="kv"><span>Matériau</span><b>Peuplier 3 mm</b></div>
+<div class="kv"><span>Trait du laser</span><b>0,15 mm</b></div>
+<div class="kv"><span>Calibré le</span><b>12 déc. (#692)</b></div>
+<div class="kv" style="border-bottom: 0"><span>Encoches</span><b>Juste (#693)</b></div>
+</div>
+<div class="nt">Les rangements automatiques se proposent, la main a le dernier mot : glisser une plaque, la faire pivoter de 90°.</div>
+<div class="nt">Changer de matériau refait les encoches à la nouvelle épaisseur, dans Imaginer aussi.</div>
+</div>
+</div>
+<div style="height: 64px; background: #fff; border-top: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 16px; padding: 0 20px">
+<span style="background: #e3f3ea; color: #1f6b41; border-radius: 999px; padding: 8px 14px; font-weight: 700">Prêt à découper</span>
+<span style="font-size: 14px">1 plaque 600 × 400 · 62 % utilisés · environ 7 min</span>
+<span style="flex: 1"></span>
+<span style="border: 1.5px solid #222; border-radius: 999px; padding: 9px 16px; font-weight: 600">Imprimer la notice</span>
+<span style="background: #a85d14; color: #fff; border-radius: 999px; padding: 10px 18px; font-weight: 700">Envoyer à Ruby</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

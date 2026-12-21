@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier laser : simuler la découpe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.rk{background-color:#efe9df;background-image:radial-gradient(#cbbfae 1.6px,transparent 1.7px);background-size:16px 16px;border-radius:16px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.tl{background:#fff;border:1.5px solid #c9c9c9;border-radius:12px;padding:8px 10px;display:flex;gap:9px;align-items:center;font-size:13.5px;font-weight:600}
+.tl i{width:30px;height:30px;border-radius:8px;background:#f0f0ee;display:block;flex:none}
+.tl.on{border-color:#d9822b;background:#fff6ea}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #eee}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column">
+<div style="height: 60px; background: #fff; border-bottom: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 14px; padding: 0 20px">
+<b style="font-size: 17px">Lampe mixte</b>
+<div style="display: flex; background: #f0f0ee; border-radius: 999px; padding: 4px">
+<span style="padding: 6px 16px; font-weight: 600; font-size: 14px; color: #555">Imaginer</span>
+<span style="background: #2e8b57; color: #fff; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px">Fabriquer</span>
+</div>
+<span style="background: #fbeedd; color: #a85d14; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px">Atelier laser</span>
+<span style="color: #555; font-size: 14px">Atelier 3D</span>
+</div>
+<div style="flex: 1; display: flex; gap: 14px; padding: 14px 20px">
+<div class="rk" style="width: 190px">
+<div style="font-size: 12px; font-weight: 700; color: #6b5a44">Le rack du laser</div>
+<div class="tl"><i></i>Mettre à plat</div>
+<div class="tl"><i></i>Assembler</div>
+<div class="tl on"><i style="background: #fbeedd"></i>Simuler la découpe</div>
+<div class="tl"><i></i>Découper ou graver</div>
+<div class="tl"><i></i>Matériau</div>
+<div class="tl"><i></i>Ajustement</div>
+<div class="tl"><i></i>Notice de montage</div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<div style="flex: 1; display: flex; gap: 10px">
+<div style="flex: 1; position: relative; background: #fff; border: 1.5px solid #c9c9c9; border-radius: 16px; overflow: hidden">
+<div style="position: absolute; left: 14px; top: 10px; font-size: 14px; font-weight: 700">Sans compensation</div>
+<svg width="300" height="300" viewBox="0 0 300 300" role="img" aria-label="Loupe sur une encoche sans compensation : le trait du laser, exagéré, élargit l'encoche et la languette flotte" style="position: absolute; left: 10px; top: 40px">
+<path d="M20 60 H110 V170 H190 V60 H280" fill="none" stroke="#d9822b" stroke-width="26" stroke-linejoin="miter" opacity=".45"></path>
+<path d="M20 60 H110 V170 H190 V60 H280" fill="none" stroke="#c0392b" stroke-width="2"></path>
+<rect x="130" y="80" width="40" height="150" fill="#eef4fe" stroke="#2a6fdb" stroke-width="2"></rect>
+<path d="M98 250 H122 M178 250 H202" stroke="#c0392b" stroke-width="2"></path>
+<text x="60" y="280" font-size="13" fill="#c0392b" font-weight="700">jeu de 0,30 mm : ça flotte</text>
+</svg>
+</div>
+<div style="flex: 1; position: relative; background: #fff; border: 2px solid #2e8b57; border-radius: 16px; overflow: hidden">
+<div style="position: absolute; left: 14px; top: 10px; font-size: 14px; font-weight: 700; color: #1f6b41">Avec compensation (#690)</div>
+<svg width="300" height="300" viewBox="0 0 300 300" role="img" aria-label="La même encoche compensée : le trait passe à l'extérieur et la languette tient juste" style="position: absolute; left: 10px; top: 40px">
+<path d="M20 47 H123 V157 H177 V47 H280" fill="none" stroke="#d9822b" stroke-width="26" stroke-linejoin="miter" opacity=".45"></path>
+<path d="M20 60 H110 V170 H190 V60 H280" fill="none" stroke="#999" stroke-width="1.5" stroke-dasharray="4 4"></path>
+<path d="M20 47 H123 V157 H177 V47 H280" fill="none" stroke="#c0392b" stroke-width="2"></path>
+<rect x="130" y="80" width="40" height="150" fill="#eef4fe" stroke="#2a6fdb" stroke-width="2"></rect>
+<text x="60" y="280" font-size="13" fill="#1f6b41" font-weight="700">ajustement : juste</text>
+</svg>
+</div>
+</div>
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 12px; font-size: 13px">
+<span style="width: 36px; height: 36px; border-radius: 50%; background: #a85d14; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800">▶</span>
+<b>0:42 / 7:00</b>
+<div style="flex: 1; height: 8px; background: #eee; border-radius: 4px; position: relative"><div style="position: absolute; left: 0; top: 0; width: 10%; height: 8px; background: #d9822b; border-radius: 4px"></div></div>
+<span>Ordre : 1 trous · 2 encoches · 3 contours</span>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; font-size: 13px">
+<b style="width: 140px">Loupe du trait</b>
+<span>×1</span>
+<div style="flex: 1; height: 8px; background: #eee; border-radius: 4px; position: relative"><div style="position: absolute; left: 0; top: 0; width: 100%; height: 8px; background: #d9822b; border-radius: 4px"></div></div>
+<span style="font-weight: 700; color: #a85d14">×20</span>
+</div>
+</div>
+</div>
+<div style="width: 250px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+<b style="font-size: 15px">Ajustement des encoches</b>
+<div class="kv"><span>Serré, à frapper</span><b>−0,05 mm</b></div>
+<div class="kv" style="background: #e3f3ea; border-radius: 6px; padding: 6px"><span>Juste</span><b>0</b></div>
+<div class="kv"><span>Glissant</span><b>+0,10 mm</b></div>
+<div class="kv" style="border-bottom: 0"><span>Libre</span><b>+0,25 mm</b></div>
+<div style="font-size: 12.5px; color: #444">Valeurs d'exemple, réglées par #693.</div>
+</div>
+<div style="background: #fff6ea; border: 1.5px solid #d9822b; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.4">
+<b style="font-size: 15px">Pas sûr du trait ?</b><br>Découpe la plaque de test : 5 encoches de 0,05 en 0,05 mm. Dis laquelle tient, le trait est calibré pour ce matériau (#692).
+</div>
+<div class="nt">Les encoches prennent la couleur de leur ajustement sur toute la plaque : on voit d'un coup d'œil celles qui flotteront.</div>
+</div>
+</div>
+<div style="height: 64px; background: #fff; border-top: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 16px; padding: 0 20px">
+<span style="background: #e3f3ea; color: #1f6b41; border-radius: 999px; padding: 8px 14px; font-weight: 700">Les 12 encoches tiennent</span>
+<span style="font-size: 14px">Trait compensé de 0,075 mm de chaque côté · trous découpés avant les contours</span>
+<span style="flex: 1"></span>
+<span style="background: #a85d14; color: #fff; border-radius: 999px; padding: 10px 18px; font-weight: 700">Envoyer à Ruby</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

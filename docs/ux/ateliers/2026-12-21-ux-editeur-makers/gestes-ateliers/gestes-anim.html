@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Les gestes en mouvement</title>
+<meta name="claude:search" content="Planche animée des gestes de modélisation 3D pour un éditeur destiné aux makers et aux enfants : étirer, agrandir, réduire, dupliquer, scier, pousser-tirer, arrondir, chanfreiner, percer, assembler, tourner au tour, symétrie, évider. Chaque geste boucle sur un petit tapis de découpe, avec un mode atelier et un mode enfant qui changent le vocabulaire. Ressemble à une fiche d'icônes et de micro-animations d'interface.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap">
+<style>
+/* Planche animée des gestes d'Imaginer (atelier UX NURBS-TS, 2026-12-21) : moteur isométrique en SVG, sans WebGL. */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f2,#14132e);--card:light-dark(#fff,#1f1d45);--ink:light-dark(#1d1b3a,#f1effa);--mut:light-dark(#55526e,#b9b5d6);--line:light-dark(#e6e1d6,#34316a);--band:#24215e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:28px 20px 22px}
+.w{max-width:1240px;margin:0 auto;padding:0 16px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:900}
+header p{margin:0;max-width:70ch;color:#dcd9ff}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.tg{display:inline-flex;background:#ffffff1f;border-radius:999px;padding:4px}
+.tg button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:10px 18px;min-height:44px;background:transparent;color:#fff;cursor:pointer}
+.tg button[aria-pressed=true]{background:#ffc43d;color:#24215e}
+.pp{font:inherit;font-weight:800;border:2px solid #ffffff66;border-radius:999px;padding:9px 16px;min-height:44px;background:transparent;color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid #ffc43d;outline-offset:2px}
+.fam{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;font-size:14px;color:#dcd9ff}
+.fam span{display:inline-flex;align-items:center;gap:6px}.fam i{width:14px;height:14px;border-radius:4px;display:inline-block}
+main .w{padding-top:22px;padding-bottom:30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px}
+.card svg.sc{width:100%;height:auto;display:block;border-radius:12px;background:light-dark(#f3efe6,#2a2760)}
+.hd{display:flex;align-items:center;gap:10px}
+.ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.ic svg{width:26px;height:26px}
+.nm{font-weight:900;font-size:19px;line-height:1.1}
+.tech{font-size:13px;color:var(--mut)}
+.ds{font-size:14.5px;line-height:1.4;margin:0}
+.hint{font-size:13px;color:var(--mut)}
+.k,.a{display:none}
+body[data-mode=atelier] .a,body[data-mode=enfant] .k{display:inline}
+.lock{display:none;font-size:12.5px;font-weight:800;color:#7a4b00;background:#ffe39a;border-radius:999px;padding:2px 9px;align-self:flex-start}
+body[data-mode=enfant] .card.later .lock{display:inline-block}
+body[data-mode=enfant] .card.later{opacity:.72}
+h2{font-size:30px;line-height:1.1;margin:34px 0 12px;font-weight:900}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.box h3{margin:0 0 6px;font-size:20px}
+.box ul{margin:0;padding-left:20px}.box li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:800}
+td .ic{width:30px;height:30px;border-radius:9px}td .ic svg{width:20px;height:20px}
+.same{color:var(--mut)}
+.scroll{overflow-x:auto}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body data-mode="atelier">
+<header><div class="w">
+<h1>Les gestes en mouvement</h1>
+<p>Treize gestes pour Imaginer une pièce, chacun en boucle sur le tapis de découpe. La couleur dit la famille du geste, le doigt blanc montre où l'on agit. Le même outil parle aux makers et aux enfants de 11 à 14 ans : seul le mot change en mode enfant.</p>
+<div class="bar">
+<div class="tg" role="group" aria-label="Vocabulaire"><button id="mA" aria-pressed="true">Mode atelier</button><button id="mK" aria-pressed="false">Mode enfant</button></div>
+<button class="pp" id="pp">Pause</button>
+</div>
+<div class="fam"><span><i style="background:#ffc43d"></i>Taille</span><span><i style="background:#1fb5a8"></i>Ajouter de la matière</span><span><i style="background:#ff6b5b"></i>Enlever de la matière</span><span><i style="background:#9b7bff"></i>Adoucir les bords</span><span><i style="background:#3a7bff"></i>Assembler</span><span><i style="background:#ff9a3d"></i>Tourner au tour</span></div>
+</div></header>
+<main><div class="w">
+<div class="grid" id="grid"></div>
+
+<h2>Un mot pour chacun</h2>
+<div class="box scroll"><table class="stack" id="lex"><thead><tr><th></th><th>Mode atelier</th><th>Mode enfant</th><th>Terme technique, en petit</th><th>Ce que la pièce garde</th></tr></thead><tbody></tbody></table>
+<div class="note">Neuf mots sur treize sont les mêmes dans les deux modes : un enfant de 11 ans comprend « percer », « scier », « arrondir ». Le terme technique s'affiche en petit sous le mot, comme une étiquette, pour ceux qui le cherchent.</div></div>
+
+<h2>Le mode enfant, sans frustrer les adultes</h2>
+<div class="two">
+<div class="box"><h3>Ce qui change en mode enfant</h3><ul>
+<li>Des verbes de tous les jours : allonger, gonfler, rétrécir, copier, faire un trou.</li>
+<li>Les poignées sont plus grosses, chaque geste réussi fait un petit son.</li>
+<li>Les cotes s'arrondissent à 5 mm et ne s'affichent qu'en touchant la pièce.</li>
+<li>Onze gestes au départ ; symétrie et évider arrivent par la malle, après quelques missions.</li>
+<li>L'animateur·rice peut verrouiller le mode et choisir le rayon de la vitrine.</li>
+</ul></div>
+<div class="box"><h3>Ce qui ne change jamais</h3><ul>
+<li>Les mêmes gestes, les mêmes poignées, les mêmes couleurs : on passe d'un mode à l'autre sans réapprendre.</li>
+<li>La pièce est la même : un projet fait en mode enfant s'ouvre en mode atelier, avec ses vraies cotes.</li>
+<li>Le mode atelier est celui des adultes par défaut ; le mode enfant se choisit, il ne s'impose pas.</li>
+<li>Pas de dessin animé ni de mascotte : des couleurs franches et des formes rondes, qui vont aussi à un étudiant en design.</li>
+</ul></div>
+</div>
+<p class="note">Wireframe animé : les formes sont dessinées en perspective isométrique à la main, pas avec le noyau. Les vraies opérations (congé, chanfrein, révolution, perçage) seront faites sur les surfaces exactes.</p>
+</div></main>
+
+<script>
+{
+const C30 = Math.cos(Math.PI / 6);
+const FAM = { taille: '#ffc43d', plus: '#1fb5a8', moins: '#ff6b5b', doux: '#9b7bff', asm: '#3a7bff', tour: '#ff9a3d' };
+// Icônes : traits ronds, même grille 24 px
+const IC = {
+  etirer: '<rect x="3" y="8" width="10" height="8" rx="1.5"/><path d="M13 12h8M18 9l3 3-3 3"/>',
+  agrandir: '<rect x="4" y="10" width="8" height="8" rx="1.5"/><path d="M10 6h8v8M14 10l4-4"/>',
+  reduire: '<rect x="4" y="4" width="14" height="14" rx="2" stroke-dasharray="2 3"/><rect x="4" y="11" width="7" height="7" rx="1.5"/>',
+  cloner: '<rect x="3" y="7" width="9" height="9" rx="1.5"/><rect x="12" y="7" width="9" height="9" rx="1.5" stroke-dasharray="2 2.5"/>',
+  scier: '<path d="M4 20L18 6"/><path d="M8 20l2-2 1 2 2-2 1 2 2-2"/><rect x="15" y="3" width="6" height="5" rx="1.5" transform="rotate(45 18 5.5)"/>',
+  pousser: '<path d="M3 18h18"/><rect x="8" y="10" width="8" height="8"/><path d="M12 9V3M9 6l3-3 3 3"/>',
+  arrondir: '<path d="M4 20V12a8 8 0 0 1 8-8h8"/><path d="M8 20v-6"/>',
+  chanfrein: '<path d="M4 20V10l6-6h10"/><path d="M4 10h6V4" stroke-dasharray="2 2"/>',
+  percer: '<path d="M12 3v10"/><path d="M9 3h6"/><path d="M10 13l2 4 2-4"/><ellipse cx="12" cy="20" rx="6" ry="2"/>',
+  assembler: '<rect x="3" y="15" width="18" height="5" rx="1"/><rect x="9" y="4" width="6" height="9" rx="1"/><path d="M12 13v2"/>',
+  tour: '<path d="M12 2v20" stroke-dasharray="2 2.5"/><path d="M12 20h5c-1-4 3-6 2-10-1-3-3-4-2-7h-5"/><path d="M5 9a7 3 0 0 0 4 3"/>',
+  symetrie: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M10 6H4l2 12h4z"/><path d="M14 6h6l-2 12h-4z" opacity=".55"/>',
+  evider: '<path d="M4 8v11h16V8"/><path d="M7 8v8h10V8"/><path d="M4 8h3M17 8h3"/>'
+};
+const G = [
+  { id: 'etirer', fam: 'taille', a: 'Étirer', k: 'Allonger', t: 'mise à l’échelle sur un axe', da: 'Tirer la poignée d’une face : la pièce s’allonge de ce côté seulement, l’autre bout ne bouge pas.', dk: 'Tire le rond : ta pièce s’allonge d’un seul côté.', h: 'Glisser la poignée ronde d’une face', keep: 'la face opposée et la base' },
+  { id: 'agrandir', fam: 'taille', a: 'Agrandir', k: 'Gonfler', t: 'mise à l’échelle uniforme', da: 'Tirer le coin : tout grandit ensemble, la base reste posée sur le tapis. Le fantôme montre la taille d’avant.', dk: 'Tire le coin : tout grossit, sans décoller du tapis.', h: 'Glisser la poignée du coin', keep: 'les proportions, la base au sol' },
+  { id: 'reduire', fam: 'taille', a: 'Réduire', k: 'Rétrécir', t: 'mise à l’échelle uniforme', da: 'Le même coin, dans l’autre sens. Les crans « moitié » et « quart » s’aimantent au passage.', dk: 'Pousse le coin vers l’intérieur : ta pièce rapetisse.', h: 'Glisser le coin vers l’intérieur', keep: 'les proportions, la base au sol' },
+  { id: 'cloner', fam: 'plus', a: 'Dupliquer', k: 'Copier', t: 'copie, réseau', da: 'Tirer la pastille ×2 : une copie glisse à côté, à la distance voulue. Tirer plus loin ajoute des copies.', dk: 'Tire la pastille ×2 : une jumelle sort de ta pièce.', h: 'Glisser la pastille ×2, ou Alt + glisser', keep: 'le lien avec l’original, si on veut' },
+  { id: 'scier', fam: 'moins', a: 'Scier', k: 'Couper en deux', t: 'découpe par un plan', da: 'Tracer un trait sur la pièce : la scie passe et la sépare en deux pièces, qu’on peut écarter, garder ou jeter.', dk: 'Trace un trait : la scie coupe ta pièce en deux.', h: 'Tracer un trait en travers', keep: 'les deux morceaux, chacun fermé' },
+  { id: 'pousser', fam: 'plus', a: 'Pousser-tirer', k: 'Pousser, tirer', t: 'extrusion', da: 'Tirer une zone dessinée sur une face : elle monte en bloc. Poussée vers l’intérieur, elle creuse.', dk: 'Tire un morceau de dessus : il pousse comme un champignon.', h: 'Glisser une zone de face', keep: 'la face d’origine, les bords nets' },
+  { id: 'arrondir', fam: 'doux', a: 'Arrondir', k: 'Adoucir', t: 'congé (fillet)', da: 'La poignée en quart de cercle d’une arête : plus on tire, plus le bord est rond. Les arêtes pareilles suivent.', dk: 'Tire le quart de rond : les coins deviennent doux.', h: 'Glisser le quart de cercle d’une arête', keep: 'les faces voisines, tangentes' },
+  { id: 'chanfrein', fam: 'moins', a: 'Chanfreiner', k: 'Couper les coins', t: 'chanfrein', da: 'Même poignée, avec la touche C ou le bouton « angle » : le coin est coupé droit, à 45°.', dk: 'Coupe les coins tout droits, comme avec un rabot.', h: 'Glisser l’arête en mode angle', keep: 'les faces voisines, coupe à 45°' },
+  { id: 'percer', fam: 'moins', a: 'Percer', k: 'Faire un trou', t: 'perçage', da: 'Poser la mèche sur une face : elle descend et laisse un trou au bon diamètre (vis M3, aimant de 6).', dk: 'Pose la perceuse sur ta pièce : elle fait un trou.', h: 'Glisser la mèche du rack sur une face', keep: 'un trou rond, au diamètre exact' },
+  { id: 'assembler', fam: 'asm', a: 'Assembler', k: 'Emboîter', t: 'liaison (joints à venir)', da: 'Approcher une pièce de l’autre : elle s’aimante à l’encoche et fait « clic ». Bientôt : charnière, vis, glissière.', dk: 'Approche les deux pièces : clic, elles s’emboîtent.', h: 'Glisser une pièce vers une autre', keep: 'deux pièces, liées par un joint' },
+  { id: 'tour', fam: 'tour', a: 'Tourner au tour', k: 'Faire tourner', t: 'révolution', da: 'Dessiner le demi-profil contre l’axe : il tourne et la pièce se forme tour après tour, comme sur un tour de potier.', dk: 'Dessine la moitié d’un vase : il tourne et le vase apparaît.', h: 'Dessiner contre l’axe', keep: 'le profil, retouchable ensuite' },
+  { id: 'symetrie', fam: 'plus', a: 'Symétrie', k: 'Reflet', t: 'symétrie par un plan', da: 'Montrer le plan : la moitié se reflète de l’autre côté. Une retouche d’un côté se voit des deux.', dk: 'Montre le miroir : l’autre moitié apparaît.', h: 'Glisser le plan de symétrie', keep: 'les deux moitiés liées', later: 1 },
+  { id: 'evider', fam: 'moins', a: 'Évider', k: 'Creuser dedans', t: 'coque (shell)', da: 'Choisir la face à ouvrir : la pièce se creuse en gardant une paroi de 2 mm. Le pot, la boîte, le bac.', dk: 'Touche le dessus : ta pièce devient une boîte.', h: 'Clic sur la face à ouvrir', keep: 'une paroi régulière', later: 1 }
+];
+
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const shade = (h, k) => { const [r, g, b] = hex(h); const f = (c) => Math.max(0, Math.min(255, Math.round(k > 1 ? c + (255 - c) * (k - 1) : c * k))); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+const ease = (x) => x < 0 ? 0 : x > 1 ? 1 : x < .5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+const cl = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+
+const view = { s: 2.15, cx: 150, cy: 118 };
+const P = (p) => [view.cx + (p[0] - p[1]) * C30 * view.s, view.cy + (p[0] + p[1]) * .5 * view.s - p[2] * view.s];
+const pts = (a) => a.map((p) => P(p).map((v) => v.toFixed(1)).join(',')).join(' ');
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+
+// Une face : liste de points 3D, couleur ; normale calculée, ombrage selon la normale
+const face = (p, col, o = {}) => {
+  const n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+  const c = p.reduce((s, q) => [s[0] + q[0], s[1] + q[1], s[2] + q[2]], [0, 0, 0]).map((v) => v / p.length);
+  return { p, col, n, d: c[0] + c[1] + c[2] * 1.0, ...o };
+};
+const lit = (f) => {
+  const vis = f.n[0] + f.n[1] + f.n[2];
+  let k = .72 + .2 * f.n[1] + .08 * f.n[0] + .3 * f.n[2];
+  if (vis < 0) k = .45;
+  return shade(f.col, k);
+};
+// Prisme : polygone 2D (sens trigo vu du dessus), entre z0 et z1
+const prism = (poly, z0, z1, col, o = {}) => {
+  let a = 0; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  const pl = a < 0 ? poly.slice().reverse() : poly;
+  const F = [face(pl.map((p) => [p[0], p[1], z1]), col, o)];
+  for (let i = 0; i < pl.length; i++) {
+    const p = pl[i], q = pl[(i + 1) % pl.length];
+    const f = face([[p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]], col, o);
+    if (f.n[0] + f.n[1] + f.n[2] > 0.001) F.push(f);
+  }
+  return F;
+};
+const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const box = (x0, y0, z0, x1, y1, z1, col, o) => prism(rect(x0, y0, x1, y1), z0, z1, col, o);
+const rrect = (x0, y0, x1, y1, r, n = 6, cham = false) => {
+  if (r < .01) return rect(x0, y0, x1, y1);
+  const c = [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]];
+  const out = [];
+  for (const [cx, cy, a0] of c) { const m = cham ? 1 : n; for (let i = 0; i <= m; i++) { const a = a0 + (Math.PI / 2) * (i / m); out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+  return out;
+};
+const ell = (cx, cy, z, r, n = 28, a0 = 0, a1 = Math.PI * 2) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z]); } return o; };
+
+// Tapis de découpe sous chaque scène
+const mat = () => {
+  let s = `<polygon points="${pts([[-25, -22, 0], [85, -22, 0], [85, 55, 0], [-25, 55, 0]])}" fill="#2f6b4f"/>`;
+  for (let x = -20; x <= 80; x += 10) s += `<polyline points="${pts([[x, -22, 0], [x, 55, 0]])}" stroke="#bfe3cf" stroke-width="${x % 50 === 0 ? 1.4 : .6}" opacity=".7" fill="none"/>`;
+  for (let y = -20; y <= 50; y += 10) s += `<polyline points="${pts([[-25, y, 0], [85, y, 0]])}" stroke="#bfe3cf" stroke-width="${y % 50 === 0 ? 1.4 : .6}" opacity=".7" fill="none"/>`;
+  return s;
+};
+const finger = (p, on) => { const [x, y] = P(p); return `<circle cx="${x}" cy="${y + 2}" r="11" fill="#0003"/><circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="#24215e" stroke-width="2.5"/>${on ? `<circle cx="${x}" cy="${y}" r="16" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>` : ''}`; };
+const handle = (p, col) => { const [x, y] = P(p); return `<circle cx="${x}" cy="${y}" r="7" fill="${col}" stroke="#fff" stroke-width="2.5"/>`; };
+const pill = (x, y, txt, col = '#24215e') => { const w = txt.length * 7.2 + 16; return `<rect x="${x - w / 2}" y="${y - 12}" width="${w}" height="24" rx="12" fill="${col}"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Nunito, sans-serif">${txt}</text>`; };
+const ghost = (x0, y0, z0, x1, y1, z1) => {
+  const e = [[[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1], [x0, y1, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [[x0, y1, z0], [x0, y1, z1]], [[x1, y1, z0], [x1, y1, z1]], [[x1, y0, z0], [x1, y0, z1]]];
+  return e.map((l) => `<polyline points="${pts(l)}" fill="none" stroke="#24215e" stroke-width="1.6" stroke-dasharray="4 4" opacity=".55"/>`).join('');
+};
+
+// Les scènes : t dans [0,1[, renvoient faces, dessus et dessous
+const B = { x0: 0, y0: 0, x1: 40, y1: 30, z: 20 };
+const S = {
+  etirer(f, c) { const x0 = -10, x1 = x0 + 36 + 22 * f; return { F: box(x0, 0, 0, x1, 30, 20, c), top: [handle([x1, 15, 10], c)], h: [x1, 15, 10], lab: [`${Math.round(36 + 22 * f)} mm`] }; },
+  agrandir(f, c) { const s = 1 + .45 * f, cx = 20, cy = 15; const x0 = cx - 20 * s, x1 = cx + 20 * s, y0 = cy - 15 * s, y1 = cy + 15 * s, z = 20 * s; return { F: box(x0, y0, 0, x1, y1, z, c), under: '', top: [ghost(0, 0, 0, 40, 30, 20), handle([x1, y1, z], c)], h: [x1, y1, z], lab: [`× ${s.toFixed(2).replace('.', ',')}`] }; },
+  reduire(f, c) { const s = 1 - .5 * f, cx = 20, cy = 15; const x0 = cx - 20 * s, x1 = cx + 20 * s, y0 = cy - 15 * s, y1 = cy + 15 * s, z = 20 * s; return { F: box(x0, y0, 0, x1, y1, z, c), top: [ghost(0, 0, 0, 40, 30, 20), handle([x1, y1, z], c)], h: [x1, y1, z], lab: [f > .97 ? 'moitié' : `× ${s.toFixed(2).replace('.', ',')}`] }; },
+  cloner(f, c) { const dx = 46 * f; const F = box(-6, 0, 0, 26, 24, 18, c); if (f > .02) F.push(...box(-6 + dx, 0, 0, 26 + dx, 24, 18, c, { op: .35 + .65 * f })); const [x, y] = P([26 + dx, 12, 18]); return { F, top: [`<rect x="${x - 4}" y="${y - 28}" width="34" height="22" rx="11" fill="${FAM.plus}" stroke="#fff" stroke-width="2"/><text x="${x + 13}" y="${y - 12}" text-anchor="middle" font-size="12" font-weight="900" fill="#fff" font-family="Nunito">×2</text>`], h: [26 + dx, 12, 18], lab: [] }; },
+  scier(f, c) {
+    const cut = cl(f / .55), gap = 12 * cl((f - .6) / .4); let F, top = [];
+    if (f < .6) { F = box(0, 0, 0, 40, 30, 20, c); const zc = 20 - 20 * cut; top.push(`<polyline points="${pts([[20, 0, 20], [20, 30 * Math.min(1, cut * 2), 20]])}" stroke="#24215e" stroke-width="3" fill="none"/>`); if (cut > .5) top.push(`<polyline points="${pts([[20, 30, 20], [20, 30, zc]])}" stroke="#24215e" stroke-width="3" fill="none"/>`); const [x, y] = P([20, 30, zc]); top.push(`<path d="M${x - 4} ${y - 40} l8 0 l0 36 l-8 0z" fill="#d7d9e2" stroke="#24215e" stroke-width="1.5"/><path d="M${x - 4} ${y - 4} l2 4 l2 -4 l2 4 l2 -4" stroke="#24215e" stroke-width="1.5" fill="none"/>`); }
+    else { F = [...box(-gap / 2, 0, 0, 20 - gap / 2, 30, 20, c), ...box(20 + gap / 2, 0, 0, 40 + gap / 2, 30, 20, shade(c, 1).startsWith('rgb') ? c : c)]; }
+    return { F, top, h: f < .6 ? [20, 30 * Math.min(1, cut * 2), 20] : [40 + gap / 2, 15, 20], lab: f > .6 ? ['2 pièces'] : [] };
+  },
+  pousser(f, c) { const F = box(0, 0, 0, 40, 30, 16, c); const zt = 16 + 18 * f; const reg = [[10, 8, 16.05], [30, 8, 16.05], [30, 22, 16.05], [10, 22, 16.05]]; const top = []; if (f < .05) top.push(`<polygon points="${pts(reg)}" fill="${FAM.plus}" opacity=".55" stroke="#fff" stroke-width="1.5"/>`); if (f >= .05) F.push(...box(10, 8, 16, 30, 22, zt, FAM.plus)); top.push(handle([20, 15, zt], FAM.plus)); return { F, top, h: [20, 15, zt], lab: [`+ ${Math.round(18 * f)} mm`] }; },
+  arrondir(f, c) { const r = 11 * f; const F = prism(rrect(0, 0, 40, 30, r), 0, 20, c); return { F, top: [`<path d="" />`, handle([40 - r * .3, 30 - r * .3, 20], FAM.doux)], h: [40 - r * .3, 30 - r * .3, 20], lab: [`rayon ${Math.round(r)} mm`] }; },
+  chanfrein(f, c) { const r = 9 * f; const F = prism(rrect(0, 0, 40, 30, r, 1, true), 0, 20, c); return { F, top: [handle([40 - r / 2, 30 - r / 2, 20], FAM.moins)], h: [40 - r / 2, 30 - r / 2, 20], lab: [`${Math.round(r)} mm à 45°`] }; },
+  percer(f, c) {
+    const F = box(0, 0, 0, 40, 30, 20, c); const go = cl(f / .6), hole = cl((f - .45) / .3); const top = []; const r = 6;
+    if (hole > 0) { const rr = r * hole; top.push(`<polygon points="${pts(ell(20, 15, 20, rr))}" fill="#1d1b3a"/>`); top.push(`<polygon points="${pts([...ell(20, 15, 20, rr, 14, Math.PI * .75, Math.PI * 1.75), ...ell(20, 15, 20 - 6 * hole, rr, 14, Math.PI * 1.75, Math.PI * .75)])}" fill="${shade(c, .55)}" opacity=".9"/>`); }
+    const zt = 52 - 32 * go - (f > .6 ? 0 : 0); const up = f > .75 ? (f - .75) * 120 : 0;
+    const a = P([20, 15, zt + up]), b = P([20, 15, zt + 34 + up]);
+    top.push(`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#7d8094" stroke-width="5" stroke-linecap="round"/><line x1="${a[0]}" y1="${a[1] - 3}" x2="${a[0]}" y2="${a[1] - 18}" stroke="#24215e" stroke-width="2" stroke-dasharray="3 2"/><rect x="${b[0] - 12}" y="${b[1] - 16}" width="24" height="16" rx="4" fill="${FAM.moins}"/>`);
+    return { F, top, h: [20, 15, zt + 34 + up], lab: ['Ø 6 mm'] };
+  },
+  assembler(f, c) {
+    const F = box(-4, 0, 0, 56, 30, 8, c); const top = []; const zb = 8 + 34 * (1 - ease(cl(f / .8)));
+    if (zb > 8.3) top.push(`<polygon points="${pts([[22, 4, 8.05], [30, 4, 8.05], [30, 26, 8.05], [22, 26, 8.05]])}" fill="#1d1b3a" opacity=".55"/>`);
+    F.push(...box(22, 4, zb, 30, 26, zb + 30, FAM.asm));
+    if (f > .8) { const [x, y] = P([26, 15, 8]); const k = (f - .8) / .2; top.push(`<ellipse cx="${x}" cy="${y}" rx="${20 + 30 * k}" ry="${10 + 15 * k}" fill="none" stroke="#fff" stroke-width="3" opacity="${1 - k}"/>`); }
+    return { F, top, h: [26, 26, zb + 30], lab: [f > .8 ? 'clic' : ''] };
+  },
+  tour(f, c) {
+    const pr = [[0, 0], [15, 0], [17, 5], [13, 15], [9, 23], [11, 31], [0, 31]]; const th = Math.PI * 2 * ease(f); const N = 36; const n = Math.max(1, Math.ceil(N * th / (Math.PI * 2))); const cx = 20, cy = 15; const F = [];
+    const at = (r, z, a) => [cx + r * Math.cos(a + Math.PI * .25), cy + r * Math.sin(a + Math.PI * .25), z];
+    for (let j = 0; j < n; j++) { const a0 = th * j / n, a1 = th * (j + 1) / n; for (let i = 0; i < pr.length - 1; i++) { const [r0, z0] = pr[i], [r1, z1] = pr[i + 1]; if (r0 === 0 && r1 === 0) continue; const q = [at(r0, z0, a0), at(r0, z0, a1), at(r1, z1, a1), at(r1, z1, a0)]; F.push(face(q, c, { st: 1, both: 1 })); } }
+    const top = [`<polyline points="${pts([[cx, cy, -4], [cx, cy, 40]])}" stroke="#24215e" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>`];
+    top.push(`<polyline points="${pts(pr.map(([r, z]) => at(r, z, th)))}" fill="none" stroke="${FAM.tour}" stroke-width="4" stroke-linejoin="round"/>`);
+    for (const [r, z] of pr) if (r > 0) top.push(`<polyline points="${pts(ell(cx, cy, z, r, 30, Math.PI * .25, Math.PI * .25 + th))}" fill="none" stroke="#fff" stroke-width=".8" opacity=".55"/>`);
+    return { F, top, h: at(17, 5, th), lab: [`${Math.round(360 * ease(f))}°`] };
+  },
+  symetrie(f, c) {
+    const half = [[0, 0], [20, 0], [20, 30], [9, 30], [0, 19]]; const F = prism(half, 0, 18, c);
+    if (f > .02) { const m = half.map(([x, y]) => [20 + (20 - x) * f, y]).reverse(); F.push(...prism(m, 0, 18, c, { op: .4 + .6 * f })); }
+    const under = `<polygon points="${pts([[20, -8, 0], [20, 38, 0], [20, 38, 30], [20, -8, 30]])}" fill="${FAM.plus}" opacity=".22" stroke="${FAM.plus}" stroke-width="1.5"/>`;
+    return { F, under, top: [handle([20, 38, 30], FAM.plus)], h: [20, 38, 30], lab: [] };
+  },
+  evider(f, c) {
+    const F = box(0, 0, 0, 40, 30, 22, c); const d = 19 * ease(f); const w = 2.5; const top = [];
+    if (d > .2) {
+      const op = [[w, w, 22], [40 - w, w, 22], [40 - w, 30 - w, 22], [w, 30 - w, 22]];
+      const id = 'cl' + Math.random().toString(36).slice(2, 7);
+      const inner = [face([[w, w, 22 - d], [40 - w, w, 22 - d], [40 - w, 30 - w, 22 - d], [w, 30 - w, 22 - d]], shade(c, .62)), face([[w, w, 22 - d], [w, 30 - w, 22 - d], [w, 30 - w, 22], [w, w, 22]], shade(c, .78)), face([[w, w, 22 - d], [w, w, 22], [40 - w, w, 22], [40 - w, w, 22 - d]], shade(c, .7))];
+      top.push(`<clipPath id="${id}"><polygon points="${pts(op)}"/></clipPath><g clip-path="url(#${id})"><polygon points="${pts(op)}" fill="${shade(c, .5)}"/>${inner.map((q) => `<polygon points="${pts(q.p)}" fill="${q.col}"/>`).join('')}</g>`);
+    }
+    return { F, top, h: [20, 15, 22], lab: [d > 1 ? 'paroi 2,5 mm' : ''] };
+  }
+};
+const COLS = { etirer: '#ffc43d', agrandir: '#ffc43d', reduire: '#ffc43d', cloner: '#1fb5a8', scier: '#ff6b5b', pousser: '#9fdcd6', arrondir: '#b9a4ff', chanfrein: '#ff8f84', percer: '#ffd27a', assembler: '#ffc43d', tour: '#ffb46b', symetrie: '#58c9be', evider: '#ff8f84' };
+
+const render = (g, t, el) => {
+  const pre = cl((t - .02) / .14), f = ease(cl((t - .16) / .5)), fade = t > .92 ? 1 - (t - .92) / .08 : 1;
+  const sc = S[g.id](f, COLS[g.id]);
+  const F = sc.F.slice().sort((a, b) => a.d - b.d);
+  let s = mat() + (sc.under || '');
+  s += `<g opacity="${fade.toFixed(2)}">`;
+  for (const q of F) s += `<polygon points="${pts(q.p)}" fill="${lit(q)}" stroke="${q.st ? lit(q) : '#24215e'}" stroke-width="${q.st ? .6 : 1.2}" stroke-linejoin="round"${q.op ? ` fill-opacity="${q.op.toFixed(2)}"` : ''}/>`;
+  s += (sc.top || []).join('') + '</g>';
+  const h = sc.h; const start = [h[0] + 30, h[1] + 30, h[2] + 10];
+  const fp = t < .16 ? start.map((v, i) => v + (h[i] - v) * ease(pre)) : h;
+  if (t < .9) s += finger(fp, t > .16 && t < .66);
+  const lab = (sc.lab || []).filter(Boolean)[0];
+  if (lab && t > .16 && t < .92) s += pill(236, 24, lab);
+  el.innerHTML = s;
+};
+
+const grid = document.getElementById('grid');
+grid.innerHTML = G.map((g) => `<article class="card${g.later ? ' later' : ''}" id="g-${g.id}">
+<svg class="sc" viewBox="0 0 300 210" role="img" aria-label="${g.a} : ${g.da.replace(/"/g, '&quot;')}"><g></g></svg>
+<div class="hd"><span class="ic" style="background:${FAM[g.fam]}"><svg viewBox="0 0 24 24" fill="none" stroke="#24215e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[g.id]}</svg></span>
+<div><div class="nm"><span class="a">${g.a}</span><span class="k">${g.k}</span></div><div class="tech">${g.t}</div></div></div>
+<span class="lock">arrive par la malle</span>
+<p class="ds"><span class="a">${g.da}</span><span class="k">${g.dk}</span></p>
+<div class="hint">${g.h}</div></article>`).join('');
+
+document.querySelector('#lex tbody').innerHTML = G.map((g) => `<tr><td><span class="ic" style="background:${FAM[g.fam]}"><svg viewBox="0 0 24 24" fill="none" stroke="#24215e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[g.id]}</svg></span></td><td><b>${g.a}</b></td><td class="${g.a === g.k ? 'same' : ''}">${g.a === g.k ? 'pareil' : g.k}</td><td>${g.t}</td><td>${g.keep}</td></tr>`).join('');
+
+const cards = G.map((g, i) => ({ g, el: document.querySelector(`#g-${g.id} svg.sc g`), off: (i * .137) % 1, on: true }));
+const io = new IntersectionObserver((es) => es.forEach((e) => { const c = cards.find((k) => `g-${k.g.id}` === e.target.id); if (c) c.on = e.isIntersecting; }));
+cards.forEach((c) => io.observe(document.getElementById(`g-${c.g.id}`)));
+
+const mq = matchMedia('(prefers-reduced-motion: reduce)');
+let playing = !mq.matches, t0 = performance.now(), frozen = 0;
+const D = 3800;
+const still = () => cards.forEach((c) => render(c.g, .72, c.el));
+const loop = (now) => {
+  if (playing) { const T = (now - t0) / D; cards.forEach((c) => { if (c.on) render(c.g, (T + c.off) % 1, c.el); }); }
+  requestAnimationFrame(loop);
+};
+still();
+requestAnimationFrame(loop);
+const pp = document.getElementById('pp');
+const setPlay = (v) => { playing = v; pp.textContent = v ? 'Pause' : 'Lecture'; if (!v) still(); else t0 = performance.now(); };
+setPlay(playing);
+pp.addEventListener('click', () => setPlay(!playing));
+mq.addEventListener('change', () => setPlay(!mq.matches));
+
+const mA = document.getElementById('mA'), mK = document.getElementById('mK');
+const setMode = (m) => { document.body.dataset.mode = m; mA.setAttribute('aria-pressed', m === 'atelier'); mK.setAttribute('aria-pressed', m === 'enfant'); try { localStorage.setItem('gestes-mode', m); } catch (e) {} };
+mA.addEventListener('click', () => setMode('atelier'));
+mK.addEventListener('click', () => setMode('enfant'));
+try { const m = localStorage.getItem('gestes-mode'); if (m) setMode(m); } catch (e) {}
+}
+</script>
+</body>
+</html>
