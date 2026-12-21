@@ -6,14 +6,16 @@
 // How it is drawn: a second canvas (`createPreview` of @nurbs-ts/draw-three, its own WebGL 2 context) laid over the
 // drawing's, the same size and pixel ratio, drawn from the drawing's camera as it is at each frame (`currentCamera`), so the
 // preview sits where the exact part is drawn. The canvas is opaque: the older solid under it does not show through. It
-// takes no pointer events, so the view still turns under it. Each change computes the tree and the plan on this thread
-// (`Graph.previewTree`, `PreviewPlans.plan`: no solid is built and no Boolean is run; the worker's model and its cache are
-// not touched), and hands the plan to the preview, which sets uniforms alone while the tree keeps its shape.
+// takes no pointer events, so the view still turns under it. Each change asks the preview engine for the tree
+// (editor/previewTrees.ts, #650: its sketches are solved there, not on this thread; no solid is built and no Boolean is run,
+// and the build engine's model and cache are not touched), plans it here (`PreviewPlans.plan`) and hands the plan to the
+// preview, which sets uniforms alone while the tree keeps its shape. Only the newest change's tree is drawn.
 import { createPreview } from "@nurbs-ts/draw-three";
 import type { Drawing, Preview } from "@nurbs-ts/draw-three";
-import { Graph, PreviewPlans } from "../src/index.js";
+import { PreviewPlans } from "../src/index.js";
 import type { GraphDocument, PreviewPlan } from "../src/index.js";
 import { FOV } from "./fit.js";
+import type { TreeAnswer, TreeSource } from "./previewTrees.js";
 
 /** How far a prism's display mesh may be from its arcs, in mm: the check page's preview draws at the same tolerance. */
 const PREVIEW_TOLERANCE = 0.01;
@@ -50,6 +52,8 @@ export interface GpuPreviewHost {
     host : HTMLElement;
     doc() : GraphDocument;
     output() : string | undefined;
+    /** Where the trees come from (the preview engine). */
+    trees : TreeSource;
     color() : string;
     /** The preview went on or off the view. */
     onShown( shown : boolean ) : void;
@@ -71,9 +75,10 @@ export const backgroundOf = ( el : HTMLElement ) : string => {
  * not before, so an editor whose rebuilds stay quick never makes them.
  */
 export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
-    const graph = new Graph();
     let canvas : HTMLCanvasElement | null = null, view : Preview | null = null, failed = false;
     let state : "off" | "drag" | "wait" = "off", on = false, dirty = false, frame = 0, plan : PreviewPlan | null = null, camera = "", lost = false;
+    // the changes asked of the preview engine (each a number), and the newest tree arrived and not yet planned
+    let asked = 0, arrived : TreeAnswer | null = null;
 
     const show = ( v : boolean ) => {
         if (v == on) return;
@@ -102,12 +107,19 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         }
         return view;
     };
-    // the plan of the document as it is now, or why there is none
-    const planNow = ( v : Preview ) : PreviewPlan | string => {
-        let tree;
-        try { tree = graph.previewTree( h.doc(), { output : h.output() } ); }
-        catch (e) { return `the exact part would be refused at these values: ${e instanceof Error ? e.message : String( e )}`; }
-        const next = PreviewPlans.plan( tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS } );
+    // the tree of the document as it is now is asked; the newest that arrives is planned at the next frame
+    const ask = () => {
+        const n = ++asked;
+        void h.trees( h.doc(), h.output() ).then( a => {
+            if (a == null || n != asked || state == "off") return;
+            arrived = a;
+            loop();
+        } );
+    };
+    // the plan of a tree, or why there is none
+    const planOf = ( v : Preview, a : TreeAnswer ) : PreviewPlan | string => {
+        if ("error" in a) return `the exact part would be refused at these values: ${a.error}`;
+        const next = PreviewPlans.plan( a.tree, { tolerance : PREVIEW_TOLERANCE, previous : plan ?? undefined, maxVectors : v.uniformVectors() - OWN_VECTORS } );
         if (next.unsupported != null) return next.feature != null ? `${next.unsupported} (${next.feature})` : next.unsupported;
         return next;
     };
@@ -119,9 +131,10 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
         const v = make();
         if (v == null) return;
         let draw = false;
-        if (dirty) {
-            dirty = false;
-            const p = planNow( v );
+        if (dirty) { dirty = false; ask(); }
+        if (arrived != null) {
+            const p = planOf( v, arrived );
+            arrived = null;
             if (typeof p == "string") { show( false ); h.onRefused( p ); }
             else { v.update( p ); plan = p; draw = true; }
         }
@@ -147,7 +160,7 @@ export function createGpuPreview( h : GpuPreviewHost ) : GpuPreview {
             state = "off";
             show( false );
         },
-        cancel() { state = "off"; dirty = false; show( false ); },
+        cancel() { state = "off"; dirty = false; arrived = null; asked++; show( false ); },
         dragging() { return state == "drag"; },
         shown() { return on; },
         dispose() { if (frame != 0) cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); },

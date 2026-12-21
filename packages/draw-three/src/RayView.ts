@@ -17,7 +17,22 @@ import type { DrawImage } from "./Types.js";
  * nearest point of the part on the ray in `gT` (`RAY_UNBOUNDED` when it misses), `gN`, `gLeaf` and `gFace`; `faces` names
  * each leaf's faces, by `gFace`. The view reads a miss through the plan's own `RAY_UNBOUNDED`, so the two never differ.
  */
-export interface RayData { key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>> }
+export interface RayData {
+    key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>>;
+    /**
+     * A box that holds the part (nurbs-ts `RayPlans.bounds`), which `volume` casts its grid of rays across; without it, or
+     * null, no volume is measured. The plan's `glsl` then declares `float rayLength( vec3 o, vec3 d )` too.
+     */
+    bounds? : { min : [number, number, number], max : [number, number, number] } | null;
+}
+
+/** The part's volume by rays: `RayView.volume`. */
+export interface RayVolume {
+    /** The volume, in mm³. */
+    volume : number;
+    /** The grid's side: n by n rays. */
+    n : number;
+}
 
 /** How a ray view is made. */
 export interface RayViewOptions {
@@ -57,12 +72,27 @@ export interface RayView {
     /** Whether the canvas shows the latest plan's program (`drawn` has resolved true, and no other tree came since). */
     current() : boolean;
     camera( c : PreviewCamera ) : void;
-    /** Sets the picture's size in CSS pixels. */
-    size( width : number, height : number ) : void;
+    /**
+     * Sets the picture's size in CSS pixels; with `pixelRatio`, the device pixels drawn per CSS pixel (at most the view's
+     * `maxPixelRatio`), which the canvas stretches to its size: 1 draws a quarter of a ratio 2 screen's pixels, sooner (a
+     * part being dragged). Without it, the ratio of the screen.
+     */
+    size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
     image( output : PreviewOutput ) : DrawImage;
+    /**
+     * The volume of the latest plan's part by rays: n by n parallel rays cast up the z axis across its box (`bounds`), one
+     * in each cell at a place drawn from the cell's index (jittered, so that a part's straight edges do not line up with the
+     * grid and err the same way all along), each giving how much of it lies in the part (`rayLength`); their sum times a
+     * cell's area. A program of its own, compiled once per tree in the background; read back without holding the page (a
+     * fence). Null when the plan has no box, the device cannot draw to float pixels (EXT_color_buffer_float), a plan of
+     * another tree came before it was measured, or a ray met more crossings than its plan's windows hold (its length is not
+     * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
+     * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
+     */
+    volume( n : number ) : Promise<RayVolume | null>;
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
     /**
@@ -102,6 +132,9 @@ const EDGE_NEAR = "1e-3";
 // a ray whose direction rises or falls less than this (a unit vector's z) is taken as level: it meets no ground
 const GRID_LEVEL = "1e-9";
 
+// how far under the part's box the volume's rays start, in mm (they start outside the part, below its lowest point)
+const VOLUME_BELOW = "1.0";
+
 const VERTEX = `
 in vec3 position;
 void main() { gl_Position = vec4( position.xy, 0.0, 1.0 ); }
@@ -125,6 +158,11 @@ uniform int uHiLeaf;
 uniform int uHiFace;
 uniform int uGrid;
 ${glsl}
+#ifdef RAY_VOLUME
+uniform vec3 uVolMin;
+uniform vec3 uVolMax;
+uniform float uVolN;
+#endif
 // the camera's ray through a point of the canvas, in device pixels
 void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     vec2 ndc = px / uViewport * 2.0 - 1.0;
@@ -150,6 +188,22 @@ vec4 shadeHit( vec3 d ) {
     return vec4( c * (${AMBIENT.toFixed( 2 )} + ${(1 - AMBIENT).toFixed( 2 )} * max( -dot( n, d ), 0.0 )), 1.0 );
 }
 void main() {
+#ifdef RAY_VOLUME
+    // the volume's rays: one per cell of an n x n grid over the box, upward from under it; the length inside, in mm. Each
+    // ray at a place of its cell drawn from the cell's index by an integer hash, exact on every GPU (a sine's precision is
+    // the driver's: a sine-based jitter would put the rays elsewhere on another machine)
+    uvec2 c = uvec2( floor( gl_FragCoord.xy ) );
+    uint hx = c.x * 747796405u + c.y * 2891336453u + 1u;
+    hx = ((hx >> ((hx >> 28u) + 4u)) ^ hx) * 277803737u; hx = (hx >> 22u) ^ hx;
+    uint hy = hx * 747796405u + 2891336453u;
+    hy = ((hy >> ((hy >> 28u) + 4u)) ^ hy) * 277803737u; hy = (hy >> 22u) ^ hy;
+    vec2 jitter = vec2( float( hx >> 8u ), float( hy >> 8u ) ) / 16777216.0;
+    vec2 xy = mix( uVolMin.xy, uVolMax.xy, (floor( gl_FragCoord.xy ) + jitter) / uVolN );
+    // (green: 1 when the ray's crossings outran its plan's windows, its length then unknown)
+    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
+    outColor = vec4( len, gOver ? 1.0 : 0.0, 0.0, 1.0 );
+    return;
+#endif
     if (uOutput == 0 && uPick == 0) {
         vec3 o, d;
         rayAt( gl_FragCoord.xy, o, d );
@@ -286,10 +340,41 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         scene.add( p.mesh );
     };
     const setOwn = ( o : Own, data : RayData ) => { o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values; };
+    // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
+    // latest plan given; the float target the grid's lengths are drawn to
+    const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 } };
+    let volumeProgram : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, ready : Promise<boolean> } | null = null;
+    let latestData : RayData | null = null;
+    // the volume's float targets, by grid size (`volume`)
+    const volumeTargets = new Map<number, THREE.WebGLRenderTarget>();
+    const volumeOf = ( data : RayData ) => {
+        if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
+        volumeProgram?.material.dispose();
+        const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values } };
+        const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : "#define RAY_VOLUME\n" + fragment( data.glsl ),
+            uniforms : { ...shared, ...own, ...box }, depthTest : false, depthWrite : false } );
+        const mesh = new THREE.Mesh( geometry, material );
+        mesh.frustumCulled = false;
+        const alone = new THREE.Scene();
+        alone.add( mesh );
+        const v = { key : data.key, mesh, material, own, ready : Promise.resolve( false ) };
+        v.ready = renderer.compileAsync( alone, cam ).then( () => {
+            if (volumeProgram !== v) return false;
+            // used once on the one-pixel target, so that three checks it now (a program that did not link measures nothing)
+            link.error = null;
+            renderer.setRenderTarget( pickTarget );
+            renderer.render( alone, cam );
+            renderer.setRenderTarget( null );
+            return reported() == null;
+        } );
+        volumeProgram = v;
+        return v;
+    };
 
     return {
         update( data ) {
             latest = data.key;
+            latestData = data;
             failure = failed.get( data.key ) ?? null;
             if (failure != null) {
                 if (pending != null) { pending.program.material.dispose(); pending = null; }
@@ -362,7 +447,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             cam.updateProjectionMatrix();
             cam.updateMatrixWorld();
         },
-        size( width, height ) {
+        size( width, height, pixelRatio ) {
+            const ratio = Math.min( pixelRatio ?? devicePixelRatio, options.maxPixelRatio );
+            if (renderer.getPixelRatio() != ratio) renderer.setPixelRatio( ratio );
             renderer.setSize( width, height, false );
             cam.aspect = width / Math.max( 1, height );
             cam.updateProjectionMatrix();
@@ -380,6 +467,42 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
+        async volume( n ) {
+            const data = latestData;
+            if (data?.bounds == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
+            const v = volumeOf( data );
+            if (!(await v.ready) || volumeProgram !== v || latestData?.key != v.key) return null;
+            // the latest numbers of the same tree, and their box
+            const now = latestData, b = now.bounds;
+            if (b == null) return null;
+            setOwn( v.own, now );
+            // a target of each size kept (a drag's grid and the exact result's alternate: none is made anew at each switch)
+            let volumeTarget = volumeTargets.get( n );
+            if (volumeTarget == null) {
+                volumeTarget = new THREE.WebGLRenderTarget( n, n, { depthBuffer : false, type : THREE.FloatType, format : THREE.RGBAFormat } );
+                volumeTargets.set( n, volumeTarget );
+            }
+            box.uVolMin.value.set( b.min[0], b.min[1], b.min[2] );
+            box.uVolMax.value.set( b.max[0], b.max[1], b.max[2] );
+            box.uVolN.value = n;
+            const alone = new THREE.Scene();
+            alone.add( v.mesh );
+            renderer.setRenderTarget( volumeTarget );
+            renderer.setClearColor( 0x000000, 0 );
+            renderer.clear();
+            renderer.render( alone, cam );
+            renderer.setRenderTarget( null );
+            alone.remove( v.mesh );
+            // read back without waiting for the GPU (a pixel buffer and a fence): a picture is never held up by its volume
+            const px = new Float32Array( 4 * n * n );
+            await renderer.readRenderTargetPixelsAsync( volumeTarget, 0, 0, n, n, px );
+            let sum = 0;
+            for (let i = 0; i < px.length; i += 4) {
+                if ((px[i + 1] ?? 0) > 0) return null;
+                sum += px[i] ?? 0;
+            }
+            return { volume : sum * ((b.max[0] - b.min[0]) / n) * ((b.max[1] - b.min[1]) / n), n };
+        },
         pick( x, y ) {
             const w = canvas.clientWidth, h = canvas.clientHeight;
             if (shown == null || !(w > 0 && h > 0)) return null;
@@ -395,7 +518,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         forget() {
             if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
             pending?.program.material.dispose();
-            shown = null; pending = null; settling = null; shownDrawn = false; latest = "";
+            volumeProgram?.material.dispose();
+            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; volumeProgram = null;
         },
         colors( c, b ) {
             color.set( c ).convertLinearToSRGB();
@@ -410,9 +534,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         dispose() {
             if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
             pending?.program.material.dispose();
-            pending = null; shown = null;
+            volumeProgram?.material.dispose();
+            pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();
+            for (const t of volumeTargets.values()) t.dispose();
+            volumeTargets.clear();
             pickTarget.dispose();
             renderer.dispose();
             // the context is let go at once, not when the canvas is collected (a browser keeps a few at most)

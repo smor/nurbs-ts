@@ -10,7 +10,7 @@ export type { DrawCamera, DrawImage, DrawingOptions, DrawLabel, DrawLook, DrawMa
 export { createPreview } from "./Preview.js";
 export type { Preview, PreviewCamera, PreviewData, PreviewLeaf, PreviewMesh, PreviewOptions, PreviewOutput } from "./Preview.js";
 export { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
-export type { RayData, RayPick, RayView, RayViewOptions } from "./RayView.js";
+export type { RayData, RayPick, RayView, RayViewOptions, RayVolume } from "./RayView.js";
 export { meshAdapter, MESH_CAPABILITIES } from "./MeshAdapter.js";
 export { raysAdapter, softwareRenderer, RAYS_CAPABILITIES } from "./RaysAdapter.js";
 export type { RaysAdapter, RaysOptions } from "./RaysAdapter.js";

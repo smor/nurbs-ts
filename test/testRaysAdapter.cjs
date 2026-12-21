@@ -89,17 +89,23 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 
 	it('for a part with an operand the rays do not cover (a twisted extrusion, a rounded bracket), keeps the mesh and names the operand in the editor\'s words @slow', async function () {
 		var o = await open(null);
+		// the planner takes the preview engine's answer (Graph.previewTree, in a worker in the editor), and the document
+		var part = function (doc) {
+			var answer;
+			try { answer = { tree : new lib.Graph().previewTree(doc) }; } catch (e) { answer = { error : e.message }; }
+			return editorRays.raysPart(answer, doc, o.max);
+		};
 		// the editor's planner (editor/rays.ts) on the document, as the editor gives the adapter its result's part
 		// the sketched plate, twisted: a straight extrusion is drawn by rays (slice 3), a twisted one is not yet
 		var twisted = docOf(SKETCHED);
 		twisted.nodes.plate.in.twist = 30;
-		var raw = editorRays.raysPart(twisted, undefined, o.max);
+		var raw = part(twisted);
 		should.exist(raw.unsupported, 'the twisted plate has no ray plan');
 		var s = await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		s.drawing.should.be.false();
 		s.fallback.should.equal('the extrusion "plate" is not drawn by rays yet: the mesh is drawn');
 		[ null, 'none' ].should.containEql(s.canvas, 'the rays\' canvas, if made, is hidden');
-		s = await o.p.value('window.ra.show(' + JSON.stringify(editorRays.raysPart(roundedBracket(), undefined, o.max)) + ')');
+		s = await o.p.value('window.ra.show(' + JSON.stringify(part(roundedBracket())) + ')');
 		s.drawing.should.be.false();
 		s.fallback.should.equal('the rounding "rounded" is not drawn by rays yet: the mesh is drawn');
 		// more operands than a preview tree takes (Model.PREVIEW_LEAVES): the count, in the rays' words
@@ -110,7 +116,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 			last = '@u' + k;
 		}
 		many.outputs.part = last;
-		editorRays.raysPart(many, undefined, o.max).unsupported.should.equal('the part has more than ' + lib.Model.PREVIEW_LEAVES + ' operands, too many for the rays');
+		part(many).unsupported.should.equal('the part has more than ' + lib.Model.PREVIEW_LEAVES + ' operands, too many for the rays');
 	});
 
 	it('when the shader of a plan does not compile, keeps the mesh and says so @slow', async function () {

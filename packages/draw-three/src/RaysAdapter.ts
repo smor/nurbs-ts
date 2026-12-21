@@ -6,7 +6,7 @@
 // It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
-import type { RayData, RayView } from "./RayView.js";
+import type { RayData, RayView, RayVolume } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
 import type { DrawPick } from "./Types.js";
@@ -56,6 +56,16 @@ export interface RaysAdapter extends ViewAdapter {
     drawing() : boolean;
     /** Sets the part's colour and the colour behind it, as CSS colours (the theme changed), and draws again. */
     colors( color : string, background : string ) : void;
+    /**
+     * Whether the part is being dragged: while it is, the rays draw one device pixel per CSS pixel (a quarter of a ratio 2
+     * screen's, sooner); once it ends, the picture is drawn again at the screen's ratio.
+     */
+    moving( on : boolean ) : void;
+    /**
+     * The volume of the part given last, by n by n rays (`RayView.volume`), or null when the rays cannot draw it (the mesh
+     * stands in for good: a software GPU, an operand they do not cover, a lost context) or cannot measure it.
+     */
+    volume( n : number ) : Promise<RayVolume | null>;
     dispose() : void;
 }
 
@@ -157,16 +167,16 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     // a picture by rays from the drawing's camera, at the drawing's size; `paint` draws it always (a new part, a face lit),
     // `follow` only when the camera or the size moved since the last picture (the drawing draws its frames for other
     // reasons too: a face lit by its own pick, a preview, the shelf's labels, which change nothing the rays show)
-    let painted = "";
+    let painted = "", dragged = false;
     const paint = () => {
         if (view == null || !visible) return;
         const s = draw.size(), c = draw.currentCamera();
-        painted = JSON.stringify( [c, s] );
-        view.size( s.width, s.height );
+        painted = JSON.stringify( [c, s, dragged] );
+        view.size( s.width, s.height, dragged ? 1 : undefined );
         view.camera( c );
         view.render();
     };
-    const follow = () => { if (visible && JSON.stringify( [draw.currentCamera(), draw.size()] ) != painted) paint(); };
+    const follow = () => { if (visible && JSON.stringify( [draw.currentCamera(), draw.size(), dragged] ) != painted) paint(); };
     const stopFrames = draw.onFrame( follow );
     // a picture at the next animation frame, once however often it is asked for before then (a face lit under a pointer
     // that moves at the screen's rate costs one picture a frame)
@@ -243,6 +253,16 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         },
         drawing() { return visible; },
         colors( color, background ) { colours.color = color; colours.background = background; view?.colors( color, background ); paint(); },
+        moving( on ) {
+            if (on == dragged) return;
+            dragged = on;
+            repaint();
+        },
+        volume( n ) {
+            // (also while the part's picture program compiles: the volume waits for a program of its own)
+            if (view == null || lost || part == null || "unsupported" in part) return Promise.resolve( null );
+            return view.volume( n );
+        },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
     return adapter;

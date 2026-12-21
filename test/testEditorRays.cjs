@@ -1,6 +1,7 @@
 var should = require('should');
 var path = require('path');
 var esbuild = require('esbuild');
+var lib = require('../dist/index.js');
 
 // What the editor gives the Rays adapter (#650, slice 2; editor/rays.ts, `RaysFeed`): the part of the exact result the
 // mesh shows, planned by the editor's own planner (`raysPart`) from the document that result was built from. The adapter
@@ -22,24 +23,48 @@ var MAX = 1000;
 var boxDoc = function (width) { return { version : 2, nodes : { b : { type : 'primitive/box', in : { width : width, depth : 20, height : 10 } } }, outputs : { part : '@b' } }; };
 var recordOf = function (width) { return { doc : JSON.stringify(boxDoc(width)), output : undefined }; };
 var values = function (part) { should.not.exist(part.unsupported, 'a box has a ray plan'); return Array.from(part.values); };
+// the preview engine as the editor's feed sees it: a tree source answering from a graph of its own, a turn later (as a
+// worker's reply comes), counting what it was asked; `hold` keeps the answers until `release`
+var fakeTrees = function () {
+	var g = new lib.Graph(), held = null;
+	var f = function (doc, output) {
+		f.asked.push(doc);
+		var answer = function () { try { return { tree : g.previewTree(doc, output == null ? {} : { output : output }) }; } catch (e) { return { error : e.message }; } };
+		return new Promise(function (ok) { var go = function () { ok(answer()); }; if (held) held.push(go); else setImmediate(go); });
+	};
+	f.asked = [];
+	f.hold = function () { held = []; };
+	f.release = function (order) { var h = held; held = null; (order ? order.map(function (i) { return h[i]; }) : h).forEach(function (go) { go(); }); };
+	return f;
+};
+// the plan the editor's planner makes of a box's tree
+var planOf = function (width) { return R.raysPart({ tree : new lib.Graph().previewTree(boxDoc(width)) }, boxDoc(width), MAX); };
+// lets the trees' answers, a turn away, arrive
+var flush = function () { return new Promise(function (ok) { setImmediate(function () { setImmediate(ok); }); }); };
 
 // a stand-in Rays adapter: `seen` is each part put on screen (drawn while active, replayed on activation)
 var fakeRays = function () {
 	var f = { part : null, active : false, max : MAX, seen : [], asked : 0 };
 	f.show = function (p) { f.part = p; if (f.active) f.seen.push(p); };
 	f.activate = function (on) { if (on == f.active) return; f.active = on; if (on && f.part != null) f.seen.push(f.part); };
+	// the drag's pixel ratio (whether `moving` is on), and the volumes asked (the grid's n); a volume is the plan's number of
+	// values, a stand-in that tells the parts apart
+	f.moves = []; f.grids = [];
+	f.moving = function (on) { f.moves.push(on); };
+	f.volume = function (n) { f.grids.push(n); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
 	f.maxVectors = function () { f.asked++; return f.max; };
 	return f;
 };
 
 describe('the editor gives the Rays adapter the part the mesh shows (#650)', function () {
-	it('after a failed edit, choosing Rays draws the last part built, not the older one it drew before', function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays);
-		var A = values(R.raysPart(boxDoc(40), undefined, MAX)), B = values(R.raysPart(boxDoc(80), undefined, MAX));
+	it('after a failed edit, choosing Rays draws the last part built, not the older one it drew before', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees());
+		var A = values(planOf(40)), B = values(planOf(80));
 		A.should.not.eql(B, 'the two boxes\' plans differ');
 		// box A drawn in Rays, then Mesh chosen
 		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
 		feed.update(true, false);
+		await flush();
 		values(rays.seen[rays.seen.length - 1]).should.eql(A);
 		feed.update(false, false);
 		// box B built (the mesh shows it), then an edit that fails (the mesh keeps B)
@@ -50,12 +75,13 @@ describe('the editor gives the Rays adapter the part the mesh shows (#650)', fun
 		// Rays chosen: every part put on screen from now on is B
 		var from = rays.seen.length;
 		feed.update(true, false);
+		await flush();
 		rays.seen.length.should.be.above(from, 'Rays draws a part');
 		rays.seen.slice(from).forEach(function (p) { values(p).should.eql(B, 'Rays draws box B, the part the mesh shows'); });
 	});
 
-	it('plans the shown result from the document it was built from, also once its request\'s record is no longer kept', function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays);
+	it('plans the shown result from the document it was built from, also once its request\'s record is no longer kept', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees());
 		// the editor's records by seq (it keeps the last 20), and the document as it is now (unbuilt)
 		var records = new Map([ [ 7, recordOf(40) ] ]), now = recordOf(90);
 		var lookup = function (seq) { return function () { return records.get(seq) || now; }; };
@@ -64,35 +90,158 @@ describe('the editor gives the Rays adapter the part the mesh shows (#650)', fun
 		// more requests (on the shelf, say) push the record of the result shown out of the 20 kept
 		records.delete(7);
 		feed.update(true, false);
-		values(rays.seen[rays.seen.length - 1]).should.eql(values(R.raysPart(boxDoc(40), undefined, MAX)), 'Rays draws the result shown (40 mm), not the document as it is now (90 mm)');
+		await flush();
+		values(rays.seen[rays.seen.length - 1]).should.eql(values(planOf(40)), 'Rays draws the result shown (40 mm), not the document as it is now (90 mm)');
 	});
 
-	it('plans nothing while the device\'s limit is unknown (a lost context), and plans the part shown once it is known again', function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays);
+	it('plans nothing while the device\'s limit is unknown (a lost context), and plans the part shown once it is known again', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees());
 		rays.max = null;
 		feed.result({ seq : 4, ok : true, shelf : false }, function () { return recordOf(60); });
 		feed.update(true, false);
+		await flush();
 		rays.seen.filter(function (p) { return p.unsupported == null; }).should.eql([], 'no plan is drawn while the limit is unknown');
 		rays.seen.filter(function (p) { return p.unsupported != null; }).should.eql([], 'and no refusal is given for it');
 		// the context is back: the adapter tells the editor, which plans the part shown
 		rays.max = MAX;
 		feed.retry();
-		values(rays.seen[rays.seen.length - 1]).should.eql(values(R.raysPart(boxDoc(60), undefined, MAX)));
+		await flush();
+		values(rays.seen[rays.seen.length - 1]).should.eql(values(planOf(60)));
 		// once planned, a retry plans nothing again
 		var n = rays.seen.length;
 		feed.retry();
+		await flush();
 		rays.seen.length.should.equal(n);
 	});
 
-	it('on the shelf, says the rays do not draw it; back on the one solid, draws its part again', function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays);
+	it('on the shelf, says the rays do not draw it; back on the one solid, draws its part again', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees());
 		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
 		feed.update(true, false);
+		await flush();
 		feed.update(true, true);
 		should(rays.part.unsupported).match(/shelf/, 'no plan on the shelf: the reason names it');
 		feed.result({ seq : 2, ok : true, shelf : true }, function () { return recordOf(55); });
 		feed.update(true, true);
 		feed.update(true, false);
-		values(rays.part).should.eql(values(R.raysPart(boxDoc(40), undefined, MAX)), 'the solid\'s part, not the shelf\'s request');
+		await flush();
+		values(rays.part).should.eql(values(planOf(40)), 'the solid\'s part, not the shelf\'s request');
 	});
 });
+
+// While a slow slider is dragged under Rays (#650, slice 4): each value's tree comes from the preview engine and is planned
+// and drawn; the exact result takes over once the released values are built. Where the rays do not draw (Mesh chosen, the
+// shelf, an unknown limit), the editor's GPU preview (#497) draws the gesture instead (`drawsDrag`).
+describe('under Rays, a drag draws each value by rays (#650)', function () {
+	var T;
+	before(function () {
+		var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'previewTrees.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		T = m.exports;
+	});
+
+	it('draws the newest value\'s part, never an older reply over a newer one, and keeps it until the exact result is planned', async function () {
+		var rays = fakeRays(), exact = fakeTrees(), drag = fakeTrees(), feed = new R.RaysFeed(rays, exact, drag);
+		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
+		feed.update(true, false);
+		await flush();
+		feed.drawsDrag().should.equal(true);
+		feed.gesture(true);
+		// three values; their trees come back last first
+		drag.hold();
+		[ 50, 60, 70 ].forEach(function (w) { feed.drag(boxDoc(w), undefined); });
+		drag.release([ 2, 1, 0 ]);
+		await flush();
+		values(rays.part).should.eql(values(planOf(70)), 'the newest value is on screen, and the older replies after it were not drawn');
+		rays.active.should.equal(true);
+		// a result of an older request, kept while the gesture lasts, is not drawn over the drag
+		feed.result({ seq : 2, ok : true, shelf : false }, function () { return recordOf(55); });
+		feed.update(true, false);
+		await flush();
+		values(rays.part).should.eql(values(planOf(70)));
+		// released: the drag's part stays until the exact result of 70 is kept and planned; the adapter stays on meanwhile
+		feed.gesture(false);
+		feed.result({ seq : 3, ok : true, shelf : false }, function () { return recordOf(70); });
+		feed.settle();
+		exact.hold();
+		feed.update(true, false);
+		rays.active.should.equal(true, 'the drag\'s part (the same values) stays drawn while the exact tree is asked');
+		exact.release();
+		await flush();
+		values(rays.part).should.eql(values(planOf(70)));
+		exact.asked.length.should.equal(2, 'the first result\'s tree, then the released values\' (the older result of 55 was never asked)');
+		exact.asked[1].nodes.b.in.width.should.equal(70);
+	});
+
+	it('leaves the gesture to the GPU preview where the rays do not draw: Mesh chosen, the shelf, an unknown limit', async function () {
+		var rays = fakeRays(), drag = fakeTrees(), feed = new R.RaysFeed(rays, fakeTrees(), drag);
+		feed.update(false, false);
+		feed.drawsDrag().should.equal(false, 'Mesh chosen');
+		feed.update(true, true);
+		feed.drawsDrag().should.equal(false, 'on the shelf');
+		feed.update(true, false);
+		rays.max = null;
+		feed.drawsDrag().should.equal(false, 'the device\'s limit unknown');
+		rays.max = MAX;
+		feed.drawsDrag().should.equal(true);
+		// and a value sent outside a gesture asks nothing
+		feed.drag(boxDoc(30), undefined);
+		await flush();
+		drag.asked.length.should.equal(0);
+	});
+
+	it('asks the preview engine one tree at a time: a value sent meanwhile waits, and a later one takes its place', async function () {
+		var asked = [], answers = [];
+		var asker = { preview : function (q) { asked.push(q.doc.nodes.b.in.width); return new Promise(function (ok) { answers.push(function () { ok({ kind : 'preview', ok : true, seq : asked.length, tree : new lib.Graph().previewTree(q.doc) }); }); }); } };
+		var trees = T.treeSource(function () { return asker; });
+		var a = trees(boxDoc(10)), b = trees(boxDoc(20)), c = trees(boxDoc(30));
+		asked.should.eql([ 10 ]);
+		should(await b).equal(null, 'the waiting value gave its place to a later one');
+		answers.shift()();
+		(await a).tree.leaves.length.should.equal(1);
+		await flush();
+		asked.should.eql([ 10, 30 ]);
+		answers.shift()();
+		var got = await c;
+		(got.tree.leaves[0].shape.max[0] - got.tree.leaves[0].shape.min[0]).should.equal(30);
+		// a document the engine cannot read: its words
+		var bad = T.treeSource(function () { return { preview : function () { return Promise.resolve({ kind : 'preview', ok : false, error : 'no such node' }); } }; });
+		(await bad(boxDoc(1))).should.eql({ error : 'no such node' });
+	});
+
+	it('draws a drag at one pixel per CSS pixel and the exact result at the screen\'s ratio, and tells the volume by rays of each part drawn', async function () {
+		var rays = fakeRays(), told = [], feed = new R.RaysFeed(rays, fakeTrees(), fakeTrees(), function (m) { told.push(m); });
+		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
+		feed.update(true, false);
+		await flush();
+		var exact40 = planOf(40).values[4] * 1000;
+		told[told.length - 1].should.eql({ volume : exact40 + R.VOLUME_GRID, dragging : false }, 'the exact result\'s volume, on the fine grid');
+		feed.gesture(true);
+		rays.moves[rays.moves.length - 1].should.equal(true, 'the drag draws at ratio 1');
+		feed.drag(boxDoc(70), undefined);
+		await flush();
+		told[told.length - 1].should.eql({ volume : planOf(70).values[4] * 1000 + R.VOLUME_GRID_MOVING, dragging : true }, 'the dragged value\'s volume, on the coarse grid');
+		feed.gesture(false);
+		feed.result({ seq : 2, ok : true, shelf : false }, function () { return recordOf(70); });
+		feed.settle();
+		feed.update(true, false);
+		await flush();
+		rays.moves[rays.moves.length - 1].should.equal(false, 'the exact result at the screen\'s ratio');
+		told[told.length - 1].should.eql({ volume : planOf(70).values[4] * 1000 + R.VOLUME_GRID, dragging : false });
+		// Mesh chosen, or the shelf: no volume by rays
+		feed.update(false, false);
+		should(told[told.length - 1]).equal(null);
+		feed.update(true, true);
+		should(told[told.length - 1]).equal(null);
+	});
+
+	it('the readout says the volume by rays: approximate while a value is dragged, with its gap to the exact volume after', function () {
+		should(R.raysVolumeLine(null, 21670.4)).equal(null);
+		R.raysVolumeLine({ volume : 21670.0, dragging : false }, 21670.4).should.equal('By rays: 21.67 cm³, −0.00 % from the exact volume.');
+		R.raysVolumeLine({ volume : 872333.2, dragging : false }, 871028.5).should.equal('By rays: 872.33 cm³, +0.15 % from the exact volume.');
+		R.raysVolumeLine({ volume : 55479.2, dragging : true }, 55000).should.equal('By rays: ≈ 55.48 cm³ at these values; the verdict, the exact volume and the STL follow on release.');
+		R.raysVolumeLine({ volume : 1000, dragging : false }, null).should.equal('By rays: 1.00 cm³.');
+	});
+});
+

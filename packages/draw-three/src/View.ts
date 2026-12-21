@@ -145,6 +145,8 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
     // what is told after each frame (the overlay layer places its labels then), and the view's size at the last resize
     const frameListeners = new Set<() => void>();
     let width = 0, height = 0;
+    // the previews just replaced, until the next frame (`render`)
+    let retired : THREE.Object3D | null = null;
     const render = () => {
         // (a data picture holds numbers: no grid is blended over them)
         grid.visible = mesh.visible && !isData( shadingMode );
@@ -153,6 +155,10 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         const size = renderer.getDrawingBufferSize( drawingBuffer );
         fitSpans( previewGroup, camera, size.x, size.y, renderer.getPixelRatio() );
         renderer.render( scene, camera );
+        // the previews replaced, freed once the new ones are drawn: their programs are then in use again, and three.js
+        // keeps them (freed first, a program's last user gone, each build compiled the same programs anew: 30 to 100 ms
+        // a build while a quick part's value is dragged, #650)
+        if (retired != null) { disposePreviews( retired ); retired = null; }
         for (const f of [...frameListeners]) f();
     };
     const resize = () => {
@@ -232,8 +238,9 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
         showShelf( on ) { mesh.visible = !on; shelf.visible = on; previewGroup.visible = !on; },
         previews( values, tokens ) {
             const next = buildPreviews( values, tokens, { width : el.clientWidth, height : el.clientHeight, pixelRatio : renderer.getPixelRatio() } );
-            if (drawn != null) { previewGroup.remove( drawn ); disposePreviews( drawn ); }
-            drawn = next; previewGroup.add( next );
+            if (retired != null) disposePreviews( retired );
+            if (drawn != null) previewGroup.remove( drawn );
+            retired = drawn; drawn = next; previewGroup.add( next );
             return (next.userData as { count : number }).count;
         },
         sphere( of ) {
@@ -288,6 +295,6 @@ export function createDrawing( host : HTMLElement, options : DrawingOptions ) : 
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        dispose() { frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); renderer.dispose(); el.innerHTML = ""; },
+        dispose() { frameListeners.clear(); exact?.dispose(); analysis.dispose(); exactPlain?.dispose(); ro.disconnect(); if (drawn != null) disposePreviews( drawn ); if (retired != null) disposePreviews( retired ); renderer.dispose(); el.innerHTML = ""; },
     };
 }

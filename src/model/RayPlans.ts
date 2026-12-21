@@ -19,21 +19,32 @@ import { PreviewPlans } from "./PreviewPlans.js";
  *   through it), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
  *   `gT`, `gN`, `gLeaf` and `gFace` the nearest point of the part on the ray o + t d (d of unit length, in the model's
  *   frame): its t (`RAY_UNBOUNDED`, 1e30, when the ray misses), its normal in the model's frame (not of unit length, of
- *   either side), its leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the
- *   part;
+ *   either side), its leaf and the leaf's face (`faces` names it); `bool rayInside( vec3 p )`, whether p is in the
+ *   part; and, where the shader defines `RAY_VOLUME`, `float rayLength( vec3 o, vec3 d )`, how much of the ray lies in
+ *   the part (`RayPlans.length`), which a grid of parallel rays sums into the part's volume (a picture's shader leaves it
+ *   out, and compiles no more for it);
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
  * * `values`: the leaves' packed values (`CanonicalPacked`), one after the other; `kinds` and `offsets` (in vec4) say
  *   where each leaf's start; `form` is the part's Boolean expression over the leaves;
- * * `hits`: the most crossings a ray can have with the part's leaves (the shader's list is this long);
+ * * `hits`: the most crossings a ray's list keeps (the shader's list is this long: the leaves' most, up to
+ *   `RAY_MAX_HITS`); `windows`: how many times a ray's crossings may be gathered again beyond the last group a full list
+ *   held whole (`RAY_MAX_WINDOWS`);
  * * `faces`: for each leaf, the persistent name of each of its faces as the exact part names them ("base.+z",
  *   "T/hole.tube"), by the face index the ray caster reports (`Canonical.hits`). A face the exact part splits into pieces
- *   ("base.+z#2") is named without its piece.
+ *   ("base.+z#2") is named without its piece;
+ * * `bounds`: a box that holds the part (`RayPlans.bounds`), which the volume's grid of rays spans.
  */
 export interface RayPlan {
     key : string, glsl : string, rows : Float32Array, values : Float32Array,
-    kinds : Array<CanonicalShape["kind"]>, offsets : Array<number>, form : CanonicalForm, hits : number,
-    faces : Array<Array<string>>, unsupported? : undefined,
+    kinds : Array<CanonicalShape["kind"]>, offsets : Array<number>, form : CanonicalForm, hits : number, windows : number,
+    faces : Array<Array<string>>,
+    /** A box that holds the part (`RayPlans.bounds`), or null when the tree gives none: the volume's grid spans it. */
+    bounds : RayBounds | null,
+    unsupported? : undefined,
 }
+
+/** An axis-aligned box of the model's frame. */
+export interface RayBounds { min : Triple, max : Triple }
 
 /** What a ray plan is made with. */
 export interface RayPlanOptions {
@@ -55,9 +66,22 @@ const MAX_VECTORS = 200;
  * The most crossings of a ray with a part's leaves the shader keeps (four arrays of this length, in the registers of each
  * pixel's thread): a plan's list is the sum of its leaves' most (`Canonical.maxHits`) up to this. When a ray has more
  * (a curved shape's worst case counts every root a segment's polynomial may have: three per segment of an extrusion,
- * which real rays never all meet), the nearest are kept: the point a ray sees is among its first crossings.
+ * which real rays never all meet), the nearest are kept, and the rest gathered again beyond them (`RAY_MAX_WINDOWS`). 32 since
+ * slice 4 (it was 128): the arrays and their sort cost each pixel their length, and the helix tube's picture took 30 ms
+ * of a GPU's time at 128 against 14 at 32; every first point, membership and volume `testRaysCoverage.cjs` and
+ * `testRayShapes.cjs` print was the same at 32 as at 128.
  */
-const RAY_MAX_HITS = 128;
+const RAY_MAX_HITS = 32;
+
+/**
+ * The most windows a ray's crossings are gathered in (`RayPlan.windows`): when a ray's list drops crossings (more than
+ * `RAY_MAX_HITS`), the walk stops at the last group it holds whole, and the crossings beyond are gathered again, up to
+ * this many times. A plan takes as many as its leaves' most crossings need at half a list a window
+ * (ceil( sum / (RAY_MAX_HITS / 2) )), at least 1, at most this. A ray that still overflows in its last window is never
+ * taken to miss (the shader's `rayResolve`, `trace`), and its length is marked unknown (`rayLength`'s `gOver`, `length`
+ * gives NaN): the volume by rays then gives no number.
+ */
+const RAY_MAX_WINDOWS = 64;
 
 // a value that must be there: a missing one is a fault of the caller's data, and is said
 function need<T>( x : T | undefined ) : T {
@@ -98,17 +122,24 @@ int hJ[RAY_HITS];
 int hF[RAY_HITS];
 int hCount;
 int hFrom;
+// a window of the ray (RAY_WINDOWS, RayPlans.plan): the crossings beyond hAfter are gathered; hOver, whether one was
+// dropped (the list full); hNext, where the next window starts; gOver, a length whose crossings outran every window
+bool hOver;
+float hAfter;
+float hNext;
+bool gOver;
 vec3 rayLocalDir( int j, vec3 d ) {
 return vec3( dot( uPreviewRows[3 * j].xyz, d ), dot( uPreviewRows[3 * j + 1].xyz, d ), dot( uPreviewRows[3 * j + 2].xyz, d ) );
 }
 void rayConsider( int j, int f, float t, vec3 n ) {
-if (!(t > 0.0)) return;
+if (!(t > hAfter)) return;
 // one crossing found twice by a leaf (the joint of two segments, a double root): kept once
 float hair = RAY_HAIR_ABS + RAY_HAIR_REL * t;
 for (int m = 0; m < RAY_HITS; m++) { int r = hFrom + m; if (r >= hCount) break; if (hJ[r] == j && hF[r] == f && abs( hT[r] - t ) <= hair) return; }
 int k = hCount;
 if (hCount >= RAY_HITS) {
-    // the list is full: the farthest crossing gives its place to a nearer one
+    // the list is full: the farthest crossing gives its place to a nearer one (or the new one is left out): one is dropped
+    hOver = true;
     k = 0;
     for (int m = 1; m < RAY_HITS; m++) if (hT[m] > hT[k]) k = m;
     if (!(t < hT[k])) return;
@@ -183,7 +214,7 @@ for (int i = 0; i < n; i++) {
     }
 }
 }
-void rayResolve( vec3 o, vec3 d ) {
+void raySort() {
 for (int i = 1; i < RAY_HITS; i++) {
     if (i >= hCount) break;
     float t = hT[i]; vec3 n = hN[i]; int j = hJ[i], f = hF[i];
@@ -195,11 +226,14 @@ for (int i = 1; i < RAY_HITS; i++) {
     }
     hT[k + 1] = t; hN[k + 1] = n; hJ[k + 1] = j; hF[k + 1] = f;
 }
-if (hCount == 0) return;
-bool was = rayInside( o + 0.5 * hT[0] * d );
+}
+bool rayResolve( vec3 o, vec3 d, bool last ) {
+raySort();
+if (hCount == 0) return true;
+bool was = rayInside( o + 0.5 * (hAfter + hT[0]) * d );
 int i = 0;
 for (int g = 0; g < RAY_HITS; g++) {
-    if (i >= hCount) return;
+    if (i >= hCount) return true;
     float hair = RAY_HAIR_ABS + RAY_HAIR_REL * hT[i];
     int e = i + 1;
     for (int m = 0; m < RAY_HITS; m++) {
@@ -209,7 +243,12 @@ for (int g = 0; g < RAY_HITS; g++) {
         if (same) break;
         e++;
     }
-    bool now = e < hCount && rayInside( o + 0.5 * (hT[e - 1] + hT[e]) * d );
+    // a list that dropped crossings: they all lie at or beyond its last one, so its last group may lack some, and what
+    // follows it is unknown. The next window starts after the group before it; in the last window (or with no group
+    // before it) the ray is taken to enter the part there: an overflowed list never gives a miss
+    bool open = hOver && e >= hCount;
+    if (open && !last && i > 0) { hNext = hT[i - 1]; return false; }
+    bool now = open || (e < hCount && rayInside( o + 0.5 * (hT[e - 1] + hT[e]) * d ));
     if (!was && now) {
         int best = -1, some = -1;
         for (int m = 0; m < RAY_HITS; m++) {
@@ -226,18 +265,45 @@ for (int g = 0; g < RAY_HITS; g++) {
         gT = hT[best]; gLeaf = j; gFace = hF[best];
         gN = n.x * uPreviewRows[3 * j].xyz + n.y * uPreviewRows[3 * j + 1].xyz + n.z * uPreviewRows[3 * j + 2].xyz;
         if (!(dot( gN, gN ) > 0.0)) gN = -d;
-        return;
+        return true;
     }
     was = now;
     i = e;
 }
+return true;
 }
 void rayTrace( vec3 o, vec3 d ) {
 gT = RAY_UNBOUNDED; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
-hCount = 0;
-for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
-rayResolve( o, d );
+hAfter = 0.0;
+for (int w = 0; w < RAY_WINDOWS; w++) {
+    hCount = 0; hOver = false;
+    for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
+    if (rayResolve( o, d, w == RAY_WINDOWS - 1 )) return;
+    hAfter = hNext;
 }
+}
+#ifdef RAY_VOLUME
+float rayLength( vec3 o, vec3 d ) {
+float total = 0.0, a = 0.0;
+gOver = false; hAfter = 0.0;
+for (int w = 0; w < RAY_WINDOWS; w++) {
+    hCount = 0; hOver = false;
+    for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
+    raySort();
+    for (int i = 0; i < RAY_HITS; i++) {
+        if (i >= hCount) break;
+        float b = hT[i];
+        if (b > a && rayInside( o + 0.5 * (a + b) * d )) total += b - a;
+        a = b;
+    }
+    // the spans up to the last crossing kept are whole (the crossings dropped lie at or beyond it): the next window goes on from it
+    if (!hOver) return total;
+    hAfter = a;
+}
+gOver = true;
+return total;
+}
+#endif
 `;
 
 /**
@@ -292,11 +358,12 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     }
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     if (vectors > max) return { unsupported : `the part has too many operands to be drawn by rays (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    const windows = Math.max( 1, Math.min( RAY_MAX_WINDOWS, Math.ceil( hits / (RAY_MAX_HITS / 2) ) ) );
     hits = Math.min( hits, RAY_MAX_HITS );
     const n = tree.leaves.length, N = String( n ), expr = PreviewPlans.expression( tree.form );
     const used = [...new Set( kinds )];
     const head = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n`
-        + `const int RAY_LEAVES = ${N};\nconst int RAY_HITS = ${String( Math.max( 1, hits ) )};\n`
+        + `const int RAY_LEAVES = ${N};\nconst int RAY_HITS = ${String( Math.max( 1, hits ) )};\nconst int RAY_WINDOWS = ${String( windows )};\n`
         + `const float RAY_PARALLEL = ${glslFloat( RAY_PARALLEL )};\nconst float RAY_QUADRATIC_FLAT = ${glslFloat( RAY_QUADRATIC_FLAT )};\nconst float RAY_RIM = ${glslFloat( RAY_RIM )};\n`
         + `const float RAY_UNBOUNDED = ${glslFloat( RAY_UNBOUNDED )};\nconst float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
         + `const int RAY_KIND[${N}] = int[${N}]( ${kinds.map( k => String( KIND[k] ) ).join( ", " )} );\n`
@@ -308,11 +375,69 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
         + `bool rayInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = rayMember( j, p );\n    return ${expr};\n}\n`;
     const hit = "void rayHit( int j, vec3 o, vec3 d ) {\n    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
         + used.map( k => `    if (k == ${String( KIND[k] )}) { ${HIT[k]} return; }` ).join( "\n" ) + "\n}\n";
-    const trace = TRACE_GLSL.replace( "void rayResolve(", `${hit}void rayResolve(` );
+    const trace = TRACE_GLSL.replace( "void raySort(", `${hit}void raySort(` );
     const shapes = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
     const own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
     return { key : `rays ${keys.join( "," )} ${expr}`, glsl : head + PreviewPlans.GLSL + own + member + trace, rows : new Float32Array( rows ), values : new Float32Array( values ),
-             kinds, offsets, form : tree.form, hits, faces : tree.leaves.map( faceNames ) };
+             kinds, offsets, form : tree.form, hits, windows, faces : tree.leaves.map( faceNames ), bounds : bounds( tree ) };
+}
+
+// the control points of a curve, divided by their weights (they bound the curve: its weights are positive)
+const points = ( c : { controlPoints : ReadonlyArray<ReadonlyArray<number>> } ) : Array<Triple> => c.controlPoints.map( hp => {
+    const w = at( hp, hp.length - 1 );
+    return hp.length == 4 ? [at( hp, 0 ) / w, at( hp, 1 ) / w, at( hp, 2 ) / w] : [at( hp, 0 ) / w, at( hp, 1 ) / w, 0];
+} );
+// the box of points, widened by `r` on every side
+const boxOf = ( ps : ReadonlyArray<ArrayLike<number>>, r = 0 ) : RayBounds => {
+    const min : Triple = [Infinity, Infinity, Infinity], max : Triple = [-Infinity, -Infinity, -Infinity];
+    for (const p of ps) for (let i = 0; i < 3; i++) { min[i] = Math.min( at( min, i ), at( p, i ) - r ); max[i] = Math.max( at( max, i ), at( p, i ) + r ); }
+    return { min, max };
+};
+// a shape's box in its own frame; every kind is held by the box of its defining points (the convex hull property of
+// curves with positive weights), widened where a radius sweeps round them
+function shapeBounds( s : CanonicalShape ) : RayBounds {
+    switch (s.kind) {
+        case "box": return { min : [...s.min], max : [...s.max] };
+        case "cylinder": return boxOf( [s.from, s.to], s.radius );
+        case "cone": { const r = Math.max( s.radius, s.top ); return { min : [-r, -r, 0], max : [r, r, s.height] }; }
+        case "prism": { const b = boxOf( s.outline ); return { min : [b.min[0], b.min[1], 0], max : [b.max[0], b.max[1], s.height] }; }
+        case "extrusion": { const b = boxOf( s.pieces.flatMap( p => points( p.curve ) ) ); return { min : [b.min[0], b.min[1], s.z0], max : [b.max[0], b.max[1], s.z1] }; }
+        case "revolution": {
+            // the profile's x is the radius turned round z, its y the height
+            const ps = s.pieces.flatMap( p => points( p.curve ) ), r = Math.max( ...ps.map( p => Math.abs( p[0] ) ) );
+            return { min : [-r, -r, Math.min( ...ps.map( p => p[1] ) )], max : [r, r, Math.max( ...ps.map( p => p[1] ) )] };
+        }
+        case "tube": return boxOf( points( s.rail ), s.radius );
+        case "polyhedron": return boxOf( s.faces.flatMap( f => f.points ) );
+    }
+}
+
+/**
+ * A box that holds the part, from its preview tree alone (no mesh, no solid): each leaf's box placed by its matrix (its
+ * eight corners), then combined as the expression combines the leaves: a union's boxes joined, an intersection's crossed,
+ * a difference's first box kept (a cut only removes). It may be larger than the part, never smaller; null when the
+ * intersection is empty.
+ */
+function bounds( tree : ModelPreview ) : RayBounds | null {
+    if (tree.unsupported != null) return null;
+    const leaf = ( j : number ) : RayBounds => {
+        const l = at( tree.leaves, j ), b = shapeBounds( l.shape ), m = l.matrix, corners : Array<Triple> = [];
+        for (let c = 0; c < 8; c++) {
+            const p : Triple = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
+            corners.push( m.map( row => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] ) as Triple );
+        }
+        return boxOf( corners );
+    };
+    const of = ( f : CanonicalForm ) : RayBounds | null => {
+        if (typeof f == "number") return leaf( f );
+        const bs = (f.op == "difference" ? f.of.slice( 0, 1 ) : f.of).map( of );
+        if (bs.some( b => b == null )) return null;
+        const ok = bs as Array<RayBounds>, cross = f.op == "intersection";
+        const min = [0, 1, 2].map( i => (cross ? Math.max : Math.min)( ...ok.map( b => at( b.min, i ) ) ) ) as Triple;
+        const max = [0, 1, 2].map( i => (cross ? Math.min : Math.max)( ...ok.map( b => at( b.max, i ) ) ) ) as Triple;
+        return min.every( (v, i) => v <= at( max, i ) ) ? { min, max } : null;
+    };
+    return of( tree.form );
 }
 
 // a leaf's rows applied to a point (with its translation) or a direction (without), from the plan's float32 numbers
@@ -340,18 +465,25 @@ export interface RayCrossing { t : number, leaf : number, face : number, normal 
  * and exit, always stay.
  */
 function crossings( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : Array<RayCrossing> {
+    return gather( plan, o, d, 0 ).list;
+}
+
+// the crossings beyond `after` (a window, the shader's hAfter), and whether one was dropped (the shader's hOver)
+function gather( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>, after : number ) : { list : Array<RayCrossing>, over : boolean } {
     const all : Array<RayCrossing> = [], found : Array<CanonicalHit> = [];
+    let over = false;
     plan.kinds.forEach( (k, j) => {
         found.length = 0;
         Canonical.hits( k, plan.values, 4 * at( plan.offsets, j ), local( plan, j, o, true ), local( plan, j, d, false ), found );
         const from = all.length;
         for (const h of found) {
-            if (!(h.t > 0)) continue;
+            if (!(h.t > after)) continue;
             // one crossing found twice by a leaf (the joint of two segments, a double root): kept once
             const hair = RAY_HAIR_ABS + RAY_HAIR_REL * h.t;
             if (all.slice( from ).some( x => x.leaf == j && x.face == h.face && Math.abs( x.t - h.t ) <= hair )) continue;
             const x = { t : h.t, leaf : j, face : h.face, normal : h.normal };
             if (all.length < plan.hits) { all.push( x ); continue; }
+            over = true;
             let far = 0;
             for (let m = 1; m < all.length; m++) if (at( all, m ).t > at( all, far ).t) far = m;
             if (h.t < at( all, far ).t) all[far] = x;
@@ -363,7 +495,7 @@ function crossings( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>
         while (k >= 0 && at( all, k ).t > x.t) { all[k + 1] = at( all, k ); k--; }
         all[k + 1] = x;
     }
-    return all;
+    return { list : all, over };
 }
 
 // a leaf's normal (formula frame) in the model's frame: by the transpose of the leaf's rows (the inverse map's)
@@ -393,15 +525,29 @@ function modelNormal( plan : RayPlan, j : number, n : Triple ) : Triple {
  * (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982.)
  */
 function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : RayHit | null {
-    const h = crossings( plan, o, d );
+    let after = 0;
+    for (let w = 0; w < plan.windows; w++) {
+        const r = resolve( plan, o, d, after, w == plan.windows - 1 );
+        if (typeof r != "number") return r;
+        after = r;
+    }
+    return null;
+}
+
+// a window of `trace` (the shader's `rayResolve`): the hit, null for a miss, or where the next window starts
+function resolve( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>, after : number, last : boolean ) : RayHit | null | number {
+    const { list : h, over } = gather( plan, o, d, after );
     if (h.length == 0) return null;
     const along = ( t : number ) : Triple => [at( o, 0 ) + t * at( d, 0 ), at( o, 1 ) + t * at( d, 1 ), at( o, 2 ) + t * at( d, 2 )];
-    let was = inside( plan, along( 0.5 * at( h, 0 ).t ) ), i = 0;
+    let was = inside( plan, along( 0.5 * (after + at( h, 0 ).t) ) ), i = 0;
     while (i < h.length) {
         const hair = RAY_HAIR_ABS + RAY_HAIR_REL * at( h, i ).t;
         let e = i + 1;
         while (e < h.length && at( h, e ).t - at( h, i ).t <= hair && !h.slice( i, e ).some( x => x.leaf == at( h, e ).leaf && x.face != at( h, e ).face )) e++;
-        const now = e < h.length && inside( plan, along( 0.5 * (at( h, e - 1 ).t + at( h, e ).t) ) );
+        // an overflowed list: its last group may lack crossings, and what follows is unknown (the shader's `open`)
+        const open = over && e >= h.length;
+        if (open && !last && i > 0) return at( h, i - 1 ).t;
+        const now = open || (e < h.length && inside( plan, along( 0.5 * (at( h, e - 1 ).t + at( h, e ).t) ) ));
         if (!was && now) {
             let best : RayCrossing | null = null;
             for (let q = i; q < e; q++) {
@@ -424,22 +570,29 @@ function trace( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) :
  * How much of the ray o + t d (t > 0, d of unit length) lies in the part, in mm: its crossings in order, from the origin
  * on, each span between two (the first from t = 0) kept when its middle is in the part, so that an origin inside the part
  * counts the span to its first crossing. Summed over a grid of rays, it is the part's volume by rays.
+ * Its crossings are gathered in windows (`RayPlan.windows`) when a list overflows; NaN when they outrun the last one
+ * (the shader's `gOver`): the length is then not known.
  */
 function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) : number {
     let total = 0, a = 0;
-    for (const x of crossings( plan, o, d )) {
-        const b = x.t, m = 0.5 * (a + b);
-        if (b > a && inside( plan, [at( o, 0 ) + m * at( d, 0 ), at( o, 1 ) + m * at( d, 1 ), at( o, 2 ) + m * at( d, 2 )] )) total += b - a;
-        a = b;
+    for (let w = 0; w < plan.windows; w++) {
+        const { list, over } = gather( plan, o, d, a );
+        for (const x of list) {
+            const b = x.t, m = 0.5 * (a + b);
+            if (b > a && inside( plan, [at( o, 0 ) + m * at( d, 0 ), at( o, 1 ) + m * at( d, 1 ), at( o, 2 ) + m * at( d, 2 )] )) total += b - a;
+            a = b;
+        }
+        if (!over) return total;
     }
-    return total;
+    // the crossings outran every window: the length is not known (the shader's gOver)
+    return NaN;
 }
 
 /**
  * The exact view by rays (#650, slice 2): a part's preview tree turned into a ray caster's program and numbers, generated
  * from the same packed numbers `Canonical.insidePacked` and `Canonical.hits` read, and the software reference of what the
- * shader computes (`trace`, `inside`, `length`), so that the tests can cast its rays without a GPU. No mesh is made: the
+ * shader computes (`trace`, `inside`, `length`, the shader's `rayTrace`, `rayInside` and `rayLength`), so that the tests can cast its rays without a GPU. No mesh is made: the
  * surfaces drawn are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image
  * Processing 18(2), 1982.)
  */
-export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length } );
+export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds } );

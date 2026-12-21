@@ -137,6 +137,19 @@ the wrong type is refused (`refused`), not thrown.
 | `task` | as in evaluate, optional | Its profile's `meshes.print` is the print mesh's tolerance; default `"export"` |
 | `quality` | object, optional | As in evaluate |
 
+**preview**: the preview tree of one output (#650): its operands and their Boolean expression, as `Graph.previewTree`
+gives it (`docs/architecture.md`, "Drawing by rays"). No solid is built and no Boolean is run; the request starts and stops no evaluation, not
+even one of its own view. Its sketches are solved there, and an engine asked for trees reuses each drawing's last
+diagnosis while only values move (`Model.previewTree`), so the editor sends it to an engine of its own while a slider is
+dragged, and the page's thread solves no sketch (`editor/previewTrees.ts`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind` | `"preview"` | |
+| `view`, `seq` | string, number | As in evaluate; the reply carries them |
+| `doc` | `GraphDocument` | The document |
+| `output` | string, optional | As in evaluate |
+
 `EngineClient` fills in `kind`, `view`, `seq` and `id` (counted by the client) when they are not given. The client counts
 `seq` per view name, and the count outlives the view: a view closed and opened again under the same name goes on from
 the last number, so a reply still on its way to the old view's request never passes for one of the new view's, and the
@@ -267,6 +280,19 @@ It is absent when a newer request of the view came in first, or when the view me
 | `verdict` | string | The solid's verdict (`ok` true) |
 | `error` | string | Why there is no file (`ok` false) |
 | `failure` | object, optional | Where the evaluation failed (`ok` false) |
+
+**preview**: the answer to a preview request.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `kind`, `view`, `seq` | `"preview"`, string, number | |
+| `ok` | boolean | |
+| `tree` | `ModelPreview` | The tree (`ok` true): plain data, copied by the message |
+| `error` | string | Why there is no tree (`ok` false): the document cannot be read, or the exact part would be refused at these values |
+| `failure` | object, optional | Where the document failed, when the engine knows (`ok` false) |
+| `ms` | number | The time it took |
+
+No `done` follows it.
 
 **refused**: the answer to a request the engine cannot take: not an object, an unknown kind, a missing or malformed
 field, a format it does not write, or a reserved extra field.
@@ -498,6 +524,9 @@ echoed, is refused.
 
 The quality profiles of #476 added `task` and `quality` to the evaluate and export requests, and `task` to the replies of
 a request that names one, with `ENGINE_PROTOCOL` unchanged.
+
+The preview request of #650 (slice 4) added the `preview` kind, its reply and the `tree` field, only added, with
+`ENGINE_PROTOCOL` unchanged; `tree` is in `PROTOCOL_FIELDS`, so a request extra of that name is refused.
 
 ## Known limits
 

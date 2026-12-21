@@ -23,7 +23,7 @@ import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Canonical, type Affine, type CanonicalForm, type CanonicalShape } from "./Canonical.js";
-import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch } from "./Sketches.js";
+import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch, type SketchDiagnosis } from "./Sketches.js";
 
 // |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
 // angle about 6e-8 degrees off 90, far above the rounding of axes computed with sin and cos (about 1e-16) or written
@@ -291,14 +291,15 @@ export class Model {
 
     // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
     // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
-    private prepared( given : ModelDocument ) {
+    // `reuse`: a preview's sketches reuse their drawing's last diagnosis (`solveSketch`), never an evaluation's
+    private prepared( given : ModelDocument, reuse = false ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
         const solved = new Map<string, SolvedSketch>();
-        const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache );
+        const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache, reuse );
         const chosen : { [id : string] : boolean } = {};
         // switches first, so a branch left out is not built from its sketch (every sketch is still solved and reported)
-        const sketched = Model.sketched( Model.choose( given, params, chosen ), params, solved, this.cache );
+        const sketched = Model.sketched( Model.choose( given, params, chosen ), params, solved, this.cache, reuse );
         const doc = Model.liftRound( Model.expandOffsets( sketched, params ) );
         const num = (v : ModelValue, what : string) : number => {
             if (typeof v == "number") { if (!isFinite( v )) throw new Error( `Model: ${what} is not finite` ); return v; }
@@ -326,7 +327,9 @@ export class Model {
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
     public previewTree( given : ModelDocument ) : ModelPreview {
-        const { doc, params, num, point } = this.prepared( given );
+        // (its sketches reuse the diagnosis of their drawing's last solve: a preview while a value moves, #650; the
+        // evaluation of the same values diagnoses afresh)
+        const { doc, params, num, point } = this.prepared( given, true );
         const features = doc.features;
         const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
@@ -965,9 +968,11 @@ export class Model {
      * (`ModelMeasure`) solves its sketch first, at the values of the parameters the sketch's own values use (a sketch
      * whose values use, through other parameters, what is measured on it depends on itself, and is refused). Each sketch
      * solved goes into `solved`, by id; `memo`, when given, keeps solves across calls, by the document and its values.
+     * With `reuse` (a preview's), a sketch is solved with the diagnosis of its drawing's last solve kept in `memo`
+     * (`solveSketch`).
      */
     public static parameters( defs : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch } = {},
-                              solved : Map<string, SolvedSketch> = new Map(), memo? : Map<string, unknown> ) : { [name : string] : number } {
+                              solved : Map<string, SolvedSketch> = new Map(), memo? : Map<string, unknown>, reuse = false ) : { [name : string] : number } {
         const out : { [name : string] : number } = {}, visiting = new Set<string>();
         const expression = (d : ModelValue, what : string) : number => {
             if (typeof d == "number") return d;
@@ -989,7 +994,7 @@ export class Model {
             if (typeof d == "object") {
                 const m = d;
                 if (typeof m.sketch != "string" || typeof m.measure != "string") throw new Error( `Model: parameter "${name}" is a number, an expression or a measure { sketch, measure }` );
-                v = Sketches.measure( Model.solveSketch( m.sketch, sketches, solved, memo, expression, `parameter "${name}"` ), m.measure );
+                v = Sketches.measure( Model.solveSketch( m.sketch, sketches, solved, memo, expression, `parameter "${name}"`, reuse ), m.measure );
             } else v = expression( d, `parameter "${name}"` );
             if (!isFinite( v )) throw new Error( `Model: parameter "${name}" is not finite` );
             visiting.delete( name );
@@ -1001,9 +1006,15 @@ export class Model {
     }
 
     // a sketch of the document solved once (in `solved`), at its values evaluated by `expression`; across evaluations
-    // through `memo`, keyed by the hash of its document and values (the solve depends on nothing else)
+    // through `memo`, keyed by the hash of its document and values (the solve depends on nothing else).
+    // With `reuse` (a preview's, #650), a sketch not yet solved at these values is solved with the diagnosis of its
+    // drawing's last solve (`SolveSketchOptions.diagnosis` of @nurbs-ts/sketch: the diagnosis is most of a solve's time
+    // and does not change while one value moves), kept in `memo` by the drawing's shape (its document but for its parameters'
+    // values, and whether it must be fully constrained). Such a solve is never kept under the full solve's key, so an evaluation of the
+    // same values solves and diagnoses afresh; a drawing changed in shape (a constraint added) has another key, and is
+    // diagnosed afresh too. The first solve of a drawing, with nothing to reuse, is a full one.
     private static solveSketch( id : string, sketches : { [id : string] : ModelSketch }, solved : Map<string, SolvedSketch>, memo : Map<string, unknown> | undefined,
-                                expression : (d : ModelValue, what : string) => number, by : string ) : SolvedSketch {
+                                expression : (d : ModelValue, what : string) => number, by : string, reuse = false ) : SolvedSketch {
         const known = solved.get( id );
         if (known != null) return known;
         const s = own( sketches, id );
@@ -1019,8 +1030,13 @@ export class Model {
         const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
         let r = memo?.get( key ) as SolvedSketch | undefined;
         if (r == null || r.id != id) {
-            r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN );
-            memo?.set( key, r );
+            // (the shape leaves out the values of the document's own parameters, which a graph's sketch node changes as a
+            // value; it is hashed only for a sketch solved now, not for each one found in the cache)
+            const shape = memo == null ? null : "sketch-diagnosis:" + Model.hash( Model.canonical( { document : { ...s.document, params : Object.keys( s.document.params ?? {} ).sort() },
+                requireFull : s.requireFull === true } ) );
+            const earlier = reuse && shape != null ? memo?.get( shape ) as SketchDiagnosis | undefined : undefined;
+            r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN, earlier );
+            if (earlier == null) { memo?.set( key, r ); if (shape != null) memo?.set( shape, r.result.diagnosis ); }
         }
         solved.set( id, r );
         return r;
@@ -1034,14 +1050,14 @@ export class Model {
      * fails the feature that uses it, its reason named; one with several closed regions is refused for now (choosing
      * regions by name is #328). A revolve or a sweep takes its sketch drawn on no plane: they place the profile themselves.
      */
-    public static sketched( doc : ModelDocument, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : ModelDocument {
+    public static sketched( doc : ModelDocument, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false ) : ModelDocument {
         const sketches = doc.sketches ?? {};
         const expression = (v : ModelValue, what : string) : number => {
             const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
             if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
             return x;
         };
-        Model.solveSketches( sketches, params, solved, memo );
+        Model.solveSketches( sketches, params, solved, memo, reuse );
         if (!Object.values( doc.features ).some( f => (f.type == "extrude" || f.type == "lathe" || f.type == "sweep") && Model.fromSketch( f.profile ) != null )) return doc;
         const features : { [id : string] : ModelFeature } = {};
         for (const [id, f] of Object.entries( doc.features )) {
@@ -1050,7 +1066,7 @@ export class Model {
             try {
                 if (!Object.prototype.hasOwnProperty.call( sketches, key )) throw new Error( `Model: "${id}" takes its profile from the sketch "${key}", which is not a sketch of the document` );
                 const name = key.slice( key.lastIndexOf( "/" ) + 1 );
-                const profiles = Sketches.profiles( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"` ), name );
+                const profiles = Sketches.profiles( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"`, reuse ), name );
                 if (profiles.length > 1) throw new Error( `Model: the sketch "${key}" has ${String( profiles.length )} closed regions, and "${id}" takes one for now (choosing regions by name comes with #328); draw one region, or one sketch per region` );
                 const plane = own( sketches, key )?.plane;
                 if (plane != null && f.type != "extrude")
@@ -1078,15 +1094,18 @@ export class Model {
         return { params : params, solved : solved };
     }
 
-    /** Solves every sketch of a document not solved yet (into `solved`), at the parameters' values. */
-    public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : void {
+    /**
+     * Solves every sketch of a document not solved yet (into `solved`), at the parameters' values; with `reuse` (a
+     * preview's), from their drawings' last diagnoses (`solveSketch`).
+     */
+    public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false ) : void {
         const expression = (v : ModelValue, what : string) : number => {
             const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
             if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
             return x;
         };
         for (const [id, sk] of Object.entries( sketches )) {
-            const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document" );
+            const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document", reuse );
             // a sketch required fully constrained (decision D5), by the model or by its own document, is refused even when
             // nothing uses it yet; the solve says "not-fully-constrained" for either
             const fail = sk.requireFull === true || sk.document.requireFull === true || r.result.status == "not-fully-constrained" ? Sketches.failure( r ) : null;

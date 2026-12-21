@@ -54,7 +54,14 @@ stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhe
 drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
 1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
 
-Progress: 3 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
+Phase 4 (`phases/04-instant-drag/`, 04-01..04-04 and `04-SUMMARY.md`) is built in two stacked branches on slice 3's tip,
+not pushed: `claude/650-sketch-diagnosis` (the sketch package's reused diagnosis, and its chance checks reading each point
+once) and `claude/650-instant-drag` (the preview engine, the drag drawn by rays, the volume by rays, the march's levers).
+From a slider's input to the picture by rays on Metal: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
+sprout 29, all within the bar (04-SUMMARY.md). Next: the gate on both tips, the rebase on slice 3's final branches, a
+review, the PRs.
+
+Progress: 4 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
 
 ## Accumulated Context
 

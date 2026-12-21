@@ -264,8 +264,13 @@ direction. Sketched extrusions (`profile/extrude`, the `extrude` feature) and th
 `Catalog.describe( name, values )` gives an entry's `BrepOrigin` (a prism's pieces and height, a pyramid's or a
 polyhedron's polygons, a box), derived from the same declaration as its build, and builds no face. Every prism,
 section, pyramid, frustum, antiprism, bipyramid, wedge and the 33 polyhedra are covered
-(`testRayShapes.cjs`, 500 rays each). A ray keeps its 128 nearest crossings (`RAY_MAX_HITS`): a part with more is
-still drawn, since the point a ray sees is among its first. Where faces of two operands coincide at the point a ray
+(`testRayShapes.cjs`, 500 rays each). A ray's list keeps its 32 nearest crossings (`RAY_MAX_HITS`, 128 before slice 4; the same first points on every part
+tested). A ray that meets more is followed past them in windows (`RayPlan.windows`, at most `RAY_MAX_WINDOWS`, 64): the
+walk to its first point, and its length inside the part, stop at the last group of crossings a full list holds whole,
+and the crossings beyond it are gathered again (the stack of 40 plates and the row of 40 slots of `testRayPlans.cjs`
+and `testRayDraw.cjs`, 80 crossings a ray). Limit: a ray whose crossings outrun its last window is never taken to miss
+the part (its point is the last group's, which may lie nearer than the true one), and its length is unknown: the
+volume by rays then gives no number rather than a smaller one. Where faces of two operands coincide at the point a ray
 enters the part, the point is named after the earlier operand (among those whose normal does not vanish). This is a
 heuristic, measured on these parts: it names every first point of the TV support's façade and support and of the six
 windows as the built part does (97.5 % on the façade by the normal's sign), not a rule the kernel guarantees.
@@ -298,16 +303,29 @@ foot's equation), skipping the segments whose sphere is further than the best fo
 ray's crossings, so the ray is marched by sphere tracing (Hart, "Sphere tracing: a geometric method for the antialiased
 ray tracing of implicit surfaces", The Visual Computer, 1996) on g = |q - foot(q)| - r, which is 1-Lipschitz: a step of
 |g| never passes the surface. A step is at least `TUBE_FLOOR` r (and the ray's span inside the segments' spheres over
-`TUBE_STEPS`), so a ray running along the wall still ends; a step whose ends differ in sign is halved `TUBE_BISECT`
-times. A crossing whose foot is a rail's end belongs to its cap, which is crossed as its plane within the disk. Faces:
+`TUBE_STEPS`), so a ray running along the wall still ends; a step whose ends differ in sign is closed in by
+`TUBE_ILLINOIS` steps of false position, the Illinois variant (Dowell and Jarratt, BIT, 1971; 6 where 20 halvings were
+taken before slice 4, held by the same tests). Since slice 4 each ray lists the segments whose sphere grown by the radius it
+meets, with their range of t (at most `TUBE_LIST`, 32; a ray that meets more searches every segment): a point is
+searched only against the listed segments whose range holds it, and outside the tube a step goes at most to where the ray
+enters the next listed sphere, since no wall of a segment lies outside its grown sphere and a ray that has left a sphere
+does not meet it again; where no listed sphere holds the point, the step goes there at once. On a polynomial rail, the foot last found
+on a listed segment starts its Newton's steps at the next point (`TUBE_WARM`, 2, with no seeds); a rational rail's foot
+is sought afresh at each point (its speed along s is uneven, and a warm start could settle on a point that is not the
+nearest). These levers change none of the numbers `testRayShapes.cjs` prints for the seven pipes (memberships,
+crossings, first points, volumes) nor the pixels `testRayDraw.cjs` counts. A crossing whose foot is a rail's end belongs to its cap, which is crossed as its plane within the disk. Faces:
 "tube", "start cap", "end cap". The pipe is the ideal one; the built pipe is a swept surface fitted to it within
 Sweep's 1e-3 mm. Limits: the volume is pi r^2 L only while the rail's radius of curvature stays above r (a rail that
 bends tighter folds the pipe into itself, and the formula's pipe is the union of the disks, not the kernel's surface);
-the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples, and on Metal the helix tube and the vine
-column take 110 to 180 ms a frame (each step searches the rail's foot). That is about 5 times the spike's bar (about
-35 ms from a slider's input to the new picture on the vine column), so the rays are not yet the default for these parts:
-they are drawn by rays only under the View menu's Rays. Slice 4 (instant drag) and slice 7 (Auto picks rays only for the
-parts that meet the bar) are the slices that bring them under it.
+the march costs about 0.3 to 2.7 ms a ray in the TypeScript twin on the samples. Slice 3's march took 110 to 180 ms a
+frame on a recent laptop GPU on the helix tube and the vine column; with slice 4's levers (the segments listed, false position, the
+warm start, 32 crossings kept), from a slider's input to the new picture by rays during a drag, at 1280 x 800 and
+device scale 2 on a recent laptop GPU (`tools/exact-view/latency.cjs`, medians of two passes, measured by hand on
+2026-12-21, not a gate): the vine column 26 to 27 ms (the spike 18 to 27), the helix tube 40 to 41 ms (the spike 18),
+the fern sprout 29 ms (the spike 32), and the EIA2 krater 36 ms (the spike 33), within the bar of about 35 ms for the
+vine column and 45 ms for the krater. The helix tube is the slowest: its picture takes 14 ms of the GPU's time a value,
+as the spike's, and the rest is the preview engine's round trip and the volume by rays at each value. Slice 7 (Auto
+picks rays only for the parts that meet the bar) decides where the rays are the default.
 `testRayShapes.cjs` holds the five sample pipes and two of its own (straight, and bent through four points) to the
 built pipe: membership outside 1e-3 mm of its boundary, every crossing flipping the membership, the first point within
 0.05 mm on the face of that name, and the volume within 0.2 % of pi r^2 L; `testRayDraw.cjs` draws the art nouveau vase
@@ -333,9 +351,31 @@ The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-th
 menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
 what the overlay's labels are placed from, and the rays repaint after each of its frames that moved the camera or the
 size. The editor gives it the plan of the part the mesh shows, the last exact result of the one solid that built
-(`editor/rays.ts`, `RaysFeed`: `Graph.previewTree` of the document that result was built from, kept as the result
-arrives, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497); after a failed edit
-both views keep the last part built, and Rays chosen later draws that part, planned before the adapter is made active. The
+(`editor/rays.ts`, `RaysFeed`: the preview tree of the document that result was built from, kept as the result arrives,
+then `RayPlans.plan`); after a failed edit both views keep the last part built, and Rays chosen later draws that part,
+planned before the adapter is made active (the mesh, which shows that result, stands in until the plan comes). The trees
+come from a second engine in a worker, the preview engine (`editor/previewTrees.ts`, the engine's `preview` request,
+#650 slice 4): the page's thread solves no sketch, a tree never waits behind a build, and the preview engine's model reuses
+each drawing's last diagnosis while only values move (`Model.previewTree`; an evaluation never does). Limit: the key
+that says a drawing's shape is unchanged leaves its values out, so a drag that passes a value where the drawing's rank
+changes (two lines made parallel, a dimension that makes a constraint redundant) is previewed with the diagnosis made
+before it, until the release's evaluation diagnoses afresh: the preview may then solve or refuse where the built part
+does the other. One tree is asked at
+a time per use, and a value sent meanwhile waits, the newest taking the place of an older one. Under Rays, a slider dragged
+slowly is drawn by rays, each value's tree planned as it comes and never an older value over a newer one; the drag's last
+part stays until the exact result of the released values is planned. Where the rays do not draw (Mesh chosen, the shelf,
+an unknown device limit), the GPU preview (#497) draws the drag, from the same preview engine. While a drag lasts, the rays draw one device
+pixel per CSS pixel (`RaysAdapter.moving`, `RayView.size`'s ratio: a quarter of a ratio 2 screen's pixels), and the
+exact result is drawn at the screen's ratio again. Under Rays, the readout gives the **volume by rays** of the part drawn
+(`RayView.volume`): n by n parallel rays cast up through the plan's box (`RayPlans.bounds`), one in each cell at a place
+drawn from the cell's index by an integer hash, each giving how much of it lies in the part (the shader's `rayLength`,
+the twin's `RayPlans.length`), summed into a float target and read back behind a fence, so that a picture never waits on
+it. 160 by 160 while a value is dragged (said as approximate, the readouts waiting for the exact part), 480 by 480 once the
+exact result is drawn, with its gap to the exact volume. On SwiftShader, at 480: the wall bracket within 0.002 % of its
+exact volume, the EIA2 krater within 0.011 % of its print mesh at 0.002 mm (the verdict's volume of a turned part reads
+its 64-facet mesh and is 0.16 % low, #612), a plate with a bore within 0.006 % of its closed form (`testRayDraw.cjs`).
+The volume's program is a second shader per tree (`RAY_VOLUME`), compiled in the background on first use; a picture's
+shader leaves `rayLength` out. The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
@@ -360,8 +400,9 @@ environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); 
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
 thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
 shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
-the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
-keeps the nearest 128 crossings of its operands (`RAY_MAX_HITS`), and a part with more is still drawn; sweeps have no formula yet (slice 3 drew extrusions,
+the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray
+keeps the nearest 32 crossings of its operands (`RAY_MAX_HITS`) and gathers the rest in windows (`RayPlan.windows`; past
+the last, a ray is drawn at its last group and the volume gives no number); sweeps have no formula yet (slice 3 drew extrusions,
 revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
 the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).

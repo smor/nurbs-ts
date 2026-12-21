@@ -199,11 +199,11 @@ describe('a ray plan keeps its program while sizes change (#650)', function () {
 		lib.RayPlans.plan(many, { maxVectors : 64 }).unsupported.should.match(/too many operands to be drawn by rays \(20 operands need 100 uniform vectors, the limit is 64\)/);
 		var crowd = { leaves : [], form : { op : 'union', of : [] }, parameters : {} };
 		for (i = 0; i < 65; i++) { crowd.leaves.push(box(i)); crowd.form.of.push(i); }
-		// 65 boxes in a row: a ray along the row crosses them 130 times, more than the 128 the shader keeps; the plan keeps
+		// 65 boxes in a row: a ray along the row crosses them 130 times, more than the 32 the shader keeps; the plan keeps
 		// the nearest, so from either end the ray still sees the first box it meets
 		var row = lib.RayPlans.plan(crowd, { maxVectors : 10000 });
 		should(row.unsupported).equal(undefined);
-		row.hits.should.equal(128);
+		row.hits.should.equal(32);
 		var ahead = lib.RayPlans.trace(row, [-1, 0.5, 0.5], [1, 0, 0]), back = lib.RayPlans.trace(row, [70, 0.5, 0.5], [-1, 0, 0]);
 		ahead.leaf.should.equal(0); ahead.t.should.be.approximately(1, 1e-12);
 		back.leaf.should.equal(64); back.t.should.be.approximately(5.5, 1e-12);
@@ -329,5 +329,101 @@ describe('the ray caster groups crossings by one rule (#650)', function () {
 		// a chord of 2 sqrt(1 - y^2): 2e-6 mm at y = 1 - 5e-13, 0.28 mm at y = 0.99
 		should(lib.RayPlans.trace(cyl, [-5, 1 - 5e-13, 5], [1, 0, 0])).equal(null);
 		lib.RayPlans.trace(cyl, [-5, 0.99, 5], [1, 0, 0]).t.should.be.approximately(5 - Math.sqrt(1 - 0.99 * 0.99), 1e-9);
+	});
+});
+
+// Review of slice 4 (#650, B1): a ray that meets more crossings than the shader's list keeps (RAY_MAX_HITS, 32). Its
+// crossings are gathered again beyond the last group a full list held whole (`RayPlan.windows`); past the last window, the
+// length is not known (NaN, and the volume by rays gives no number) and the ray is never taken to miss the part.
+describe('a ray with more crossings than its list keeps is followed past them, and never gives a wrong length or a miss (#650)', function () {
+	var leafOf = function (sh, i) { return { name : 'l' + i, shape : sh, matrix : lib.Canonical.IDENTITY }; };
+	// 40 plates 0.5 mm thick, 1 mm apart along z: a vertical ray crosses them 80 times
+	var PLATES = 40, THICK = 0.5;
+	var stack = function () {
+		var leaves = [];
+		for (var k = 0; k < PLATES; k++) leaves.push({ kind : 'box', min : [-20, -20, k], max : [20, 20, k + THICK] });
+		return lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'union', of : leaves.map(function (_, i) { return i; }) }, parameters : {} }, { maxVectors : 10000 });
+	};
+	// a plate less a row of 40 holes, their tools standing 28 mm above it: a ray at a grazing angle crosses tens of tools'
+	// walls (outside the part) before it reaches the plate's top between two holes
+	var HOLES = 40;
+	var holeRow = function () {
+		var leaves = [ { kind : 'box', min : [-100, -10, 0], max : [100, 10, 2] } ];
+		for (var k = 0; k < HOLES; k++) leaves.push({ kind : 'cylinder', from : [-97.5 + 5 * k, 0, -1], to : [-97.5 + 5 * k, 0, 30], radius : 1.5 });
+		return lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'difference', of : [0, { op : 'union', of : leaves.slice(1).map(function (_, i) { return i + 1; }) }] }, parameters : {} }, { maxVectors : 10000 });
+	};
+	var unit = function (a) { var l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+	// the first point of the part on the ray by marching its membership in steps of 1e-3 mm, then halving: no list at all
+	var marched = function (plan, o, d, to) {
+		var at = function (t) { return [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]]; };
+		for (var t = 0; t < to; t += 1e-3) if (lib.RayPlans.inside(plan, at(t))) {
+			var a = t - 1e-3, b = t;
+			for (var i = 0; i < 40; i++) { var m = 0.5 * (a + b); if (lib.RayPlans.inside(plan, at(m))) b = m; else a = m; }
+			return b;
+		}
+		return null;
+	};
+
+	it('a vertical ray through a stack of 40 plates (80 crossings) gives their whole thickness, and NaN when its windows run out', function () {
+		var plan = stack();
+		plan.hits.should.equal(32);
+		plan.windows.should.be.above(2, 'windows enough for 80 crossings');
+		var o = [0.3, -0.7, -1], d = [0, 0, 1];
+		lib.RayPlans.crossings(plan, o, d).length.should.equal(32, 'the first window is full');
+		lib.RayPlans.length(plan, o, d).should.be.approximately(PLATES * THICK, 1e-9);
+		// the same plan with one window: the length is not known, never a part of it
+		lib.RayPlans.length(Object.assign({}, plan, { windows : 1 }), o, d).should.be.NaN();
+		// and the volume over a grid of such rays is the plates' (40 x 40 x 0.5 each)
+		var n = 8, sum = 0;
+		for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) sum += lib.RayPlans.length(plan, [-20 + 40 * (i + 0.5) / n, -20 + 40 * (j + 0.5) / n, -1], d);
+		(sum * (40 / n) * (40 / n)).should.be.approximately(PLATES * 40 * 40 * THICK, 1e-6);
+	});
+
+	it('a ray at a grazing angle across a row of 40 holes\' tools reaches the plate where marching its membership does, and is never a miss with one window', function () {
+		var plan = holeRow();
+		plan.hits.should.equal(32);
+		var o = [-120, 0, 12], d = unit([180, 0.2, -12]);
+		var met = 0;
+		lib.RayPlans.crossings(Object.assign({}, plan, { hits : 1000 }), o, d).forEach(function (x) { if (x.t < 160) met++; });
+		met.should.be.above(32, 'crossings before the plate');
+		var truth = marched(plan, o, d, 250);
+		should.exist(truth, 'the ray meets the plate');
+		var hit = lib.RayPlans.trace(plan, o, d);
+		should.exist(hit, 'the ray caster sees the plate');
+		hit.t.should.be.approximately(truth, 1e-6);
+		hit.leaf.should.equal(0, 'the plate\'s top');
+		// with one window, the ray is taken to enter the part at its last group: never a miss, and never past the truth's point
+		var one = lib.RayPlans.trace(Object.assign({}, plan, { windows : 1 }), o, d);
+		should.exist(one, 'an overflowed list never gives a miss');
+		one.t.should.be.belowOrEqual(truth + 1e-9);
+	});
+});
+
+// Review of slice 4 (#650, second look): the tube's false position near a rail's end. A straight pipe 10 mm long, radius 1;
+// rays from inside it near its end leave through the wall at slopes from 1 in 50 to 3 in 1: each crossing of the wall
+// before the end is found within 1e-6 mm of the closed form (the cylinder's quadratic). The march's bracket and each value
+// of its false position are clamped to the bracket's length (a point past the last grown sphere reads an unbounded
+// step); here the wall stays about 0.4 r inside that sphere, farther than a floor step, so the clamp is a guard.
+describe('a tube\'s march reaches the wall near its rail\'s end (#650)', function () {
+	it('620 rays from inside a straight pipe near its end cross its wall where the cylinder\'s quadratic says, within 1e-6 mm', function () {
+		var k = lib.Canonical.pack({ kind : 'tube', rail : { degree : 1, knots : [0, 0, 1, 1], controlPoints : [[0, 0, 0, 1], [10, 0, 0, 1]] }, radius : 1 });
+		var n = 0, off = [];
+		for (var i = 0; i < 20; i++) for (var j = 0; j < 20; j++) {
+			var x0 = 8 + 1.95 * i / 19, a = 2 * Math.PI * j / 20, o = [x0, 0.3 * Math.cos(a), 0.3 * Math.sin(a)];
+			[0.02, 0.05, 0.1, 0.3, 1, 3].forEach(function (el) {
+				var d = [1, el * Math.cos(a + 0.4), el * Math.sin(a + 0.4)];
+				var A = d[1] * d[1] + d[2] * d[2], B = 2 * (o[1] * d[1] + o[2] * d[2]), C = o[1] * o[1] + o[2] * o[2] - 1;
+				var t = (-B + Math.sqrt(B * B - 4 * A * C)) / (2 * A);
+				// only the crossings of the wall itself, before the end cap (1e-3 mm short of it)
+				if (!(o[0] + t * d[0] < 10 - 1e-3)) return;
+				n++;
+				var out = [];
+				lib.Canonical.hits('tube', k.values, 0, o, d, out);
+				var near = out.filter(function (h) { return h.face == 0; }).map(function (h) { return Math.abs(h.t - t); });
+				if (!(Math.min.apply(null, near.concat([Infinity])) <= 1e-6)) off.push([o, d]);
+			});
+		}
+		n.should.equal(620);
+		off.should.eql([], 'rays whose wall crossing was missed or misplaced');
 	});
 });

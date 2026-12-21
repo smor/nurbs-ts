@@ -8,7 +8,7 @@ import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing, meshAdapter, raysAdapter, softwareRenderer } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel, DrawShading, RaysAdapter, ViewAdapter } from "@nurbs-ts/draw-three";
 import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials } from "../src/index.js";
-import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask } from "../src/index.js";
+import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask, EngineView } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
 import { NumberField, ToggleField, ChoiceField } from "./controls/NumberField.js";
@@ -35,7 +35,8 @@ import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
-import { RaysFeed } from "./rays.js";
+import { RaysFeed, raysVolumeLine, type RaysMeasure } from "./rays.js";
+import { treeSource } from "./previewTrees.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -110,13 +111,27 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
     // in view.preview (a shelf's summary has none). Read by the readouts and the previews (Plans 08 and 09)
     values? : Array<GraphValue> }
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
-const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) ) ) );
+// (one URL for both engines, so that the bundle holds the worker's source once)
+const WORKER_URL = URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) );
+const engine = new EngineClient( new Worker( WORKER_URL ) );
 // The editor's builds while a slider is held are "moving" ones (#476). Only a live drag sends them (quick builds): a slow
 // drag sends nothing, and the GPU preview draws each value instead (#497). They keep the editing profile's view mesh, so
 // that a live drag draws what it drew before: a pause in it still shows the exact faces, and a drag that ends where it
 // began (no commit) still ends on them
 // The view mesh's scene carries the exact part (`meshes.brep`, #256): the solid is shaded from its exact surfaces, and the
 // shading menu's zebra and curvature read them (the shelf's parts never carry it)
+// The preview engine (#650, slice 4; editor/previewTrees.ts): a second worker of the same engine, made when a tree is first
+// asked, which gives the preview trees of the GPU preview (#497) and of the rays, so that the page's thread solves no
+// sketch and a tree never waits behind a build. One view per use: a newer tree of one never takes the place of another's
+let previewEngine : EngineClient | null = null;
+const previewViews = new Map<string, EngineView>();
+const previewView = ( name : string ) : EngineView => {
+    previewEngine ??= new EngineClient( new Worker( WORKER_URL ) );
+    let v = previewViews.get( name );
+    if (v == null) { v = previewEngine.view( name ); previewViews.set( name, v ); }
+    return v;
+};
+const gpuTrees = treeSource( () => previewView( "gpu" ) ), exactTrees = treeSource( () => previewView( "exact" ) ), dragTrees = treeSource( () => previewView( "drag" ) );
 const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view, brep : true } },
     editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
@@ -175,6 +190,10 @@ const pacing = new Pacing();
 // `gpuRefusedListener` says once why no preview can be drawn
 // the 3D view's pick goes to the adapter chosen in the View menu (null: the mesh), set by the view once it is made
 let activeAdapter : ( a : ViewAdapter | null ) => void = () => {};
+// the rays' feed (editor/rays.ts), set by the view once it is made: under Rays it draws a slow gesture's values (#650)
+let raysFeed : RaysFeed | null = null, raysDragging = false;
+// the volume by rays of the part the rays draw (editor/rays.ts `RaysFeed`), for the readout (#650, slice 4)
+let raysMeasureListener : ( m : RaysMeasure | null ) => void = () => {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -708,7 +727,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
             background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
-        const feed = new RaysFeed( rays );
+        const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
         activeAdapter = a => { active = a ?? adapter; };
@@ -738,11 +757,12 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         const theme = new MutationObserver( retheme );
         theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
         three.current = { draw, rays, feed, labels, pieces : new Map(), setPreviews };
+        raysFeed = feed;
         onAdapters( [adapter, rays] );
         // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
-        gpu = createGpuPreview( { draw, host : el, doc : evalDoc, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
+        gpu = createGpuPreview( { draw, host : el, doc : evalDoc, trees : gpuTrees, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
             color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ) } );
-        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; raysFeed = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
     }, [] );
     // the View menu's choice (#650): the Rays adapter draws the part the mesh shows (the last exact result of the one solid
     // that built), planned from the document that result was built from (editor/rays.ts, `RaysFeed`); on the shelf the mesh
@@ -980,6 +1000,10 @@ function App() {
     const [holding, setHolding] = useState( false );
     // the GPU preview is on the view: "Preview" shows on it, and the readouts wait for the exact part
     const [gpuShown, setGpuShown] = useState( false );
+    // the volume by rays of the part the rays draw (null: the rays draw none); a dragged value's makes the readouts wait,
+    // as the GPU preview does
+    const [raysMeasure, setRaysMeasure] = useState<RaysMeasure | null>( null );
+    const raysDrag = raysMeasure?.dragging === true;
     // the reasons already said for drawing no GPU preview, once each per document opened
     const gpuTold = useRef( new Set<string>() );
     const [menuAt, setMenuAt] = useState<{ id : string, x : number, y : number } | null>( null );
@@ -1026,7 +1050,7 @@ function App() {
         listener = r => {
             // the exact result of the latest values takes the GPU preview off (one of older values, with a newer request
             // still to come, leaves it on)
-            if (!pending) gpu?.exact();
+            if (!pending) { gpu?.exact(); raysFeed?.settle(); }
             setResult( r );
             // the wire an evaluation failed at is drawn failed (only when it changes: new edges forget which are selected)
             const failure = r.ok ? null : r.failure ?? null;
@@ -1047,6 +1071,7 @@ function App() {
         evaluate();
         historyListener = () => setTick( x => x + 1 );
         gpuShownListener = setGpuShown;
+        raysMeasureListener = setRaysMeasure;
         gpuRefusedListener = r => {
             // once per kind of reason (the words before a colon), so that a refusal quoting the values does not speak again at every change
             const kind = r.split( ":" )[0] ?? r;
@@ -1196,18 +1221,31 @@ function App() {
     const edit : Edit = {
         // (rebuilds on release: the GPU preview draws each value instead, when the gesture began one)
         // (the gesture's own mode decides, not `pacing.live` now: a quick result arriving mid-gesture must not freeze the preview)
-        preview : ( id, k, v ) => { setValue( id, k, v ); if (gpu?.dragging() === true) gpu.change(); else if (pacing.live) evaluate( "moving" ); },
+        // (under Rays, the rays draw each value of a slow gesture from its tree instead, #650)
+        preview : ( id, k, v ) => {
+            setValue( id, k, v );
+            if (raysDragging) { const s = shownNode(); raysFeed?.drag( evalDoc(), s == "" ? undefined : solidRef( s ) ); }
+            else if (gpu?.dragging() === true) gpu.change();
+            else if (pacing.live) evaluate( "moving" );
+        },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
         // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
         // shows every output). Once released, the commit's evaluation replaces it; a gesture that changed nothing sends
         // none, and takes it off at once
         holding : on => {
             setHolding( on );
-            if (on) { if (!SHELF) gpu?.begin(); return; }
+            // (under Rays, where the rays draw the part, they draw the gesture instead of the GPU preview, #650)
+            if (on) {
+                if (SHELF) return;
+                raysDragging = raysFeed?.drawsDrag() === true;
+                if (raysDragging) raysFeed?.gesture( true ); else gpu?.begin();
+                return;
+            }
             // released on every end, also once the shelf opened mid-gesture, so the preview never stays in its drag state
             gpu?.release();
-            if (SHELF) { gpu?.cancel(); return; }
-            queueMicrotask( () => { if (!busy && !pending) gpu?.exact(); } );
+            if (raysDragging) { raysDragging = false; raysFeed?.gesture( false ); }
+            if (SHELF) { gpu?.cancel(); raysFeed?.settle( true ); return; }
+            queueMicrotask( () => { if (!busy && !pending) { gpu?.exact(); raysFeed?.settle( true ); } } );
         },
         menu : ( id, at ) => setMenuAt( { id, ...at } ),
         locate : id => { void flow.fitView( { nodes : [{ id }], duration : 300, maxZoom : 1.2 } ); },
@@ -1307,8 +1345,10 @@ function App() {
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
                         : <div className="piece-card face" style={{ left : hovered.x + 14, top : hovered.y + 14 }} role="tooltip">face <b>{hovered.name}</b></div>)}
                 </div>
-                <div className={"readout" + (gpuShown ? " waiting" : "")} aria-live="polite" aria-busy={gpuShown}>
+                <div className={"readout" + (gpuShown || raysDrag ? " waiting" : "")} aria-live="polite" aria-busy={gpuShown || raysDrag}>
                     {gpuShown && <p className="gpu-wait">Preview: the volume, the verdict and the STL wait for the exact part.</p>}
+                    {!shelfMode && raysMeasure != null && <p className={"rays-volume small" + (raysDrag ? "" : " muted")} title="Measured by rays cast through the part's formulas (160 x 160 while a value is dragged, 480 x 480 otherwise), before or beside the exact build">
+                        {raysVolumeLine( raysMeasure, result?.ok === true && !result.shelf ? result.volume ?? null : null )}</p>}
                     {holding && <p className="hold-hint">Release to rebuild{typicalMs() > 0 ? ` (about ${typicalMs() < 1000 ? Math.round( typicalMs() / 100 ) / 10 : Math.round( typicalMs() / 1000 )} s)` : ""}</p>}
                     {unbuildable && lastGood != null && lastGood != JSON.stringify( DOC ) &&
                         <p className="back-good"><button type="button" onClick={backToGood}>Back to the last buildable values</button></p>}

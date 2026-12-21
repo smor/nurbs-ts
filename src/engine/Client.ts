@@ -1,7 +1,7 @@
 import type { GraphDocument } from "../model/Graph.js";
 import { Engine } from "./Engine.js";
 import type { EngineSend } from "./Engine.js";
-import type { EnginePort, EngineReply, Extras, FileReply, RefusedReply } from "./Protocol.js";
+import type { EnginePort, EngineReply, Extras, FileReply, PreviewReply, RefusedReply } from "./Protocol.js";
 import { Quality } from "./Quality.js";
 import type { QualityOverride, QualityOverrides, QualityTask } from "./Quality.js";
 
@@ -71,6 +71,26 @@ export class EngineView {
         if (!this.open) throw new Error( `the view "${this.id}" is closed` );
         const quality = Quality.merge( Quality.pick( this.options.quality, request.task ?? "editing" ), request.quality );
         this.post( { ...request, ...(quality != null ? { quality } : {}), kind : "evaluate", view : this.id, seq : request.seq ?? this.next() } );
+    }
+
+    /**
+     * Asks for an output's preview tree (`PreviewRequest`, #650) and waits for it: resolves with the preview reply of this
+     * request (or the refusal). It starts and stops no evaluation of this view or any other.
+     *
+     * @param request the document, the output (default: the document's first) and `seq` (default: the next number of this
+     * view's name); any other field is an extra, which the engine echoes
+     */
+    public preview( request : { seq? : number, doc : GraphDocument, output? : string } & Extras ) : Promise<( PreviewReply | RefusedReply ) & Extras> {
+        if (!this.open) throw new Error( `the view "${this.id}" is closed` );
+        const seq = request.seq ?? this.next();
+        return new Promise( resolve => {
+            const stop = this.listen( reply => {
+                if (reply.seq != seq || (reply.kind != "preview" && reply.kind != "refused")) return;
+                stop();
+                resolve( reply );
+            } );
+            this.post( { ...request, kind : "preview", view : this.id, seq } );
+        } );
     }
 
     /**
