@@ -1,4 +1,4 @@
-// gate:fast draws: src/model/RayPlans.ts src/model/CanonicalSupport.ts src/model/CanonicalRevolution.ts test/support/shelf.cjs test/support/rayDraw.cjs packages/draw-three/src/RayView.ts packages/draw-three/test/rays.ts
+// gate:fast draws: src/model/RayPlans.ts src/model/CanonicalSupport.ts src/model/CanonicalRevolution.ts src/model/PreviewPlans.ts src/model/RayRoots.ts src/model/CanonicalRegion.ts src/model/Canonical.ts src/scene/Shelf.ts test/support/shelf.cjs test/support/rayDraw.cjs packages/draw-three/src/RayView.ts packages/draw-three/test/rays.ts
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path');
 var lib = require('../dist/index.js');

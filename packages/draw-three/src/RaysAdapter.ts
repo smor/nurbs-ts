@@ -256,8 +256,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
             // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
             // (#650, slice 6)
+            // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
             const s = draw.size();
-            v.size( s.width, s.height, dragged ? 1 : undefined );
+            if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
             v.update( given );
             if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
             // another tree: its program compiles in the background, the mesh stays on screen until it is drawn

@@ -113,5 +113,7 @@ times the engine in Node, from the edited document to the redraw's reply, so it 
 - **Numbers**, 10 alternated pairs of fresh loads (a fresh browser and profile each): before the fix 5 of 10 lost
   (one-sided Fisher p = 0.016), the first full-size picture 1.22 to 1.36 s; after, 0 of 10 lost (and 0 of 4 before
   that), the first full-size picture 0.18 to 0.35 s, 43 to 63 ms from the compile to it, then frames of about 120 ms.
-- **Open:** after a context loss, the shelf stayed on the mesh in the earlier probes; whether the adapter brings the
-  shelf back once the context is restored is not checked on a real GPU here.
+- **Recovery:** a shelf's program comes back by rays after a lost and restored context (testRaysAdapter, on SwiftShader,
+  the same picture as before the loss), and in the editor on a real GPU the pottery shelf was back by rays 233 ms after
+  the restore. (The earlier probes that stayed on the mesh lost the context again at the same first picture.)
+- **Known limit:** a whole-shelf frame of the 73 pots takes about 120 ms of GPU, far from the 35 ms bar of Auto.

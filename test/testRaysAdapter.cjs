@@ -306,6 +306,36 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		d.draws.forEach(function (s) { s.should.equal(W + ' x ' + H, 'every picture at the drawing\'s size'); });
 	});
 
+	// A shelf's program (islands, its numbers in a data texture) after a lost and restored context (#650, slice 6): the
+	// shelf is drawn by rays again, not left on the mesh. Two brackets, the second far out of the frame, as two pieces.
+	it('when the context is lost with a shelf drawn, shows the mesh, and once it is back draws the shelf by rays again @slow', async function () {
+		var o = await open(null);
+		var tree = new lib.Graph().previewTree(docOf(BRACKET), {});
+		var s = lib.RayPlans.shelf([ { name : 'near', tree : tree, move : [0, 0, 0] }, { name : 'far', tree : tree, move : [5000, 0, 0] } ]);
+		var plan = lib.RayPlans.plan(s.tree, { maxVectors : 32, islands : true, dataTexture : true });
+		should(plan.unsupported).equal(undefined);
+		plan.texture.should.be.true('the shelf\'s numbers are read from a texture');
+		plan.islands.length.should.equal(2);
+		var raw = Object.assign(rawOf(plan), { texture : true, dataWidth : plan.dataWidth, pieces : s.piece.map(function (k) { return ['near', 'far'][k]; }) });
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the shelf is drawn by rays');
+		var drawn = await shot(o.p);
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		s1.drawing.should.be.false();
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await o.p.value('window.ra.restore()');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var back = await shot(o.p), after = await o.p.value('window.ra.state()');
+		console.log('      the shelf by rays back ' + Math.round(done.ms) + ' ms after the restore; ' + (100 * differ(drawn, back)).toFixed(3) + ' % of the screenshot differs from before the loss');
+		done.drawing.should.be.true('the shelf is drawn by rays again');
+		after.canvas.should.equal('block');
+		should(after.fallback).equal(null);
+		differ(drawn, back).should.be.below(0.001, 'the shelf\'s picture after the restore is the one before the loss');
+		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + ']])');
+		named[0][0].should.equal('piece:near', 'the pick names the piece again');
+	});
+
 	it('on the shelf, the rays\' pick names the piece a leaf is of where the mesh names a face (#650, slice 6) @slow', async function () {
 		var o = await open(null);
 		var raw = fresh(planOf(BRACKET, o.max));
