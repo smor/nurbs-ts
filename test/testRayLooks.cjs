@@ -340,7 +340,8 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 });
 
 describe('looks by rays: each face lit in its looks as the mesh view lights it (#650, slice 5)', function () {
-	this.timeout(budget(900000));
+	// (per test: the longest, the curvature of four parts, takes about 90 s on SwiftShader; within the gate watchdog's quiet limit)
+	this.timeout(budget(300000));
 	var dir, browser, page;
 
 	before(async function () {
