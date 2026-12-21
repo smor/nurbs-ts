@@ -188,7 +188,8 @@ export interface SolveSketchOptions {
      * dependent groups and the constraints they name redundant or in conflict, the free directions (the earlier vectors,
      * drawn at the new point), the missing dimensions, the chance checks and a "not-fully-constrained" status. The points,
      * radii, residuals, orientations, length and crossing checks are computed as without it. A caller solves again without
-     * it once the value stops (the full solve diagnoses afresh). Left out, the sketch is diagnosed as always.
+     * it once the value stops (the full solve diagnoses afresh). Left out, the sketch is diagnosed as always. A diagnosis
+     * whose number of variables is not this drawing's is refused (`SketchError`, "bad-value").
      */
     readonly diagnosis? : Diagnosis;
 }
@@ -266,6 +267,8 @@ export function solveSketch( doc : SketchDocument, options : SolveSketchOptions 
     const r = read( doc, { ...params( doc.params, "the document's params" ), ...params( options.params, "the params given" ) } );
     const sol = solve( r.system );
     const x = sol.values;
+    // a diagnosis of another drawing (its system has another number of variables) is refused, never read
+    if (options.diagnosis != null && options.diagnosis.variables !== r.system.variables.length) fail( "bad-value", null, `the diagnosis given is of a system of ${String( options.diagnosis.variables )} variables, this drawing's has ${String( r.system.variables.length )}` );
     const diag = options.diagnosis ?? diagnose( r.system, x, { motions : motions( r, x ) } );
 
     // how each document constraint holds

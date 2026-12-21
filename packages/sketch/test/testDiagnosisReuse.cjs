@@ -31,12 +31,12 @@ describe("solveSketch with a reused diagnosis (packages/sketch, #650)", function
 
 	it('uses the diagnosis it is given as it is, and solves to the full solve\'s geometry bit for bit, over 10 values of a parameter', function(){
 		for (var s of SWEEPS) {
-			var first = solve(s.make(s.base), { params : s.base }), took = 0, fresh = 0;
+			var first = solve(s.make(s.base), { params : s.base }), inFull = 0, reusing = 0;
 			for (var v of s.values) {
 				var p = Object.assign({}, s.base, { [s.key] : v });
 				var t0 = process.hrtime.bigint(), reused = solve(s.make(s.base), { params : p, diagnosis : first.diagnosis });
 				var t1 = process.hrtime.bigint(), full = solve(s.make(s.base), { params : p });
-				took += Number(process.hrtime.bigint() - t1); fresh += Number(t1 - t0);
+				inFull += Number(process.hrtime.bigint() - t1); reusing += Number(t1 - t0);
 				// the very object handed in (diagnose makes a new one at each call): it was not diagnosed again
 				reused.diagnosis.should.equal(first.diagnosis, s.name + ' at ' + v);
 				full.diagnosis.should.not.equal(first.diagnosis);
@@ -44,7 +44,7 @@ describe("solveSketch with a reused diagnosis (packages/sketch, #650)", function
 				reused.status.should.equal(full.status);
 				reused.state.should.equal(full.state);
 			}
-			console.log('      ' + s.name + ': 10 solves ' + (took / 1e6).toFixed(1) + ' ms in full, ' + (fresh / 1e6).toFixed(1) + ' ms with the diagnosis reused');
+			console.log('      ' + s.name + ': 10 solves ' + (inFull / 1e6).toFixed(1) + ' ms in full, ' + (reusing / 1e6).toFixed(1) + ' ms with the diagnosis reused');
 		}
 	});
 
@@ -58,6 +58,19 @@ describe("solveSketch with a reused diagnosis (packages/sketch, #650)", function
 			after.diagnosis.should.not.equal(first.diagnosis);
 			text(after).should.equal(alone, s.name);
 		}
+	});
+
+	it('refuses the diagnosis of a drawing with another number of variables, and says both numbers', function(){
+		var other = solve(S.slot({ len : 30, r : 6 }), { params : { len : 30, r : 6 } });
+		var rect = S.rectangle({ w : 40, h : 20 });
+		var mine = solve(rect, { params : { w : 40, h : 20 } });
+		mine.diagnosis.variables.should.not.equal(other.diagnosis.variables, 'two drawings of different sizes');
+		var e = null;
+		try { solve(rect, { params : { w : 40, h : 20 }, diagnosis : other.diagnosis }); } catch (x) { e = x; }
+		should.exist(e, 'refused');
+		e.should.be.instanceOf(lib.SketchError);
+		e.reason.should.equal('bad-value');
+		e.message.should.containEql(String(other.diagnosis.variables)).and.containEql(String(mine.diagnosis.variables));
 	});
 
 	it('without the option, or with it left undefined, diagnoses as always', function(){
