@@ -1,5 +1,8 @@
 import { RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { CanonicalPolyhedron, type PolyhedronFace } from "./CanonicalPolyhedron.js";
+import { CanonicalRevolution } from "./CanonicalRevolution.js";
+import { CanonicalRegion, type RegionPiece } from "./CanonicalRegion.js";
 
 /**
  * The solids a GPU preview can decide by formula (#497): the model's box, cylinder and prism features and the
@@ -10,12 +13,27 @@ import { Fdlibm } from "../core/Fdlibm.js";
  * * `cone`: turned about the z axis, of radius `radius` at z = 0 and `top` at z = `height` (`Primitives.cone`).
  * * `prism`: the outline of a `prism` feature ([x, y, r] per point, r the radius of the tangent arc that rounds that
  *   corner, 0 for a sharp one, in either orientation) in the plane z = 0, raised to z = `height`.
+ *
+ * Drawn by rays only (#650, slice 3: the GPU preview of #497 draws display meshes of the four above):
+ *
+ * * `extrusion`: the region the closed loops of `pieces` bound in the plane z = 0 (an outer loop and its holes, curves
+ *   of degree 3 at most with positive weights, homogeneous control points [w x, w y, 0, w]), swept straight from z = `z0`
+ *   to z = `z1`. Its faces "bottom", "top", then each piece's `name`, as `Extrusion.solid` and `Primitives.prism` name
+ *   them (`caps` gives the caps' names when they are not "bottom" and "top").
+ * * `polyhedron`: a closed solid of flat faces, each a planar polygon (its corners counter-clockwise seen from outside)
+ *   with the name of the face it lies on; convex or not.
+ * * `revolution`: the region `pieces` bound with the axis in the half-plane x >= 0 (x the radius, y the height; curves
+ *   of degree 3 at most with positive weights, from the axis to the axis or a closed loop off it), turned a full turn
+ *   about z. Its faces are its pieces' names, as `Primitives.revolve` names them.
  */
 export type CanonicalShape =
     | { kind : "box", min : Triple, max : Triple }
     | { kind : "cylinder", from : Triple, to : Triple, radius : number }
     | { kind : "cone", radius : number, top : number, height : number }
-    | { kind : "prism", outline : Array<Triple>, height : number };
+    | { kind : "prism", outline : Array<Triple>, height : number }
+    | { kind : "extrusion", pieces : Array<RegionPiece>, z0 : number, z1 : number, caps? : [string, string] }
+    | { kind : "polyhedron", faces : Array<PolyhedronFace> }
+    | { kind : "revolution", pieces : Array<RegionPiece> };
 
 /** A point or a direction: x, y, z. */
 export type Triple = [number, number, number];
@@ -42,7 +60,10 @@ export type CanonicalForm = number | { op : "union" | "intersection" | "differen
  * * cone: [radius, top, height, 0];
  * * prism: [height, n, 0, 0], then for each of the outline's n points its side to the next point (from this corner's
  *   arc to the next one's: [ax, ay, bx, by]), its corner's chord (the arc's two ends, the same point twice at a sharp
- *   corner) and its arc's circle ([cx, cy, r, 0], r = 0 at a sharp corner).
+ *   corner) and its arc's circle ([cx, cy, r, 0], r = 0 at a sharp corner);
+ * * extrusion: its region's numbers (`CanonicalRegion.pack`, with z0 and z1 in the head);
+ * * polyhedron: its planes and polygons (`CanonicalPolyhedron.pack`);
+ * * revolution: its meridian's region (`CanonicalRevolution.pack`).
  */
 export interface CanonicalPacked { kind : CanonicalShape["kind"], frame : Affine, values : Array<number> }
 
@@ -172,6 +193,9 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
             } );
             return { kind : "prism", frame : IDENTITY, values : values };
         }
+        case "extrusion": return { kind : "extrusion", frame : IDENTITY, values : CanonicalRegion.pack( s.pieces, s.z0, s.z1 ) };
+        case "revolution": return { kind : "revolution", frame : IDENTITY, values : CanonicalRevolution.pack( s.pieces ) };
+        case "polyhedron": return { kind : "polyhedron", frame : IDENTITY, values : CanonicalPolyhedron.pack( s.faces ) };
     }
 }
 
@@ -217,6 +241,9 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, sta
             }
             return inside;
         }
+        case "extrusion": return q[2] >= g( 1 ) && q[2] <= g( 2 ) && CanonicalRegion.inside( v, start, q[0], q[1] );
+        case "revolution": return CanonicalRevolution.inside( v, start, q );
+        case "polyhedron": return CanonicalPolyhedron.inside( v, start, q );
     }
 }
 
@@ -256,6 +283,7 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
         case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
+        case "extrusion": case "polyhedron": case "revolution": throw new Error( `Canonical: a shape of kind ${s.kind} has no display mesh (it is drawn by rays only)` );
     }
 }
 
@@ -296,7 +324,7 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
             const rim = Array.from( { length : ROUND_SIDES }, (_, i) => { const p = round( i ); return vertex( [p[0], p[1], top], n ); } );
             rim.forEach( (v, i) => { const w = at( rim, (i + 1) % ROUND_SIDES ); if (top == 1) idx.push( c, v, w ); else idx.push( c, w, v ); } );
         }
-    } else {
+    } else if (s.kind == "prism") {
         const ring = outlineRing( s.outline, tolerance );
         wall( ring );
         const tris = ears( ring.map( r => r.p ) );
@@ -304,7 +332,7 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
             const n : Triple = [0, 0, top == 1 ? 1 : -1], v = ring.map( r => vertex( [r.p[0], r.p[1], top], n ) );
             for (const t of tris) if (top == 1) idx.push( at( v, t[0] ), at( v, t[1] ), at( v, t[2] ) ); else idx.push( at( v, t[0] ), at( v, t[2] ), at( v, t[1] ) );
         }
-    }
+    } else throw new Error( `Canonical: a shape of kind ${s.kind} has no display mesh (it is drawn by rays only)` );
     return { positions : new Float32Array( pos ), normals : new Float32Array( nor ), indices : new Uint32Array( idx ) };
 }
 
@@ -415,6 +443,9 @@ function maxHits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : 
         case "cylinder": case "cone": return 4;
         // two caps, and each of the n sides once and each arc twice
         case "prism": return 2 + 3 * at( v, start + 1 );
+        case "extrusion": return CanonicalRegion.extrusionHits( v, start );
+        case "revolution": return CanonicalRevolution.maxHits( v, start );
+        case "polyhedron": return CanonicalPolyhedron.maxHits( v, start );
     }
 }
 
@@ -428,7 +459,8 @@ function maxHits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : 
  *
  * Faces, as `RayPlans.faceNames` names them: a box's 2 · axis, plus 1 on its max side; a cylinder's and a cone's side 0,
  * the cap at z = 0 1 and at the top 2; a prism's bottom 0 and top 1, the side from corner i 2 + 2i and corner i's arc
- * 3 + 2i.
+ * 3 + 2i; an extrusion's bottom 0, top 1 and piece k's side 2 + k (`CanonicalRegion.extrusion`); a polyhedron's face k
+ * (`CanonicalPolyhedron.hits`); a revolution's piece k (`CanonicalRevolution.hits`).
  */
 function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
     const g = ( i : number ) => at( v, start + i );
@@ -489,6 +521,9 @@ function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : num
             }
             return;
         }
+        case "extrusion": CanonicalRegion.extrusion( v, start, o, d, out ); return;
+        case "revolution": CanonicalRevolution.hits( v, start, o, d, out ); return;
+        case "polyhedron": CanonicalPolyhedron.hits( v, start, o, d, out ); return;
     }
 }
 

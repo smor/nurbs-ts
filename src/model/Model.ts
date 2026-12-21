@@ -125,8 +125,13 @@ export interface ModelDocument {
     certify? : boolean;
 }
 
-/** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
-export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine }
+/**
+ * A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map
+ * from that frame to the model's. `meshless`, on a leaf the GPU preview of #497 cannot draw (its display meshes know a
+ * box, a cylinder, a cone and a prism; the rays draw the rest, #650): the words and the feature the tree refused it with
+ * before the rays drew it, which that preview still gives.
+ */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine, meshless? : { unsupported : string, feature : string } }
 
 /**
  * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over
@@ -342,9 +347,17 @@ export class Model {
             // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
             // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
             // times is refused before its expansion grows, not after)
-            const leaf = (shape : CanonicalShape) : number => {
+            // (a leaf of a kind the GPU preview of #497 has no display mesh for keeps the words it was refused with before the
+            // rays drew it, `meshless`; `placed` is its own frame's map when it is not the feature's: an extrusion on its plane)
+            const leaf = (shape : CanonicalShape, meshless? : string, placed : Affine = matrix) : number => {
                 if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
-                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( placed ), ...(meshless != null ? { meshless : { unsupported : meshless, feature : id } } : {}) } ) - 1;
+            };
+            // a solid of revolution from its generatrix's pieces in the (r, z) half-plane; a curve of degree above 3 has
+            // no formula
+            const revolution = (pieces : Array<{ curve : NurbsCurveData, name : string }>, meshless : string) : number => {
+                if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( meshless, id );
+                return leaf( { kind : "revolution", pieces : pieces.map( q => ({ curve : q.curve, name : q.name }) ) }, meshless );
             };
             switch (f.type) {
                 case "box": {
@@ -370,7 +383,18 @@ export class Model {
                     return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
                 }
                 case "primitive": {
-                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
+                    if (f.shape != "cone") {
+                        // any other primitive by how the catalogue declares it is made (#650, slice 3): a prism of a
+                        // profile, a polyhedron, a box, read with no face built (`Catalog.describe`, which reads and refuses
+                        // the values as `build` does); a primitive made otherwise has no formula
+                        const words = `the primitive "${f.shape}" has no formula for a preview yet`;
+                        const o = Catalog.describe( f.shape, Model.primitiveValues( f.values, num ) );
+                        if (o == null) throw new Unsupported( words, id );
+                        if (o.kind == "revolve") return revolution( o.pieces, words );
+                        if (o.kind == "prism") return leaf( { kind : "extrusion", pieces : o.pieces, z0 : 0, z1 : o.height, caps : o.caps }, words );
+                        if (o.kind == "polyhedron") return leaf( { kind : "polyhedron", faces : o.polygons.map( q => ({ points : q.points.map( Canonical.triple ), name : q.name }) ) }, words );
+                        return leaf( { kind : "box", min : Canonical.triple( o.min ), max : Canonical.triple( o.max ) }, words );
+                    }
                     // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
                     const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
                     const value = (name : string) : number => {
@@ -392,6 +416,32 @@ export class Model {
                     if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
                     return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
                 }
+                case "extrude": {
+                    // the profile's region (its outer path and holes, read and refused as `Extrusion.solid` reads them), swept
+                    // straight between its two heights and placed on its plane (#650, slice 3); a twist or a tapered top
+                    // has no formula
+                    const words = `a ${f.type} has no formula for a preview yet`;
+                    const h = num( f.height, "height" ), z = f.z == null ? 0 : num( f.z, "z" );
+                    if ((f.twist != null && num( f.twist, "twist" ) != 0) || (f.scaleTop != null && num( f.scaleTop, "scaleTop" ) != 1)) throw new Unsupported( words, id );
+                    if (!(h > 0) || !isFinite( h )) throw new Error( "Extrusion: the height is a positive number" );
+                    if (!isFinite( z )) throw new Error( "Extrusion: z is a number" );
+                    const pieces = Extrusion.loops( Model.spec( f.profile ) ).flatMap( l => l.pieces.map( q => ({ curve : q.curve, name : q.name }) ) );
+                    if (pieces.some( q => q.curve.degree > 3 )) throw new Unsupported( words, id );
+                    const placed = f.plane == null ? matrix : Canonical.compose( matrix, Canonical.affine( Model.matrix( { type : "transform", of : "", frame : f.plane }, num, point ) ) );
+                    return leaf( { kind : "extrusion", pieces : pieces, z0 : z, z1 : z + h }, words, placed );
+                }
+                case "lathe": {
+                    // the profile's generatrix as `Lathe.solid` turns it, read and refused by the same function (#650,
+                    // slice 3); a part turn has no formula
+                    const degrees = f.degrees == null ? 360 : num( f.degrees, "degrees" );
+                    if (degrees != 360) throw new Unsupported( "a part turn has no formula for a preview yet", id );
+                    const o = Lathe.origin( Model.spec( f.profile ), degrees );
+                    if (o.kind != "revolve") throw new Error( "Model: a lathe's origin is a revolution" );
+                    return revolution( o.pieces, `a ${f.type} has no formula for a preview yet` );
+                }
+                case "revolve":
+                    // the loft of circles is a surface of revolution: its meridian, between its caps' radii (#650, slice 3)
+                    return revolution( Model.revolvePieces( f, num ), `a ${f.type} has no formula for a preview yet` );
                 case "round": case "shell": case "lattice":
                     throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
                 default:
@@ -1130,17 +1180,8 @@ export class Model {
                 return BrepSolid.cappedTube( Sweep.pipe( Model.rail( pts ), positive( num( f.radius, "radius" ), "a pipe's radius" ) ).surface, divs( f.divs, [48, 64] ) );
             }
             case "revolve": {
-                // circles of the profile's radii at its heights, lofted (u around), turned so that u runs up the
-                // axis and v around it, the layout `cappedWall` takes
-                if (f.profile.length < 2) throw new Error( "Model: a revolve's profile has two points or more" );
-                const prof = f.profile.map( (p, k) => [num( p[0], `profile[${k}]` ), num( p[1], `profile[${k}]` )] );
-                prof.forEach( (p, k) => {
-                    if (!(p[0] > 0)) throw new Error( "Model: a revolve's radii must be positive" );
-                    if (k > 0 && !(p[1] > prof[k - 1][1])) throw new Error( "Model: a revolve's heights must increase" );
-                } );
-                const circles = prof.map( p => Make.arc( [0, 0, p[1]], [1, 0, 0], [0, 1, 0], p[0], 0, 2 * Math.PI ) );
-                const wall = Model.transpose( Make.loftedSurface( circles, Math.min( 3, circles.length - 1 ) ) );
-                return BrepSolid.cappedWall( wall, divs( f.divs, [Math.max( 8, 8 * (prof.length - 1) ), 96] ) );
+                const wall = Model.revolveWall( f, num );
+                return BrepSolid.cappedWall( wall, divs( f.divs, [Math.max( 8, 8 * (f.profile.length - 1) ), 96] ) );
             }
         }
         throw new Error( "Model: not a primitive: " + f.type );
@@ -1362,6 +1403,47 @@ export class Model {
         for (const t of s.boundary.triangles) if (det < 0) mesh.addTriangle( t[0], t[2], t[1] ); else mesh.addTriangle( t[0], t[1], t[2] );
         out.boundary = mesh;
         return out;
+    }
+
+    // A revolve's wall: circles of the profile's radii at its heights, lofted (u around), turned so that u runs up the
+    // axis and v around it, the layout `cappedWall` takes. Refuses a profile of one point, a radius that is not
+    // positive, heights that do not increase.
+    private static revolveWall( f : Extract<ModelFeature, { type : "revolve" }>, num : (v : ModelValue, what : string) => number ) : NurbsSurfaceData {
+        if (f.profile.length < 2) throw new Error( "Model: a revolve's profile has two points or more" );
+        const prof = f.profile.map( (p, k) : [number, number] => [num( p[0], `profile[${k}]` ), num( p[1], `profile[${k}]` )] );
+        let below = -Infinity;
+        for (const [r, z] of prof) {
+            if (!(r > 0)) throw new Error( "Model: a revolve's radii must be positive" );
+            if (!(z > below)) throw new Error( "Model: a revolve's heights must increase" );
+            below = z;
+        }
+        const circles = prof.map( ([r, z]) => Make.arc( [0, 0, z], [1, 0, 0], [0, 1, 0], r, 0, 2 * Math.PI ) );
+        return Model.transpose( Make.loftedSurface( circles, Math.min( 3, circles.length - 1 ) ) );
+    }
+
+    // A revolve's generatrix in the (r, z) half-plane, its pieces named as `cappedWall` names its faces: the bottom cap's
+    // radius from the axis, the wall's meridian (the wall's first column: the circles start at angle 0, in the half-plane
+    // y = 0, x > 0, and the loft is polynomial across them, so the column is the meridian exactly), the top cap's radius
+    // back to the axis.
+    private static revolvePieces( f : Extract<ModelFeature, { type : "revolve" }>, num : (v : ModelValue, what : string) => number ) : Array<{ curve : NurbsCurveData, name : string }> {
+        const wall = Model.revolveWall( f, num );
+        // a coordinate of a homogeneous point that must be there
+        const coord = ( hp : ArrayLike<number> | undefined, i : number ) : number => {
+            const v = hp?.[i];
+            if (v == null) throw new Error( "Model: a revolve's wall has a missing control point" );
+            return v;
+        };
+        // the first control point of each row, (x, z) of the half-plane y = 0 with its weight
+        const column = wall.controlPoints.map( row => [coord( row[0], 0 ), coord( row[0], 2 ), 0, coord( row[0], 3 )] );
+        const meridian = new NurbsCurveData( wall.degreeU, wall.knotsU.slice(), column );
+        const first = column[0], last = column[column.length - 1];
+        const r0 = coord( first, 0 ) / coord( first, 3 ), z0 = coord( first, 1 ) / coord( first, 3 );
+        const r1 = coord( last, 0 ) / coord( last, 3 ), z1 = coord( last, 1 ) / coord( last, 3 );
+        return [
+            { curve : Make.rationalBezierCurve( [[0, z0, 0], [r0, z0, 0]] ), name : "bottom" },
+            { curve : meridian, name : "wall" },
+            { curve : Make.rationalBezierCurve( [[r1, z1, 0], [0, z1, 0]] ), name : "top" },
+        ];
     }
 
     private static transpose( s : NurbsSurfaceData ) : NurbsSurfaceData {
