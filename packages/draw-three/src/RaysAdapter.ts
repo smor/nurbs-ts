@@ -88,7 +88,8 @@ export interface RaysAdapter extends ViewAdapter {
     volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
     /**
      * How long this device takes to draw the part given last as a drag draws it (one device pixel per CSS pixel, on the
-     * drawing's size), in ms, offscreen (`RayView.frameTime`), once its program has been drawn; or why there is none
+     * drawing's size), in ms, offscreen (`RayView.frameTime`), once the program the view keeps for it is drawn (its faster
+     * program swapped in, #650 slice 7b: `RayView.kept`); or why there is none
      * (`FrameTime`: `none` where the rays cannot draw it here, `superseded` when another part was given meanwhile, `lost`
      * for a context lost meanwhile, `timeout` when the GPU did not finish in time) (#650, slice 7: what Auto measures a
      * part by).
@@ -96,6 +97,12 @@ export interface RaysAdapter extends ViewAdapter {
     frameTime() : Promise<FrameTime>;
     /** When the GPU has finished the rays' commands sent so far, as `performance.now()` (`RayView.settled`), or null. */
     finished() : Promise<number | null>;
+    /**
+     * Whether the picture on screen is drawn by the program the view keeps for the part given last (`RayView.keeping`):
+     * false while its first program draws and its faster one compiles (#650 slice 7b), so that Auto times only the program
+     * the part keeps.
+     */
+    keeping() : boolean;
     /** How many times the GPU has dropped the rays' drawing context since the adapter was made. */
     losses() : number;
     /** Why the part given last cannot be drawn by rays because its shader did not compile or link (the driver's log), or null. */
@@ -334,8 +341,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (lost) return { missed : "lost" };
             if (view == null || part == null || "unsupported" in part) return { missed : "none" };
             const v = view, given = part, before = losses;
-            // (the program of the part given must be on the canvas first: a compile is not a frame; a loss meanwhile: none)
-            const ok = await v.drawn();
+            // (the program the view keeps for the part given must be on the canvas first: a compile is not a frame, and the
+            // first program of a part with a faster one is not what the part is drawn by; a loss meanwhile: none)
+            const ok = await v.kept();
             if (losses != before) return { missed : "lost" };
             if (part !== given) return { missed : "superseded" };
             if (!ok) return { missed : "none" };
@@ -343,6 +351,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             return v.frameTime( s.width, s.height );
         },
         finished() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
+        keeping() { return view != null && !lost && view.keeping(); },
         losses() { return losses; },
         failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },

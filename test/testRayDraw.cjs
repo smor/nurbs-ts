@@ -178,6 +178,32 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		});
 	});
 
+	// Slice 7b (#650): a plan draws its first program at once, then the view compiles its faster one in the background and
+	// swaps it in. The first picture waits for no other compile; the two pictures are the same bytes; a
+	// frame is timed only on the program kept; and a second open of the plan, after another, draws the kept program at once
+	it('draws a plan\'s first program at once, swaps its faster one in with the same bytes, times frames on the program kept, and opens it again on that program @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), plate = lib.RayPlans.plan(new lib.Graph().previewTree(partDoc({ file : BRACKET })), { maxVectors : vectors - OWN });
+		egg.fast.should.be.a.String();
+		should(plate.fast).equal(undefined);
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		var raw = Object.assign(rawOf(egg), { fast : egg.fast });
+		var u = await page.value('window.rays.upgrade(' + JSON.stringify(raw) + ',' + JSON.stringify(rawOf(plate)) + ',"int raySolve6(")');
+		console.log('      the egg: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.drawnBeforeFast.should.be.true('the first picture is drawn before the faster program is handed to WebGL');
+		u.keepingAtFirst.should.be.false('the first program is not the one kept');
+		u.kept.should.be.true();
+		u.keeping.should.be.true();
+		u.covered.should.be.above(5000);
+		u.differ.should.equal(0, 'the first and the faster program draw the same bytes');
+		u.frame.should.be.a.Number();
+		u.otherDrawn.should.be.true();
+		u.againDrawn.should.be.true();
+		u.keepingAgain.should.be.true('opened again: the program kept, at once');
+		u.againFirst.should.equal(0, 'opened again: no shader of the first program');
+		u.againFast.should.be.belowOrEqual(u.fastShaders, 'opened again: the faster program\'s shaders at most as many as the first open\'s');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)

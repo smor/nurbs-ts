@@ -537,6 +537,30 @@ structure (another key); the gate's Chrome is a software GPU, where Auto draws t
 draws by rays and their latencies are measured by hand on a GPU (`tools/exact-view/auto.cjs`, `latency.cjs` with
 `EXACT_VIEW=auto`).
 
+Slice 7b (#650) makes **the Booleans of several operands fast** with two levers that change no pixel. On a recent laptop
+GPU a picture's time was the root solving of every leaf's crossings and memberships (a ray meets about 3 leaf boxes of
+the TV stand's but judged 66 memberships). **Leaves culled per ray** (`RayPlans.plan`, `RayPlan.boxAt`; S. D. Roth, "Ray
+casting for modeling solids", CGIP 1982; T. L. Kay and J. T. Kajiya, SIGGRAPH 1986; A. Williams et al., JGT 2005): each
+leaf's control-point box, placed by its matrix and grown by `RAY_CULL_PAD_REL` of its diagonal and the islands' pad, is
+in the plan's values; a leaf whose box the ray's line misses gathers no crossing, and a point outside a leaf's box is out
+of it without its formula. A box holds its leaf's solid (testRayPlans checks every crossing and every point in a leaf of
+20 parts against it), so the answer is the same. A plan of one leaf, or whose boxes would pass the uniforms, is not
+culled. **The root solver written for its degree** (`RayRoots.glslFor`, C. Yuksel, HPG 2022): the same steps as the
+generic `raySolve`, in the same order, with the coefficients in variables a GPU keeps in registers, for a region's
+cubics and a revolution's sextics. Both levers make a program that draws faster and compiles longer (on a recent laptop
+GPU, measured fresh: a revolution's about 2 s more, the Booleans' culling 2 to 9 % more), so **a plan carries two
+programs** (`RayPlan.glsl`, the reference program with no lever, and `RayPlan.fast`, with both): the view draws the first
+at once, its first picture as before, then compiles the faster one in the background and swaps it in at a frame boundary
+(`RayView.kept`, `keeping`); the pictures are the same bytes, so the swap shows nothing. A key whose faster program
+compiled goes to it at once when opened again. Auto judges a part on the program it keeps: its trial's frames wait for
+the swap (`RaysAdapter.frameTime`), and a drag's values drawn by the first program are not timed. `RayPlanOptions.reference`
+gives the plan without the levers, and testRayDraw and testRayShelfDraw hold both programs' depth, normal, leaf and
+shaded pictures and the shelf's volumes to it, byte for byte. Limits: until the faster program is in (2 to 14 s on a
+recent laptop GPU, measured 2026-12-21) a part's drags run at the reference program's speed and are not timed; the
+volume pass keeps the first program; the brief's other levers were not needed (a ray already stops at the first group
+where it enters the part, `rayResolve`; a lower pixel ratio while dragging would change the picture). Slice 7c (one
+program for every part) generalises the swap.
+
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate

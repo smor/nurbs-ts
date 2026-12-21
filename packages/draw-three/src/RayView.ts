@@ -41,6 +41,12 @@ export interface RayData {
     dataWidth? : number;
     /** On a shelf, the piece (its output's name) each leaf is of: the pick names the piece (`RaysAdapter`). */
     pieces? : ReadonlyArray<string>;
+    /**
+     * The same plan's faster program (nurbs-ts `RayPlan.fast`, #650 slice 7b): the same numbers and the same pictures as
+     * `glsl`, drawn faster but compiled longer. The view draws `glsl` first, then compiles this in the background and swaps
+     * it in (`kept`); once it has compiled, a plan of the same key goes to it at once.
+     */
+    fast? : string;
 }
 
 /** The part's volume by rays: `RayView.volume`. */
@@ -105,6 +111,15 @@ export interface RayView {
     failure() : string | null;
     /** Whether the canvas shows the latest plan's program (`drawn` has resolved true, and no other tree came since). */
     current() : boolean;
+    /**
+     * Resolves once the program the view keeps for the latest plan is on the canvas and a picture of it finished by the
+     * GPU: its faster program (`RayData.fast`) where it has one, swapped in after the first picture, or its only one (true);
+     * false when a plan of another tree took its place first, or the latest plan's program cannot be drawn. A faster
+     * program that does not compile leaves the first one kept.
+     */
+    kept() : Promise<boolean>;
+    /** Whether the canvas shows the program the view keeps for the latest plan (`kept` has resolved true). */
+    keeping() : boolean;
     camera( c : PreviewCamera ) : void;
     /**
      * Sets the picture's size in CSS pixels; with `pixelRatio`, the device pixels drawn per CSS pixel (at most the view's
@@ -618,7 +633,8 @@ function dataTexture( data : RayData ) : THREE.DataTexture {
 // a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
 const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
     uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
-interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
+// (`fast`: the plan's faster program, `RayData.fast`, or its only one: the program the view keeps)
+interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string; fast : boolean }
 
 /**
  * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
@@ -691,7 +707,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         // (the programs compiled for these looks' features read the new texture at once; one compiled for others keeps its
         // own until the program for these is drawn in its place)
         const now = featureKey( features );
-        for (const p of [shown, pending?.program]) if (p != null && p.looksKey == now) dressOwn( p.own );
+        for (const p of [shown, pending?.program, upgrade?.program]) if (p != null && p.looksKey == now) dressOwn( p.own );
         collect();
     };
     // looks whose features differ from those of the latest plan's program: that program compiled again for them, in the
@@ -710,7 +726,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     const dressOwn = ( o : Own ) => { o.uLooks.value = lookTexture; o.uLooked.value = lookLooked; };
     // the textures no program reads any longer, and that are not the last made, disposed
     const collect = () => {
-        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value] );
+        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value, upgrade?.program.own.uLooks.value] );
         for (const t of lookTextures) if (!kept.has( t )) { t.dispose(); lookTextures.delete( t ); }
     };
     // the box the paint is placed in, for a plan's bounds: the box given, moved side by side as the bounds moved since
@@ -726,16 +742,16 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // (three's lit vertex shader reads a normal; the ray's own replaces it)
     geometry.setAttribute( "normal", new THREE.BufferAttribute( new Float32Array( [0, 0, 1, 0, 0, 1, 0, 0, 1] ), 3 ) );
     // the ray picture's program for a plan: three's physical material, its shaders made the ray caster's (`rayFragment`)
-    const litMaterial = ( data : RayData, own : Own, curvature : boolean, f : LookFeatures, key : string ) : THREE.Material => {
+    const litMaterial = ( data : RayData, own : Own, curvature : boolean, f : LookFeatures, key : string, glsl = data.glsl ) : THREE.Material => {
         // (a glaze of 1 keeps three's clear coat compiled where a look has one: each hit sets its own, 0 where it has none;
         // with none, three compiles no clear coat, and no second reading of the environment is made per pixel)
         const m = new THREE.MeshPhysicalMaterial( { clearcoat : f.coat ? 1 : 0, clearcoatRoughness : COAT_ROUGHNESS, depthTest : false, depthWrite : false } );
         m.onBeforeCompile = shader => {
             Object.assign( shader.uniforms, shared, own );
             shader.vertexShader = replaced( shader.vertexShader, "#include <project_vertex>", "#include <project_vertex>\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );" );
-            shader.fragmentShader = rayFragment( shader.fragmentShader, data.glsl, curvature, f );
+            shader.fragmentShader = rayFragment( shader.fragmentShader, glsl, curvature, f );
         };
-        m.customProgramCacheKey = () => "nurbs-ts rays " + key;
+        m.customProgramCacheKey = () => "nurbs-ts rays " + key + (glsl === data.glsl ? "" : " fast");
         return m;
     };
     const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
@@ -749,6 +765,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
     let shownDrawn = false, settling : { key : string, done : Promise<boolean> } | null = null;
+    // the faster program (`RayData.fast`) compiling in the background for the program shown, to be swapped in; the keys
+    // whose faster program compiled (a plan of one goes to it at once) or did not (the first program is kept); the
+    // promise of the latest key's kept program (`kept`)
+    let upgrade : { program : Program, done : Promise<boolean> } | null = null;
+    const fastReady = new Set<string>(), fastFailed = new Set<string>();
+    let keeping : { key : string, done : Promise<boolean> } | null = null;
     // three checks a program when it is first used, not when compileAsync resolves (which it does whether the shader
     // compiled or not): its report of a link failure is kept here, the programs that failed by their plan's key (three
     // keeps a program by its source and checks it once), and the latest plan's failure
@@ -872,6 +894,46 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         return v;
     };
 
+    // the faster program let go (a plan of another tree came, the context is lost)
+    const dropUpgrade = () => { if (upgrade != null) { release( upgrade.program.material, upgrade.program.own ); upgrade = null; } };
+    // the faster program of the program shown (`RayData.fast`), compiled in the background and checked as the first is,
+    // then swapped in for the next frame: the pictures are the same, byte for byte, so nothing shows the swap. Drawn and
+    // finished by the GPU once before it is said kept. One that does not compile leaves the first kept, and is not asked again
+    const startUpgrade = ( data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null ) => {
+        if (data.fast == null || fastFailed.has( key ) || shown == null || shown.key != key) return;
+        dropUpgrade();
+        const own : Own = ownOf( latestData ?? data, lookTexture, lookLooked );
+        const material = litMaterial( data, own, curvature, f, key, data.fast );
+        const mesh = new THREE.Mesh( geometry, material );
+        mesh.frustumCulled = false;
+        const program : Program = { key, mesh, material, own, faces : shown.faces, curvature, looksKey : featureKey( f ), fast : true };
+        const alone = new THREE.Scene();
+        alone.environment = env;
+        alone.add( mesh );
+        const u : { program : Program, done : Promise<boolean> } = { program, done : Promise.resolve( false ) };
+        u.done = renderer.compileAsync( alone, cam ).then( async () => {
+            if (upgrade !== u) { alone.remove( mesh ); return false; }
+            link.error = null;
+            renderer.setRenderTarget( pickTarget );
+            renderer.render( alone, cam );
+            renderer.setRenderTarget( null );
+            alone.remove( mesh );
+            const error = reported();
+            if (error != null || shown == null || shown.key != key) {
+                if (error != null) { fastFailed.add( key ); console.warn( `nurbs-ts rays: the faster program did not compile; the first is kept: ${error}` ); }
+                if (upgrade === u) { upgrade = null; material.dispose(); }
+                return false;
+            }
+            upgrade = null;
+            program.faces = shown.faces;
+            swap( program );
+            fastReady.add( key );
+            draw( "shaded", null );
+            return (await finished()) && shown === program;
+        } );
+        upgrade = u;
+    };
+
     const view : RayView = {
         update( data ) {
             // (the program of Curvature is the plan's with its probes: a variant of its own, compiled only once chosen)
@@ -887,22 +949,28 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             failure = failed.get( key ) ?? null;
             if (failure != null) {
                 if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
+                dropUpgrade();
                 settling = { key : key, done : Promise.resolve( false ) };
+                keeping = settling;
                 return "program";
             }
             if (shown != null && shown.key == key) {
                 if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
+                if (upgrade != null) { setOwn( upgrade.program.own, data ); upgrade.program.faces = data.faces; }
                 return "uniforms";
             }
+            dropUpgrade();
             if (pending != null && pending.program.key == key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
             if (pending != null) release( pending.program.material, pending.program.own );
+            // (a key whose faster program compiled before goes to it at once: three and the driver keep it)
+            const fast = data.fast == null || fastReady.has( key ), glsl = data.fast != null && fast ? data.fast : data.glsl;
             const own : Own = ownOf( data, lookTexture, lookLooked );
-            const material = litMaterial( data, own, curvature, f, key );
+            const material = litMaterial( data, own, curvature, f, key, glsl );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
-            const program : Program = { key, mesh, material, own, faces : data.faces, curvature, looksKey : featureKey( f ) };
+            const program : Program = { key, mesh, material, own, faces : data.faces, curvature, looksKey : featureKey( f ), fast };
             // compiled in the background (three's compileAsync polls KHR_parallel_shader_compile without waiting on the
             // driver), then drawn once and finished by the GPU before it is said to be drawn
             const alone = new THREE.Scene();
@@ -935,10 +1003,14 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
                 draw( "shaded", null );
                 if (!(await finished()) || shown !== program) return false;
                 shownDrawn = true;
+                // the faster program, compiled now that the first picture is on the canvas (not before: the first picture
+                // waits for no other compile)
+                if (!program.fast) startUpgrade( data, key, curvature, f, env );
                 return true;
             } );
             pending = p;
             settling = { key, done : p.done };
+            keeping = { key, done : p.done.then( ok => ok && (program.fast ? true : upgrade != null ? upgrade.done.then( up => up || (shown === program && fastFailed.has( key )) ) : shown === program && fastFailed.has( key )) ) };
             return "program";
         },
         drawn() {
@@ -950,6 +1022,13 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         failure() { return failure; },
         current() { return pending == null && shown != null && shown.key == latest && shownDrawn; },
+        kept() {
+            if (refeaturing) return Promise.resolve().then( () => view.kept() );
+            if (view.keeping()) return Promise.resolve( true );
+            if (keeping == null || keeping.key != latest) return Promise.resolve( false );
+            return keeping.done.then( ok => ok && shown?.key == latest );
+        },
+        keeping() { return view.current() && shown != null && (shown.fast || fastFailed.has( shown.key )); },
         camera( c ) {
             const up = c.up ?? [0, 0, 1];
             cam.up.set( up[0], up[1], up[2] );
@@ -1046,7 +1125,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
             if (pending != null) release( pending.program.material, pending.program.own );
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
-            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
+            dropUpgrade();
+            fastReady.clear();
+            shown = null; pending = null; settling = null; keeping = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
             environment?.dispose(); pmrem?.dispose();
@@ -1090,6 +1171,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
             if (pending != null) release( pending.program.material, pending.program.own );
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
+            dropUpgrade();
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();

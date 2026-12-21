@@ -4,19 +4,27 @@
 import { createPreview, createRayView } from "../src/index.js";
 import type { Preview, PreviewCamera, PreviewOutput, RayView } from "../src/index.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
+interface RawRays { key : string; glsl : string; fast? : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
 // every shader source the page hands WebGL, so that a spec can count how often a program was built
 const sources : Array<string> = [];
+// and, in order, each source handed (its index in `sources`) and each draw: which came first
+const events : Array<number | "draw"> = [];
 const shaderSource = WebGL2RenderingContext.prototype.shaderSource;
 WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2RenderingContext, shader : WebGLShader, source : string ) {
+    events.push( sources.length );
     sources.push( source );
     shaderSource.call( this, shader, source );
 };
+const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
+WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
+    events.push( "draw" );
+    drawArrays.call( this, mode, first, count );
+};
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
-    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
+    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
 let rays : RayView | null = null, exact : Preview | null = null;
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
@@ -97,6 +105,52 @@ const base64 = ( data : Uint8Array ) => {
         const drawn = await rays!.drawn();
         await new Promise( resolve => setTimeout( resolve, 1500 ) );
         return { drawn, built : sources.slice( before ).filter( x => x.includes( marker ) ).length };
+    },
+    // the ms from a plan's update to its first picture drawn and finished (`drawn`), and to the program kept drawn
+    // (`kept`: its faster program swapped in, where it has one; not waited for with `waitKept` false) (#650 slice 7b,
+    // measured by hand on a GPU)
+    async timed( raw : RawRays, waitKept = true ) {
+        // (and the longest the page's thread was held, before the first picture and after it, from a timer's ticks)
+        let last = performance.now(), held = 0;
+        const tick = setInterval( () => { const now = performance.now(); held = Math.max( held, now - last ); last = now; }, 4 );
+        const t0 = performance.now();
+        rays!.update( dataOf( raw ) );
+        const drawn = await rays!.drawn(), drawnMs = performance.now() - t0, heldFirst = held;
+        held = 0;
+        const kept = waitKept ? await rays!.kept() : false;
+        clearInterval( tick );
+        return { drawn, kept, drawnMs, keptMs : performance.now() - t0, heldFirst, heldAfter : held };
+    },
+    // slice 7b (#650): a plan with a faster program (`RayData.fast`, its solver marked by `marker`). Its first picture,
+    // whether it was drawn before the faster program was handed to WebGL and whether the view keeps it yet; then, once kept, the depth
+    // pictures of both (equal bytes: how many differ), a frame timed (`frameTime` waits for the kept program), and,
+    // after plan `other` and then this plan again, whether its first picture is at once by the kept program and how many
+    // shaders of the first program and of the faster one were handed to WebGL for it
+    async upgrade( raw : RawRays, other : RawRays, marker : string ) {
+        const at = events.length, built = ( from : number ) => sources.slice( from ).filter( x => x.includes( "rayTrace" ) );
+        rays!.update( dataOf( raw ) );
+        const drawn = await rays!.drawn(), keepingAtFirst = rays!.keeping();
+        // (the events since: whether a draw came before the faster program's source was handed to WebGL)
+        const since = events.slice( at ), fastAt = since.findIndex( e => e !== "draw" && sources[e]!.includes( "rayTrace" ) && sources[e]!.includes( marker ) );
+        const drawnBeforeFast = fastAt < 0 || since.slice( 0, fastAt ).includes( "draw" );
+        const first = rays!.image( "depth" );
+        const t0 = performance.now(), kept = await rays!.kept(), keptMs = performance.now() - t0, keeping = rays!.keeping();
+        const fastShaders = built( 0 ).filter( x => x.includes( marker ) ).length;
+        const faster = rays!.image( "depth" );
+        let covered = 0, differ = 0;
+        for (let i = 0; i < first.data.length; i += 4) {
+            if ((first.data[i + 3] ?? 0) > 0) covered++;
+            for (let c = 0; c < 4; c++) if (first.data[i + c] !== faster.data[i + c]) { differ++; break; }
+        }
+        const frame = await rays!.frameTime( 64, 48 );
+        rays!.update( dataOf( other ) );
+        const otherDrawn = await rays!.drawn();
+        const again = sources.length;
+        rays!.update( dataOf( raw ) );
+        const againDrawn = await rays!.drawn(), keepingAgain = rays!.keeping();
+        const shaders = built( again );
+        return { drawn, drawnBeforeFast, fastShaders, keepingAtFirst, kept, keptMs, keeping, covered, differ, frame : "ms" in frame ? frame.ms : frame.missed, otherDrawn, againDrawn, keepingAgain,
+            againFast : shaders.filter( x => x.includes( marker ) ).length, againFirst : shaders.filter( x => !x.includes( marker ) ).length };
     },
     // a ray view of its own with the ground grid, drawing the plan from the camera: how many pixels of its shaded picture
     // are not the background (white)

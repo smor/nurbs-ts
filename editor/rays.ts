@@ -105,6 +105,11 @@ export interface RaysTarget {
     failure?() : string | null;
     /** Whether the rays are on screen now. */
     drawing?() : boolean;
+    /**
+     * Whether the rays on screen are drawn by the program kept for the part (`RaysAdapter.keeping`): false while a part's
+     * first program draws and its faster one compiles (#650 slice 7b); a drag's values are timed only once it is true.
+     */
+    keeping?() : boolean;
 }
 
 /** What the shelf by rays reads of the editor (#650 slice 6): each piece's looks and built box, as its mesh is dressed. */
@@ -345,7 +350,7 @@ export class RaysFeed {
         const finished = this.rays.finished;
         if (this.view != "auto" || finished == null || performance.now() - this.liveAt > AUTO_LIVE_WINDOW_MS || this.chooser.verdict( key ).kind == "mesh") return;
         void finished.call( this.rays ).then( at => {
-            if (at == null || this.shownKey != key || this.rays.drawing?.() !== true) return;
+            if (at == null || this.shownKey != key || this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return;
             this.chooser.sample( key, at - asked + AUTO_REST_MARGIN_MS, { drag : this.dragNo, measured : false } );
             this.judgedListener();
             this.demoted();
@@ -712,12 +717,13 @@ export class RaysFeed {
             this.measure( part, true );
             // under Auto, this value's latency, from its input to the GPU's end of its picture: one in flight at a time
             const finished = this.rays.finished;
-            if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true) return;
+            // (a value drawn by a part's first program while its faster one compiles is not timed: Auto judges the program kept)
+            if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return;
             const key = part.key, drag = this.dragNo;
             this.sampling = true;
             void finished.call( this.rays ).then( at => {
                 this.sampling = false;
-                if (at == null) return;
+                if (at == null || this.rays.keeping?.() === false) return;
                 this.chooser.sample( key, at - input, { drag, measured : true } );
                 this.judgedListener();
                 this.demoted();
