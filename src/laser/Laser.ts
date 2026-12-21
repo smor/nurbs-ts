@@ -3,15 +3,19 @@ import { ProfileOffset } from "../solid/ProfileOffset.js";
 
 // The significant decimal digits of a double: the most an error message shows of a length.
 const DOUBLE_DIGITS = 17;
+// How ProfileOffset words an offset that is larger than a feature of the path (src/solid/ProfileOffset.ts).
+const FEATURE_REFUSED = /larger than a feature of the profile/;
 
 /**
- * A gap of a profile narrower than the laser's kerf (#690): the beam is wider than the gap, so the gap cannot be cut as
- * drawn. It names the path, measures the gap's narrowest width and says by how much it falls short.
+ * A feature of a profile no wider than the laser's kerf (#690): a gap (a hole, a slot, a notch in the outer path) the beam
+ * cannot enter, so it cannot be cut as drawn. It names the path, gives the feature's narrowest width and by how much it
+ * falls short of the kerf. Known limit: a step or a chamfer shorter than about the kerf, at a concave corner, is refused
+ * the same way, as a feature that wide, though the exact cut path exists (see `Laser`).
  */
 export class KerfError extends Error {
     /** The path whose gap is too narrow: its `name`, or "the outer path", or "hole k" (k from 0). */
     public readonly path : string;
-    /** The gap's narrowest width, measured on the profile to within the call's `tol`. */
+    /** The feature's narrowest width: twice the largest offset the path takes, to within the call's `tol`. */
     public readonly width : number;
     /** The kerf asked for. */
     public readonly kerf : number;
@@ -20,7 +24,7 @@ export class KerfError extends Error {
 
     public constructor( path : string, width : number, kerf : number, digits : number ) {
         const show = (x : number) : string => String( Number( x.toFixed( digits ) ) );
-        super( `Laser.kerf: ${path} is ${show( width )} wide at its narrowest, ${show( kerf - width )} too narrow for a kerf of ${show( kerf )}` );
+        super( `Laser.kerf: ${path} has a feature ${show( width )} wide at its narrowest, no wider than the kerf ${show( kerf )} (short by ${show( kerf - width )}): a gap the beam cannot enter, or a step or chamfer shorter than about the kerf, which the offset cannot pass yet` );
         this.name = "KerfError";
         this.path = path;
         this.width = width;
@@ -31,8 +35,9 @@ export class KerfError extends Error {
 
 /**
  * The cut path of a profile for a laser of the given kerf: the region grown by kerf / 2, each path keeping its name
- * (and a circle its id). Cubics are offset within `tol`, a gap's width is measured within it. A kerf of 0 returns the
- * profile. Throws a `KerfError` for a gap narrower than the kerf.
+ * (and a circle its id; the ids of a path's segments are not kept, since the offset adds and trims segments). Cubics
+ * are offset within `tol`, and a refused feature's width is found within it. A kerf of 0 returns the profile. Throws a
+ * `KerfError` for a feature no wider than the kerf (see `Laser` for its known limit).
  */
 function cutPath( profile : ProfileSpec, kerf : number, tol : number ) : ProfileSpec {
     if (!(kerf >= 0) || !isFinite( kerf )) throw new Error( "Laser.kerf: the kerf is a length, 0 or more" );
@@ -60,17 +65,20 @@ function label( path : ProfilePath, where : string ) : string {
     return path.name != null ? `the path "${path.name}" (${where})` : where;
 }
 
-// Whether the gap of one path survives an offset of s: the outer path grown by s (its notches close), a hole shrunk
-// by s (it closes). ProfileOffset refuses a path that runs into itself and returns null for one that turns over.
+// Whether one path survives an offset of s: the outer path grown by s (its notches close), a hole shrunk by s (it
+// closes). ProfileOffset returns null for a path that turns over and refuses, with an error that says so, a path whose
+// offset is "larger than a feature of the profile" (a segment used up, or the path running into itself); any other error
+// (a malformed path) is the caller's and goes on.
 function fits( path : ProfilePath, outer : boolean, s : number, tol : number ) : boolean {
     try {
         return ProfileOffset.region( { outer : path }, outer ? s : -s, tol ) != null;
-    } catch {
-        return false;
+    } catch (e) {
+        if (e instanceof Error && FEATURE_REFUSED.test( e.message )) return false;
+        throw e;
     }
 }
 
-// The narrowest width of a path's gap: twice the largest offset that leaves it open. A circular hole's is its
+// The narrowest width of a path's feature: twice the largest offset the path takes. A circular hole's is its
 // diameter, exactly; otherwise the offset is bisected in [0, d], where 0 fits and d does not, until the width is
 // known within tol (the offset within tol / 2).
 function width( path : ProfilePath, outer : boolean, d : number, tol : number ) : number {
@@ -118,6 +126,9 @@ function named( cut : ProfilePath, drawn : ProfilePath ) : ProfilePath {
  * on it is a matter for the fits of #693).
  *
  * Limits: one profile at a time, of one outer path and its holes; a gap's width is found by bisection on the offset that
- * closes it, to within `tol`; cubics are offset within `tol` (`ProfileOffset`).
+ * closes it, to within `tol`; cubics are offset within `tol` (`ProfileOffset`). A gap exactly as wide as the kerf is
+ * refused (its cut path would be a line). A step or a chamfer shorter than about the kerf at a concave corner is refused as
+ * a feature that wide: `ProfileOffset` throws when the offset uses such a segment up, where the exact offset drops the
+ * segment and meets its neighbours. That is the way to fix it, in `ProfileOffset` (#699).
  */
 export const Laser = Object.freeze( { kerf : cutPath } );

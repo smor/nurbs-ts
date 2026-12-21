@@ -150,6 +150,34 @@ describe("Laser.kerf: the cut path of a profile (#690)", function () {
 		Laser.kerf(drawn, 0, TOL).should.equal(drawn);
 	});
 
+	it('a malformed path keeps its own error, not a measured feature; a slot exactly as wide as the kerf is refused', function () {
+		var bad = { kind : 'path', start : [0, 0], segments : [{ type : 'line', to : [10, 0] }, { type : 'cubic', c1 : [10, 5], to : [0, 10] }, { type : 'line', to : [0, 0] }] };
+		var err = null;
+		try { Laser.kerf({ outer : bad }, 0.2, TOL); } catch (e) { err = e; }
+		should.exist(err);
+		(err instanceof KerfError).should.be.false();
+		var slot = null;
+		try { Laser.kerf({ outer : square(20), holes : [rect(-5, -0.1, 5, 0.1, 'slot')] }, 0.2, TOL); } catch (e) { slot = e; }
+		(slot instanceof KerfError).should.be.true();
+		slot.width.should.be.approximately(0.2, TOL);
+		slot.message.should.containEql('no wider than the kerf 0.2');
+	});
+
+	it('known limit (#699): a 0.05 step in the outer path is refused as a feature, never offset wrongly', function () {
+		// the exact cut path exists (the step is absorbed); ProfileOffset uses the step up and refuses, and Laser.kerf says so
+		var step = { kind : 'path', name : 'plate', start : [-10, -10], segments : [
+			{ type : 'line', to : [10, -10] }, { type : 'line', to : [10, 10] }, { type : 'line', to : [0, 10] }, { type : 'line', to : [0, 9.95] }, { type : 'line', to : [-10, 9.95] }, { type : 'line', to : [-10, -10] }] };
+		var err = null;
+		try { Laser.kerf({ outer : step }, 0.2, TOL); } catch (e) { err = e; }
+		(err instanceof KerfError).should.be.true();
+		err.message.should.containEql('step or chamfer');
+		// a kerf under twice the step is cut, the step's riser kept at kerf / 2 to the left of the drawn one
+		var cut = Laser.kerf({ outer : step }, 0.08, TOL);
+		var risers = segments(cut.outer).filter(function (s) { return s.kind == 'line' && Math.abs(s.a[0] - s.b[0]) < 1e-12 && Math.abs(s.a[0]) < 1; });
+		risers.length.should.equal(1);
+		risers[0].a[0].should.be.approximately(-0.04, 1e-9);
+	});
+
 	it('refuses a kerf or a tolerance that is not a length', function () {
 		(function () { Laser.kerf({ outer : square(20) }, -0.1, TOL); }).should.throw(/kerf is a length/);
 		(function () { Laser.kerf({ outer : square(20) }, NaN, TOL); }).should.throw(/kerf is a length/);
