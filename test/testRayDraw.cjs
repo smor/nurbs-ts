@@ -134,6 +134,50 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		});
 	});
 
+	// Slice 7b's levers (#650): the leaves a ray's line cannot meet are skipped, a point outside a leaf's box is out of it,
+	// and, in the plan's faster program (`RayPlan.fast`), the roots are solved by a solver written for their degree. None
+	// may change a pixel: the depth, normal, leaf and shaded pictures with them, by the first program and by the faster
+	// one, are the reference plan's (RayPlanOptions.reference, without them), byte for byte, from a
+	// camera framing the plan's box. Booleans of extrusions, cylinders and a revolution, and a revolution alone (the solver
+	// of degree 6, with no culling: one leaf).
+	var LEVERS = [ { name : 'the TV support', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'support' },
+		{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
+		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
+		{ name : 'the pottery\'s krater', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' } ];
+	LEVERS.forEach(function (part) {
+		it('on ' + part.name + ', the pictures with slice 7b\'s levers are the reference plan\'s, byte for byte @slow', async function () {
+			var tree = new lib.Graph().previewTree(partDoc(part), { output : part.output });
+			var fast = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN }), ref = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN, reference : true });
+			should(fast.unsupported).equal(undefined);
+			should(ref.unsupported).equal(undefined);
+			(tree.leaves.length > 1).should.equal(fast.boxAt != null, 'a plan of several leaves culls');
+			var b = fast.bounds, corners = [];
+			for (var c = 0; c < 8; c++) corners.push(c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]);
+			var cam = cameraFor(corners), shots = async function (plan) {
+				(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+				await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+				var out = {};
+				for (var k of ['depth', 'normal', 'leaf', 'shaded']) out[k] = await image('rays', k);
+				return out;
+			};
+			// (each has a faster program, `fast`, its solver written for its degrees: drawn on its own)
+			fast.fast.should.be.a.String();
+			var r = await shots(ref), covered = 0, programs = [['first', fast]].concat(fast.fast != null ? [['faster', Object.assign({}, fast, { key : fast.key + ' fast', glsl : fast.fast })]] : []);
+			for (var i = 3; i < r.depth.data.length; i += 4) if (r.depth.data[i] > 0) covered++;
+			covered.should.be.above(15000);
+			for (var pr of programs) {
+				var a = await shots(pr[1]), differ = {};
+				['depth', 'normal', 'leaf', 'shaded'].forEach(function (k) {
+					var n = 0;
+					for (var p = 0; p < r[k].data.length; p += 4) if ([0, 1, 2, 3].some(function (q) { return a[k].data[p + q] != r[k].data[p + q]; })) n++;
+					differ[k] = n;
+				});
+				console.log('      ' + part.name + ': ' + covered + ' pixels covered; pixels that differ with the levers, ' + pr[0] + ' program, ' + JSON.stringify(differ));
+				differ.should.eql({ depth : 0, normal : 0, leaf : 0, shaded : 0 });
+			}
+		});
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)

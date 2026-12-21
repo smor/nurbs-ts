@@ -87,6 +87,8 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 	// pixels when measured (the log line prints it); SHELF_COVERED, 95 % of that, keeps the equality below read on the
 	// pots and fails when a change of the camera or the layout leaves the frame mostly background.
 	var SHELF_COVERED = 7800;
+	// the volumes' grid for the levers' equality: each pot 160 x 160 rays (the volume's own spec reads 480 x 480)
+	var LEVER_VOLUME_N = 160;
 	it('the shelf\'s numbers read from a data texture give the picture they give from uniforms, pixel for pixel @slow', async function () {
 		this.timeout(budget(300000));
 		var a = shelfFew({ maxVectors : 1e6 }).shelf.plan, b = shelfFew({ maxVectors : 64, dataTexture : true }).shelf.plan;
@@ -107,6 +109,40 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		console.log('      the shelf of three from uniforms and from a texture: ' + covered + ' pixels covered, ' + differ + ' differ');
 		covered.should.be.above(SHELF_COVERED);
 		differ.should.equal(0);
+	});
+
+	// Slice 7b's levers (#650): the shelf's islands go through the same culled leaves and the solver written for its degree.
+	// Its pictures (depth, normal, leaf) and each pot's volume by rays, with the plan's first program and with its faster one
+	// (`RayPlan.fast`), are the reference plan's, the same to the byte and to
+	// the last digit; a volume is the sum of the same lengths, so it is equal, not near.
+	it('the shelf of three with slice 7b\'s levers draws the reference plan\'s pictures, byte for byte, and measures the same volumes @slow', async function () {
+		this.timeout(budget(600000));
+		var fast = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }).shelf.plan, ref = shelfFew({ maxVectors : vectors - OWN, dataTexture : true, reference : true }).shelf.plan;
+		fast.boxAt.should.be.a.Number();
+		should(ref.boxAt).equal(undefined);
+		var cam = cameraFor([fast.bounds.min[0], fast.bounds.min[1], fast.bounds.min[2], fast.bounds.max[0], fast.bounds.max[1], fast.bounds.max[2]]);
+		var boxes = JSON.stringify(fast.islands.map(function (g) { return g.box; })), out = [];
+		// (the pots are revolutions: the plan's faster program, `fast`, writes their sextics' solver out too; drawn on its own)
+		fast.fast.should.be.a.String();
+		var faster = Object.assign({}, fast, { key : fast.key + ' fast', glsl : fast.fast });
+		for (var plan of [ref, fast, faster]) {
+			(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+			var shot = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
+			shot.volumes = (await page.value('window.rays.volumes(' + JSON.stringify(rawOf(plan)) + ',' + LEVER_VOLUME_N + ',' + boxes + ')')).volumes;
+			out.push(shot);
+		}
+		var covered = 0;
+		for (var i = 0; i < W * H; i++) if (out[0].depth.data[4 * i + 3] > 0) covered++;
+		covered.should.be.above(SHELF_COVERED);
+		out[0].volumes.every(function (v) { return v != null; }).should.be.true();
+		[1, 2].forEach(function (o) {
+			var differ = { depth : 0, normal : 0, leaf : 0 };
+			for (var i = 0; i < W * H; i++) Object.keys(differ).forEach(function (k) { for (var c = 0; c < 4; c++) if (out[o][k].data[4 * i + c] != out[0][k].data[4 * i + c]) { differ[k]++; break; } });
+			console.log('      the shelf of three, ' + (o == 1 ? 'first' : 'faster') + ' program against the reference: ' + covered + ' pixels covered, ' + JSON.stringify(differ) + ' differ; volumes ' + out[o].volumes.join(', ') + ' against ' + out[0].volumes.join(', '));
+			differ.should.eql({ depth : 0, normal : 0, leaf : 0 });
+			out[o].volumes.should.eql(out[0].volumes);
+		});
 	});
 
 	it('each pot\'s volume by 480 x 480 rays on the GPU over its own island is within 0.2 % of Pappus\'s theorem on its meridian, on the shelf of three @slow', async function () {
