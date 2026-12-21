@@ -100,9 +100,10 @@ Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked bra
 ## Slice 5 review fixes (branch claude/650-looks)
 
 Resumed 2026-12-21: main (5feed14e) merged in, no conflict; B2's docs, B3 (compile measured, probes behind
-RAY_CURVATURE, compiled only for Curvature) and the three notes done (05-SUMMARY.md, "Review fixes"). Open: the helix
-tube's first picture 0.2-0.3 s slower than slice 4 and the krater's drag 2-3 ms slower (its paint now drawn), both to
-trace. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
+RAY_CURVATURE, compiled only for Curvature) and the three notes done (05-SUMMARY.md, "Review fixes"). Then both slowdowns
+traced (05-SUMMARY.md, "The two slowdowns, traced"): the krater's drag is even with slice 4 again (34.1 / 35.0 against
+35.0 / 34.2 ms), its picture alone still 0.3-0.6 ms slower (three's lighting); the helix tube's first picture 0.07-0.24 s
+slower (the same lighting's code); both a question for the owner. Next: the reviewer's second look at B1-B4, then the gate. The history below is from the pause.
 
 ### At the pause
 

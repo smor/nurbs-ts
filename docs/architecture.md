@@ -398,7 +398,13 @@ looks by the built part's face names (`lookStyles`, `Looks.ts`: the last materia
 order, a face the exact part split in pieces wearing its whole face's look) in a small float texture of styles; the
 paint's box is the built part's, moved side by side with the plan's bounds while a value is dragged (`RayView.looks`,
 given by `RaysFeed.dress` with each exact result). Paint, grain and motifs are the mesh view's GLSL (`LOOK_FUNCTIONS`),
-shared by both views. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
+shared by both views. The ray program is compiled for what the part's looks use (`LookFeatures` in `RayView.ts`): no
+look code for a plain part, the grain, the paint layers and each motif only where a face wears them (`lookFunctions`), and
+three's clear coat only where a look has a glaze; looks that use something new compile the program again in the
+background, the picture before staying. On an edge, a pixel's four more rays are traced one after another (a loop of
+traces drew 3 to 5 ms slower after the GPU idled, on Metal) and the hits, kept in plain variables, are lit in one loop, so
+that three's lighting is copied once into the compiled shader; an edge ray on the centre's face, about as far, takes the
+centre's light. `testRayLooks.cjs` holds the two views of the same part to each other face by face, off edges, on
 SwiftShader: mean colours within 3 levels and 98 % of the pixels within 8, on a dressed pot (copper, a glazed body with
 a band and a frieze, raw stoneware inside), a plain part, each organic motif (vine, flower, feather, spiral) and the pot
 dragged taller. The ray program's own uniforms take 60 of the 64 vectors kept for them (`RAY_OWN_VECTORS`, counted from

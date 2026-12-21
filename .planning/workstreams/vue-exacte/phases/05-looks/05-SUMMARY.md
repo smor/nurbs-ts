@@ -119,3 +119,50 @@ Same method as above (median of 46 steps, 2 rounds, alternated, two passes).
 The krater is 2 to 3 ms slower (5 to 9 %): it wears paint (bands and friezes), which the rays now draw and slice 4 did
 not; its GPU draws are alike (20 to 24 ms) but for a few longer ones. An open item: a slowdown is not accepted, so it is
 to be traced (the paint's per-pixel cost on the lit program) before the PR.
+
+## The two slowdowns, traced (2026-12-21)
+
+The coordinator asked for both open slowdowns to be traced to their cause and fixed (no slowdown stays). Method: a draw of
+the rays' picture replayed in the page and timed by a one-pixel read, back to back and with 25 ms idle between draws (as
+during a drag), every GL call of a drag step listed, and scratch builds that each take one part away, each against slice
+4's final tip (63debc4c), on Metal.
+
+**The krater's drag (+1.5 to 3 ms).** Every GL call of a step was the same in both versions (one uniform more), so the
+time was in the shaded draw itself. Taking parts away: three's lighting cost about 0.5 ms per picture on the krater; the
+paint and grain little; most of it, about 1.3 ms, was the antialiasing's structure: the five rays' hits kept in arrays
+that the lighting loop read by its index, which the GPU read through memory. Fixes:
+
+- the hits are kept in plain variables, lit in one loop (three's lighting still at one call site); 
+- an edge ray on the centre's face and about as far takes the centre's light (`SAME_HIT`, 1 % of the depth);
+- the program is compiled for what the looks use (`LookFeatures`): no look code on a plain part, the grain, the paint
+  layers and each motif only where worn (`lookFunctions` in `Looks.ts`; `LOOK_FUNCTIONS` is unchanged, checked text for
+  text), three's clear coat only where a look has a glaze (the krater has none: one reading of the environment less per
+  pixel). Three's standard material in place of the physical one was tried and measured slower; not kept.
+- Tried and not kept: the four edge rays traced in a loop (two copies of the trace, not five). Its first picture compiled
+  0.9 s sooner on the helix tube and 2.8 to 6.6 s sooner on the vine, fern and krater, and back to back it drew 0.6 ms
+  faster, but once the GPU idles between pictures (as during a drag) each picture took 3 to 5 ms more (21.2 against 18.1
+  ms on the krater), and the krater's drag was 1.3 to 1.6 ms slower. (The spike's yellow pixels did not come back with it:
+  0 on 14 parts from four angles.)
+
+**The helix tube's first picture (+0.2 to 0.3 s).** The same program without three's lighting compiles as fast as slice
+4's (2.77 / 2.86 s against 2.77 / 2.82 s): the rest is three's lighting code (its environment readings, inlined once).
+The looks' code is now left out of a plain part like the helix.
+
+### After (Metal, 63debc4c and this branch alternated, two passes)
+
+| Part | Drag, slice 4 | Drag, branch | First picture, slice 4 | First picture, branch |
+|---|---|---|---|---|
+| Vine column | 27.3 / 25.7 ms | 25.4 / 23.4 ms | 9.95 / 10.05 s | 8.80 / 8.79 s |
+| Fern sprout | 28.7 / 27.8 ms | 23.7 / 23.6 ms | 10.05 / 9.93 s | 8.57 / 9.37 s |
+| Helix tube | 40.2 / 39.7 ms | 31.5 / 35.4 ms | 2.69 / 3.04 s | 2.93 / 3.11 s |
+| Krater | 35.0 / 34.2 ms | 34.1 / 35.0 ms | 5.29 / 5.67 s | 5.16 / 5.69 s |
+
+The krater's shaded draw alone (replayed, median of 40): 17.6 / 17.6 / 17.5 ms against 17.3 / 17.3 / 16.9 back to back,
+19.6 / 19.5 / 19.6 against 19.1 / 19.0 / 19.0 with idle between draws, 31.7 / 31.1 / 31.2 against 30.4 / 30.7 / 30.8 at
+rest (full size).
+
+**Still slower, for the owner:** the krater's drag latency is even (within the runs' spread), but its picture alone is
+0.3 to 0.6 ms slower to draw (2 to 3 %): three's physical lighting of each pixel, which slice 4 did not do (it shaded
+flat) and which the looks need to match the mesh view. The helix tube's first picture is 0.07 to 0.24 s slower (2 to 9 %):
+the same lighting's code. Taking the lighting away brings both back; keeping it is what makes the rays look like the mesh.
+The one lever found that would buy it back (the loop of traces) costs more on every drag.
