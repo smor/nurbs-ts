@@ -15,7 +15,8 @@ import { PreviewPlans } from "./PreviewPlans.js";
  * * `key` names the program: while it stays the same (the same kinds of leaves in the same order, prisms with as many
  *   points, the same expression), a change is new numbers in `rows` and `values` alone;
  * * `glsl` is GLSL ES 3.00 for a fragment shader: the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4,
- *   `rows.length / 4` and `values.length / 4` long), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
+ *   `rows.length / 4` and `values.length / 4` long), `const float RAY_UNBOUNDED` (a drawing adapter reads a miss
+ *   through it), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
  *   `gT`, `gN`, `gLeaf` and `gFace` the nearest point of the part on the ray o + t d (d of unit length, in the model's
  *   frame): its t (`RAY_UNBOUNDED`, 1e30, when the ray misses), its normal in the model's frame (not of unit length, of
  *   either side), its leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the

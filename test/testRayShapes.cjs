@@ -179,10 +179,12 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater' },
 		// a pipe in a union: the vase's handles are tubes whose ends sit inside the turned body (their caps inside it, the
 		// crossings grouped across a revolution and two tubes, less the hollow), the vine column's three tendrils round it.
-		// On the vase 6 of 1,540 rays are further apart than TOL, all on the body's wall at 1.4 to 3.5 degrees from it,
-		// 0.003 mm apart along its normal: the export mesh's chord inside the curved wall, within the 1 in 200 allowed.
-		{ name : 'the art nouveau vase (a body turned, two tube handles, hollowed)', doc : fixture(VASE), output : 'vase' },
-		{ name : 'the vine column (a turned column, three tubes round it)', doc : fixture(VINE), output : 'column' },
+		// Both are read through a mesh at 0.0005 mm: at CHORDAL, 6 of the vase's 1,540 rays and 2 of the column's 1,257
+		// were further apart than TOL, all grazing a turned wall (1.4 to 3.6 degrees), 0.0018 to 0.0035 mm apart along
+		// its normal, the mesh's triangles sagging inside the curved wall a little past the chord its edges keep; at
+		// 0.0005 mm none is.
+		{ name : 'the art nouveau vase (a body turned, two tube handles, hollowed)', doc : fixture(VASE), output : 'vase', chordal : 0.0005 },
+		{ name : 'the vine column (a turned column, three tubes round it)', doc : fixture(VINE), output : 'column', chordal : 0.0005 },
 	];
 	// every catalogue primitive that has a description (a prism, a polyhedron, a box or a revolution), at its defaults
 	var CATALOGUE = lib.Catalog.ENTRIES.filter(function (e) { return e.describe != null; })
@@ -193,7 +195,7 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 			var g = new lib.Graph(), opts = part.output == null ? {} : { output : part.output };
 			var tree = g.previewTree(part.doc, opts), plan = lib.RayPlans.plan(tree, { maxVectors : 100000 });
 			should(plan.unsupported).equal(undefined);
-			var r = g.evaluate(part.doc, Object.assign({ mesh : { chordal : CHORDAL } }, opts)), ex = r.export, verts = ex.mesh.vertices;
+			var chordal = part.chordal || CHORDAL, r = g.evaluate(part.doc, Object.assign({ mesh : { chordal : chordal } }, opts)), ex = r.export, verts = ex.mesh.vertices;
 			// the built part's faces, each a tree of triangles; and all faces of one name (a face the ray caster names may be
 			// several of the built part's: a cap split in pieces "bottom.0", "bottom.1"...)
 			var byFace = r.result.faces.map(function () { return []; }), byName = {};
@@ -212,7 +214,18 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 				if (te == Infinity && tp == Infinity) continue;
 				both++;
 				var gap = Math.abs(te - tp);
-				if (!(gap <= TOL)) { far.push(gap); continue; }
+				if (!(gap <= TOL)) {
+					// how the ray meets the surface there: its angle to the face the ray caster gives, and the gap along that
+					// face's normal, to set beside the export mesh's chord (CHORDAL), which lies inside a curved face
+					var miss = { gap : gap, face : h == null ? null : plan.faces[h.leaf][h.face] };
+					if (h != null && te < Infinity) {
+						var cos = Math.abs(V.dot(V.normalized(h.normal), ray.d));
+						miss.degrees = 90 - Math.acos(Math.min(1, cos)) * 180 / Math.PI;
+						miss.normal = gap * cos;
+					}
+					far.push(miss);
+					continue;
+				}
 				agree++;
 				worst = Math.max(worst, gap);
 				var name = plan.faces[h.leaf][h.face], exact = whole(r.faceNames[fe]);
@@ -226,6 +239,10 @@ describe('the first point the ray caster keeps on a slice 3 part is the built pa
 			var others = Object.keys(other).map(function (x) { return x + ' ' + other[x]; });
 			console.log('      ' + part.name + ': leaves ' + tree.leaves.length + ', crossings kept ' + plan.hits + ', ' + ((plan.rows.length + plan.values.length) / 4) + ' vec4; ' + agree + ' of ' + both + ' first crossings within ' + TOL + ' mm (largest ' + worst.toFixed(5) + '), '
 				+ same + ' named as the built part\'s first face, ' + through + ' on a face of their name, ' + far.length + ' further apart' + (others.length > 0 ? ' (other names: ' + others.slice(0, 4).join(', ') + ')' : ''));
+			far.forEach(function (m) {
+				console.log('        further apart: ' + m.gap.toFixed(4) + ' mm along the ray' + (m.degrees == null ? ', one of the two misses' : ', at ' + m.degrees.toFixed(2) + ' degrees to "' + m.face + '", '
+					+ m.normal.toFixed(4) + ' mm along its normal (the export mesh\'s chordal tolerance ' + chordal + ' mm)'));
+			});
 			both.should.be.above(N / 5);
 			far.length.should.be.belowOrEqual(both / 200);
 			// named as the built part names its first face there (where faces of two leaves coincide, both after the earlier
