@@ -77,10 +77,10 @@ export class EngineView {
      * Asks for an output's preview tree (`PreviewRequest`, #650) and waits for it: resolves with the preview reply of this
      * request (or the refusal). It starts and stops no evaluation of this view or any other.
      *
-     * @param request the document, the output (default: the document's first) and `seq` (default: the next number of this
+     * @param request the document, the output (default: the document's first; `outputs : "all"`: every output's tree) and `seq` (default: the next number of this
      * view's name); any other field is an extra, which the engine echoes
      */
-    public preview( request : { seq? : number, doc : GraphDocument, output? : string } & Extras ) : Promise<( PreviewReply | RefusedReply ) & Extras> {
+    public preview( request : { seq? : number, doc : GraphDocument, output? : string, outputs? : "all" } & Extras ) : Promise<( PreviewReply | RefusedReply ) & Extras> {
         if (!this.open) throw new Error( `the view "${this.id}" is closed` );
         const seq = request.seq ?? this.next();
         return new Promise( resolve => {

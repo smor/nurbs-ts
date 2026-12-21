@@ -214,3 +214,13 @@ export const SUPPORT_SAMPLES = 16;
  * span the value is within (1e-10)² of the span's curvature of the maximum, far below a micrometre for any part.
  */
 export const SUPPORT_T_TOL = 1e-10;
+
+/**
+ * How far an island's box (`RayPlans.plan` with `islands`, #650 slice 6) is grown past its leaves' exact boxes, in mm,
+ * and as a share of the largest coordinate of the box: the shader reads the box and the ray in float32, whose step at a
+ * coordinate x is about 1.2e-7 |x|, so a ray that meets a leaf at its box's face is never culled by the box.
+ */
+export const RAY_ISLAND_PAD = 1e-3, RAY_ISLAND_PAD_REL = 1e-6;
+
+/** The width of the texture a plan's numbers are read from when they pass the uniforms (`RayPlan.texture`), in texels. */
+export const RAY_DATA_WIDTH = 1024;
