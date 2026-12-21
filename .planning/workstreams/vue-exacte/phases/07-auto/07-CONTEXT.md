@@ -48,6 +48,9 @@ when this phase started; slice 6 still takes additive commits, merged in with `-
   "Mesh" is final for the key for the page's life: a part changes its way of drawing at most once, so a GPU that drops
   in and out of a slow mode (#683) cannot make it flap. A key whose shader does not compile is "mesh" at once. Each
   number is a measured median, never the part's reported volume or any mesh measure (#612).
+  **Changed after the review, 2026-12-21:** `AUTO_LEAVE_MS` is dropped. The trial (probes plus the median margin, 10 ms)
+  gives the starting view; then the median of 7 real drag latencies, from the part's last 2 drags (`AUTO_DRAGS`), is
+  judged against `AUTO_BAR_MS` itself. With the mesh final, the bar cannot flap and needs no hysteresis.
 - **D-04. A lost context falls back and retries, never an empty view.** A loss shows the mesh at once (the Rays
   adapter hides its canvas, as today) and asks the view mesh for the part (D-06); once restored, the part is drawn by
   rays again. `AUTO_LOST_LIMIT` losses of the same key (slice 6's 73-pot compile on a real GPU) make it "mesh".

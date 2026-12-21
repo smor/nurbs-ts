@@ -13,14 +13,6 @@ import type { DrawPick, ViewAdapter, ViewCapabilities } from "@nurbs-ts/draw-thr
  */
 export const AUTO_BAR_MS = 35;
 /**
- * The latency past which a part drawn by rays goes to the mesh, in ms: above the bar, so that a GPU's passing slow mode
- * (#683) does not send a part to the mesh for good on a few slow values (hysteresis; the spike's krater bar, about 45 ms,
- * #650). The bar itself is held at the trial: its estimate adds `AUTO_REST_MARGIN_MS`, the largest gap measured between an
- * estimate and the drag's own latency, so a part the trial puts on rays measured under 35 ms in its drags wherever that
- * gap was measured; a part whose drags run between 35 and 45 ms stays on rays.
- */
-export const AUTO_LEAVE_MS = 45;
-/**
  * How many warm latencies a part on trial is measured before it is judged against `AUTO_BAR_MS` (their median). A first
  * round, taken before them and dropped, warms the preview engine's channel, the plan's caches and the GPU's program.
  */
@@ -40,8 +32,17 @@ export const AUTO_QUIET_SPAN_MS = 250;
  * it keeps the view it has (the rays, on trial) and the menu says it was not timed. Its drags' own latencies judge it.
  */
 export const AUTO_QUIET_WAIT_MS = 8000;
-/** How many of a part's latest latencies, once it is drawn by rays, are judged against `AUTO_LEAVE_MS` (their median). */
+/**
+ * How many of a part's latest real drag latencies are judged against `AUTO_BAR_MS` (their median), taken from its last
+ * `AUTO_DRAGS` drags only: the trial's estimate gives a part its starting view, its drags then hold it to the bar.
+ */
 export const AUTO_WINDOW = 7;
+/**
+ * How many drags a part's `AUTO_WINDOW` latencies come from, at most and at least: the last two, so that one stray drag
+ * (the GPU in a passing slow mode, #683, or a drag while the page does other work) never decides alone, and an old drag
+ * no longer counts.
+ */
+export const AUTO_DRAGS = 2;
 /** How many times the GPU may drop the rays' drawing context while a part is drawn before the part keeps the mesh. */
 export const AUTO_LOST_LIMIT = 2;
 
@@ -63,10 +64,11 @@ export const AUTO_LIVE_WINDOW_MS = 1000;
  * the input's dispatch, the volume by rays at each value, the dress, the mesh drawn under the rays and the canvas's
  * composition. Measured on 2026-12-21 on a recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's
  * estimate): 7 ms on the vine column, 10 on the fern sprout, 18 on the helix tube (its volume by rays costs the most). The
- * largest is taken, so that the estimate is at or above the drag's latency on every part measured; on the vine column it
- * runs about 11 ms above. A held drag's latency is measured as it happens and takes no margin.
+ * median is taken: the trial is an estimate that gives a part its starting view, and the part's real drags then hold it to
+ * `AUTO_BAR_MS`, so a part estimated just under the bar may run up to about 8 ms over it until its first `AUTO_WINDOW`
+ * drag values are in. A held drag's latency is measured as it happens and takes no margin.
  */
-export const AUTO_REST_MARGIN_MS = 18;
+export const AUTO_REST_MARGIN_MS = 10;
 
 /**
  * The latency counted for a probe the GPU did not answer, in ms: what `RayView.frameTime` waits at most (its
@@ -85,28 +87,35 @@ const median = ( xs : ReadonlyArray<number> ) : number => { const s = [...xs].so
 const ms = ( x : number ) => `${Math.round( x ).toString()} ms`;
 
 /** What the chooser keeps of a part. */
-interface AutoPart { verdict : AutoVerdict; samples : Array<number>; losses : number; measured : boolean }
+interface AutoPart { verdict : AutoVerdict; trial : Array<number>; drags : Array<{ drag : number, ms : number }>; losses : number; measured : boolean }
+
+/** Where a real drag latency comes from (`AutoChooser.sample`): its drag, and whether it was measured whole as it happened. */
+export interface AutoDrag {
+    /** The drag it was taken in (a number the feed gives each held or live gesture). */
+    drag : number;
+    /** Whether it was measured whole as it happened (a held drag's value, input to fence), not partly estimated. */
+    measured : boolean;
+}
 
 /**
  * The chooser of Auto: a verdict per part, from the latencies measured on this device. A part is keyed by its ray plan's
  * program key (`RayData.key`: the structure of its tree, not its values, so a slider moving keeps it; the shelf is one
- * part). A new part is on trial: drawn by rays while `AUTO_PROBES` latencies are measured, then drawn by rays if their
- * median meets `AUTO_BAR_MS`, as the mesh otherwise. A part drawn by rays goes to the mesh only when the median of its last
- * `AUTO_WINDOW` latencies passes `AUTO_LEAVE_MS`. The mesh is final for the part: a part changes its way of drawing at
- * most once, so a GPU that falls in and out of a slow mode (#683) cannot make it flap between the two.
+ * part). A new part is on trial: drawn by rays while `AUTO_PROBES` estimated latencies are measured, then drawn by rays
+ * if their median meets `AUTO_BAR_MS`, as the mesh otherwise: the trial gives the starting view. Then real drags decide:
+ * once `AUTO_WINDOW` real drag latencies are in, from its last `AUTO_DRAGS` drags, their median above `AUTO_BAR_MS` sends
+ * the part to the mesh (on trial too, a part never timed at rest). The mesh is final for the part: a part changes its way
+ * of drawing at most once, so a GPU that falls in and out of a slow mode (#683) cannot make it flap between the two, and
+ * the bar needs no hysteresis.
  */
 export class AutoChooser {
     private readonly parts = new Map<string, AutoPart>();
 
-    /**
-     * @param bar the bar of a part on trial, in ms (`AUTO_BAR_MS`; a test gives another to see both verdicts on one device)
-     * @param leave the latency past which a part drawn by rays goes to the mesh (`AUTO_LEAVE_MS`), at or above `bar`
-     */
-    constructor( private readonly bar = AUTO_BAR_MS, private readonly leave = Math.max( bar, AUTO_LEAVE_MS ) ) {}
+    /** @param bar the bar, in ms (`AUTO_BAR_MS`; a test gives another to see both verdicts on one device) */
+    constructor( private readonly bar = AUTO_BAR_MS ) {}
 
     private part( key : string ) : AutoPart {
         let p = this.parts.get( key );
-        if (p == null) { p = { verdict : { kind : "trial" }, samples : [], losses : 0, measured : false }; this.parts.set( key, p ); }
+        if (p == null) { p = { verdict : { kind : "trial" }, trial : [], drags : [], losses : 0, measured : false }; this.parts.set( key, p ); }
         return p;
     }
 
@@ -115,10 +124,12 @@ export class AutoChooser {
         return this.parts.get( key )?.verdict ?? { kind : "trial" };
     }
 
-    /** The median of the part's latest latencies, in ms (its trial's, then its last `AUTO_WINDOW`), or null before any. */
+    /** The median of the part's latest latencies, in ms (its real drags' once there are any, else its trial's), or null before any. */
     latency( key : string ) : number | null {
         const p = this.parts.get( key );
-        return p == null || p.samples.length == 0 ? null : median( p.samples );
+        if (p == null) return null;
+        const xs = p.drags.length > 0 ? p.drags.map( d => d.ms ) : p.trial;
+        return xs.length == 0 ? null : median( xs );
     }
 
     /** Whether the part's latency (`latency`) holds a drag's latency measured as it happened, not only estimates. */
@@ -137,27 +148,32 @@ export class AutoChooser {
     }
 
     /**
-     * A latency of the part, in ms from a slider's input to the new picture, measured on this device (at rest, its parts
-     * added up; during a drag, as it happened). Returns the part's verdict after it. Not a finite, non-negative number: ignored.
-     *
-     * @param measured whether it was measured as it happened (a held drag's value), not estimated from its parts
+     * A latency of the part, in ms from a slider's input to the new picture, measured on this device: an estimate of the
+     * trial (no `from`: at rest, its parts added up) or a real drag's (`from`). Returns the part's verdict after it. Not a
+     * finite, non-negative number: ignored. The trial's `AUTO_PROBES` estimates judge a part on trial against the bar; a
+     * drag's latencies are kept from the part's last `AUTO_DRAGS` drags, the latest `AUTO_WINDOW` of them, and once there
+     * are that many from that many drags, their median above the bar sends the part to the mesh.
      */
-    sample( key : string, latency : number, measured = false ) : AutoVerdict {
+    sample( key : string, latency : number, from? : AutoDrag ) : AutoVerdict {
         const p = this.part( key );
         if (p.verdict.kind == "mesh" || !Number.isFinite( latency ) || latency < 0) return p.verdict;
-        p.samples.push( latency );
-        if (measured) p.measured = true;
-        if (p.verdict.kind == "trial") {
-            if (p.samples.length < AUTO_PROBES) return p.verdict;
-            const m = median( p.samples );
+        if (from == null) {
+            if (p.verdict.kind != "trial") return p.verdict;
+            p.trial.push( latency );
+            if (p.trial.length < AUTO_PROBES) return p.verdict;
+            const m = median( p.trial );
             p.verdict = m <= this.bar ? { kind : "rays" } : { kind : "mesh", reason : `its picture took ${ms( m )} from a value to the picture here, past the ${ms( this.bar )} bar` };
-            p.samples = p.samples.slice( -AUTO_WINDOW );
             return p.verdict;
         }
-        if (p.samples.length > AUTO_WINDOW) p.samples.splice( 0, p.samples.length - AUTO_WINDOW );
-        if (p.samples.length == AUTO_WINDOW) {
-            const m = median( p.samples );
-            if (m > this.leave) p.verdict = { kind : "mesh", reason : `its pictures took ${ms( m )} from a value to the picture here, past ${ms( this.leave )}` };
+        if (from.measured) p.measured = true;
+        p.drags.push( { drag : from.drag, ms : latency } );
+        // (the last AUTO_DRAGS drags only, the latest AUTO_WINDOW values of them)
+        const drags = [...new Set( p.drags.map( d => d.drag ) )].slice( -AUTO_DRAGS );
+        p.drags = p.drags.filter( d => drags.includes( d.drag ) ).slice( -AUTO_WINDOW );
+        if (p.drags.length == AUTO_WINDOW && new Set( p.drags.map( d => d.drag ) ).size == AUTO_DRAGS) {
+            const m = median( p.drags.map( d => d.ms ) );
+            if (m > this.bar) p.verdict = { kind : "mesh", reason : `its drags took ${ms( m )} from a value to the picture here, past the ${ms( this.bar )} bar` };
+            else if (p.verdict.kind == "trial") p.verdict = { kind : "rays" };
         }
         return p.verdict;
     }

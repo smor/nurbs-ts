@@ -492,21 +492,22 @@ drag will time it" where the rays draw its drags); once its program is drawn it 
 draws a value through: the preview engine's round trip for its tree at the same values, on the drag's own channel, plus
 planning it on the page, plus the GPU's frame drawn offscreen at the drag's ratio and timed to a fence
 (`RayView.frameTime`, which says why when there is none: a plan superseded meanwhile is asked again, and only a GPU that
-did not finish within 2 s counts, as 2,000 ms), plus `AUTO_REST_MARGIN_MS`, 18 ms, for what a drag adds (the input's
-dispatch, the volume by rays, the dress, the mesh drawn under, the composition). The margin is the largest gap measured
-on 2026-12-21 between this estimate and `latency.cjs`'s drags (7 ms on the vine column, 10 on the fern sprout, 18 on the
-helix tube), so on those parts the estimate is at or above the drag's latency (about 11 ms above on the vine column).
-Their median at or under `AUTO_BAR_MS` (35 ms, XV-16's bar) keeps the part on rays, above it the mesh. Every drag drawn
-by rays then feeds the verdict: a held gesture's values, from the input to the fence after the picture, one in flight at
-a time, measured as they happen; a live gesture's values (quick rebuilds, #476), from asking the result's tree to the
-fence after its rays' picture, plus the margin; the shelf's live edits in the same way. A part on rays goes to the mesh
-when the median of its last `AUTO_WINDOW` (7) latencies passes `AUTO_LEAVE_MS` (45 ms): above the bar, so that a GPU's
-passing slow mode (#683) does not send a part to the mesh for good on a few slow values. The mesh is final for the part
-for the page's life, so a part changes its way of drawing at most once (`testEditorAuto.cjs` feeds 50 orders of the
-helix's fast and slow frames). A shader that does not compile keeps the mesh at once; a dropped context shows the mesh
-at once, and the part is drawn by rays again once the context is back, until `AUTO_LOST_LIMIT` (2) losses keep the mesh.
-A part with previewed values beside it is drawn as the mesh, which alone draws them; a part with no formula keeps the
-mesh (slice 8 draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
+did not finish within 2 s counts, as 2,000 ms), plus `AUTO_REST_MARGIN_MS`, 10 ms, for what a drag adds (the input's
+dispatch, the volume by rays, the dress, the mesh drawn under, the composition): the median of the gaps measured on
+2026-12-21 between this estimate and `latency.cjs`'s drags (7 ms on the vine column, 10 on the fern sprout, 18 on the
+helix tube). Their median at or under `AUTO_BAR_MS` (35 ms, XV-16's bar) starts the part on rays, above it the mesh:
+**the trial is an estimate that gives the starting view, and real drags then hold each part on rays to the 35 ms bar.**
+Every drag drawn by rays feeds the verdict: a held gesture's values, from the input to the fence after the picture, one
+in flight at a time, measured as they happen; a live gesture's values (quick rebuilds, #476; a run of them is one drag),
+from asking the result's tree to the fence after its rays' picture, plus the margin; the shelf's live edits in the same
+way. Once a part has `AUTO_WINDOW` (7) drag latencies from its last `AUTO_DRAGS` (2) drags, so that one stray drag never
+decides alone, their median above the bar sends it to the mesh (a part never timed at rest is judged the same way). The
+mesh is final for the part for the page's life, so a part changes its way of drawing at most once and the bar needs no
+hysteresis (`testEditorAuto.cjs` feeds 50 orders of the helix's fast and slow frames). A shader that does not compile
+keeps the mesh at once; a dropped context shows the mesh at once, and the part is drawn by rays again once the context
+is back, until `AUTO_LOST_LIMIT` (2) losses keep the mesh. A part with previewed values beside it is drawn as the mesh,
+which alone draws them; a part with no formula keeps the mesh (slice 8 draws it by counting); a software GPU draws the
+mesh everywhere, as under Rays.
 
 Under Auto **a view mesh is made only where the mesh is drawn** (#640's view-mesh part; `editor/autoView.ts`). An
 evaluate request asks none (`quality : { meshes : { view : null, brep : false } }`) where Auto expects the rays to draw
@@ -525,12 +526,11 @@ pottery's shelf of 73 pots is drawn as the mesh under Auto: its frame takes 76 m
 plan 37 ms), so turning the view would run at about 13 pictures a second by rays. Limits: #640 is met at rest, not
 everywhere: a part's first view while its program compiles is the analysis mesh, coarser than the view mesh (under a
 second for a single part), a shelf whose program compiles past 1.5 s gets a view mesh it may not keep using, and every
-part Auto draws as the mesh has its view mesh as on main; the margin is the largest of three gaps measured on one GPU,
-so a part whose drag adds more than 18 ms to its estimate could sit on rays between 35 and 45 ms until its drags' window
-passes 45; a part judged "mesh" stays so until the page is opened again, Auto is chosen again, or its tree changes
-structure (another key); the gate's Chrome is a software GPU, where Auto draws the mesh, so the count of parts Auto
-draws by rays and their latencies are measured by hand on a GPU (`tools/exact-view/auto.cjs`, `latency.cjs` with
-`EXACT_VIEW=auto`).
+part Auto draws as the mesh has its view mesh as on main; a part estimated just under the bar may run up to about 8 ms
+over it (the helix tube's gap less the margin) until its first 7 drag values, from two drags, are in; a part judged
+"mesh" stays so until the page is opened again, Auto is chosen again, or its tree changes structure (another key); the
+gate's Chrome is a software GPU, where Auto draws the mesh, so the count of parts Auto draws by rays and their latencies
+are measured by hand on a GPU (`tools/exact-view/auto.cjs`, `latency.cjs` with `EXACT_VIEW=auto`).
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

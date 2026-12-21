@@ -230,6 +230,9 @@ export class RaysFeed {
     private readonly drawnKeys = new Set<string>();
     // the last live value's input (a slider whose rebuilds are quick): its result's rays picture is timed for Auto
     private liveAt = -Infinity;
+    // the number of the drag a real latency is taken in (`AutoChooser.sample`): each held gesture, and each run of live
+    // values, the next after a pause of AUTO_LIVE_WINDOW_MS
+    private dragNo = 0;
     private readonly chooser : AutoChooser;
     private shownKey : string | null = null;
     private shownAsMesh = false;
@@ -329,7 +332,9 @@ export class RaysFeed {
 
     /** Under Auto, a value of a live gesture (its rebuild quick, #476) was given now: its result's rays picture is timed. */
     liveValue() : void {
-        this.liveAt = performance.now();
+        const now = performance.now();
+        if (now - this.liveAt > AUTO_LIVE_WINDOW_MS) this.dragNo++;
+        this.liveAt = now;
     }
 
     // under Auto, the rays' picture of a result that answers a live value: from asking its tree (`asked`) to the GPU's end
@@ -339,7 +344,7 @@ export class RaysFeed {
         if (this.view != "auto" || finished == null || performance.now() - this.liveAt > AUTO_LIVE_WINDOW_MS || this.chooser.verdict( key ).kind == "mesh") return;
         void finished.call( this.rays ).then( at => {
             if (at == null || this.shownKey != key || this.rays.drawing?.() !== true) return;
-            this.chooser.sample( key, at - asked + AUTO_REST_MARGIN_MS );
+            this.chooser.sample( key, at - asked + AUTO_REST_MARGIN_MS, { drag : this.dragNo, measured : false } );
             this.judgedListener();
             this.demoted();
         } );
@@ -660,7 +665,7 @@ export class RaysFeed {
      * the next exact result is kept.
      */
     gesture( on : boolean ) : void {
-        if (on) { this.dragging = true; this.released = false; if (this.drawsDrag()) this.rays.moving( true ); return; }
+        if (on) { this.dragging = true; this.released = false; this.dragNo++; if (this.drawsDrag()) this.rays.moving( true ); return; }
         if (!this.dragging) return;
         this.dragging = false;
         this.released = true;
@@ -696,12 +701,12 @@ export class RaysFeed {
             // under Auto, this value's latency, from its input to the GPU's end of its picture: one in flight at a time
             const finished = this.rays.finished;
             if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true) return;
-            const key = part.key;
+            const key = part.key, drag = this.dragNo;
             this.sampling = true;
             void finished.call( this.rays ).then( at => {
                 this.sampling = false;
                 if (at == null) return;
-                this.chooser.sample( key, at - input, true );
+                this.chooser.sample( key, at - input, { drag, measured : true } );
                 this.judgedListener();
                 this.demoted();
             }, () => { this.sampling = false; } );

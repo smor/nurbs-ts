@@ -105,18 +105,40 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.judged('x').should.equal(false);
 	});
 
-	it('takes a part drawn by rays to the mesh only once the median of its last AUTO_WINDOW latencies passes AUTO_LEAVE_MS, and never back', function () {
-		E.AUTO_LEAVE_MS.should.equal(45);
+	it('holds a part on rays to the 35 ms bar by its real drags: the median of AUTO_WINDOW values from its last two drags past the bar sends it to the mesh, for good', function () {
+		E.AUTO_WINDOW.should.equal(7);
+		E.AUTO_DRAGS.should.equal(2);
+		should.not.exist(E.AUTO_LEAVE_MS, 'no hysteresis: the mesh is final');
 		var c = new E.AutoChooser();
 		[30, 31, 32].forEach(function (x) { c.sample('p', x); });
 		c.verdict('p').kind.should.equal('rays');
-		// between the bar and the leave: stays
-		for (var i = 0; i < 20; i++) c.sample('p', 40).kind.should.equal('rays');
-		// three slow ones among seven: the median is 40, stays
-		[90, 90, 90].forEach(function (x) { c.sample('p', x).kind.should.equal('rays'); });
-		c.sample('p', 90).kind.should.equal('mesh', 'four of seven past 45 ms');
-		// final: fast latencies after do not bring it back
-		for (var j = 0; j < 20; j++) c.sample('p', 10).kind.should.equal('mesh');
+		// one drag alone never decides, however many values it has
+		for (var i = 0; i < 20; i++) c.sample('p', 90, { drag : 1, measured : true }).kind.should.equal('rays');
+		// a second drag: the window holds the last 7 values of the last two drags; the median 90 is past the bar
+		var v = c.sample('p', 20, { drag : 2, measured : true });
+		v.kind.should.equal('mesh');
+		v.reason.should.match(/drags took 90 ms.*35 ms bar/);
+		for (var j = 0; j < 20; j++) c.sample('p', 10, { drag : 3, measured : true }).kind.should.equal('mesh', 'final');
+		// at the bar: stays; a third drag drops the first one's values
+		var q = new E.AutoChooser();
+		[30, 31, 32].forEach(function (x) { q.sample('q', x); });
+		[36, 36, 36].forEach(function (x) { q.sample('q', x, { drag : 1, measured : true }); });
+		q.latency('q').should.equal(36, 'real drags give the latency once there are any');
+		[35, 35, 35, 35].forEach(function (x) { q.sample('q', x, { drag : 2, measured : true }).kind.should.equal('rays'); });
+		q.latency('q').should.equal(35, 'median of the seven at the bar');
+		// a third drag drops the first one's values: five slow values of drag 4, one of drag 5, then drag 6
+		var o = new E.AutoChooser();
+		[30, 31, 32].forEach(function (x) { o.sample('o', x); });
+		[90, 90, 90, 90, 90].forEach(function (x) { o.sample('o', x, { drag : 4, measured : true }); });
+		o.sample('o', 20, { drag : 5, measured : true });
+		o.sample('o', 20, { drag : 6, measured : true }).kind.should.equal('rays', 'drag 4 no longer counts');
+		o.latency('o').should.equal(20);
+		// a part never timed at rest is judged by its drags too
+		var r = new E.AutoChooser();
+		[24, 25, 26, 24].forEach(function (x) { r.sample('r', x, { drag : 1, measured : true }); });
+		[24, 25].forEach(function (x) { r.sample('r', x, { drag : 2, measured : true }).kind.should.equal('trial'); });
+		r.sample('r', 24, { drag : 2, measured : true }).kind.should.equal('rays');
+		r.measured('r').should.equal(true);
 	});
 
 	it('never flaps on a GPU that falls in and out of a slow mode (#683): over 200 latencies in any order, a part changes its way at most once', function () {
@@ -129,7 +151,8 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 				x = (x * 1103515245 + 12345) % 2147483648;
 				var run = 1 + (x % 9), list = (x >> 8) % 3 == 0 ? slow : fast;
 				for (var r = 0; r < run && k < 200; r++, k++) {
-					var now = c.sample('h', list[(x >> 4) % list.length]).kind;
+					// (the trial's three estimates first, then each run of frames a drag of its own)
+					var now = (k < E.AUTO_PROBES ? c.sample('h', fast[k]) : c.sample('h', list[(x >> 4) % list.length], { drag : seed * 1000 + k - r, measured : true })).kind;
 					if (now != last && last != 'trial') changes++;
 					last = now;
 				}
@@ -271,9 +294,9 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		should.exist(feed.shownLatency());
 	});
 
-	it('a live gesture\'s values feed the verdict: each result\'s rays picture is timed, the margin added, and a part whose live pictures run past AUTO_LEAVE_MS goes to the mesh (B1)', async function () {
+	it('a live gesture\'s values feed the verdict: each result\'s rays picture is timed, the margin added, and a part whose live pictures run past the 35 ms bar over two drags goes to the mesh (B1)', async function () {
 		var held = [], rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
-		c.sample = function (k, ms, measured) { samples.push({ ms : ms, measured : measured === true }); return sample(k, ms, measured); };
+		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); return sample(k, ms, from); };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
@@ -285,6 +308,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		// each live result's picture finishes 60 ms after it is shown (the GPU's end, held by the stand-in)
 		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 60); }); };
 		for (var n = 2; n < 2 + E.AUTO_WINDOW; n++) {
+			// (a pause past AUTO_LIVE_WINDOW_MS after the third value: the live values after it are a second drag)
+			if (n == 5) feed.liveAt = -Infinity;
 			feed.liveValue();
 			feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
 			feed.update('auto', false, false);
@@ -292,12 +317,11 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 			await settle();
 		}
 		var live = samples.slice(trial);
-		// (each live value timed until the median of the last AUTO_WINDOW passes AUTO_LEAVE_MS: with the trial's 3 fast ones
-		// in the window, the 4th slow one; then the part is the mesh and is timed no more)
-		live.length.should.equal((E.AUTO_WINDOW >> 1) + 1, 'live values timed: ' + JSON.stringify(live));
-		live.forEach(function (x) { x.ms.should.be.above(60 + E.AUTO_REST_MARGIN_MS - 1); x.measured.should.equal(false); });
-		c.verdict(key).kind.should.equal('mesh', 'live pictures past AUTO_LEAVE_MS: the mesh');
-		rays.part.unsupported.should.match(/past 45 ms/);
+		live.length.should.equal(E.AUTO_WINDOW, 'every live value timed: ' + JSON.stringify(live));
+		live.forEach(function (x) { x.ms.should.be.above(60 + E.AUTO_REST_MARGIN_MS - 1); x.from.measured.should.equal(false); });
+		new Set(live.map(function (x) { return x.from.drag; })).size.should.equal(2, 'two drags');
+		c.verdict(key).kind.should.equal('mesh', 'live pictures past the bar: the mesh');
+		rays.part.unsupported.should.match(/drags took \d+ ms.*past the 35 ms bar/);
 		// a result long after the last live value is not timed
 		var before = samples.length;
 		feed.liveAt = -Infinity;
@@ -305,6 +329,49 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, false);
 		await settle();
 		samples.length.should.equal(before);
+	});
+
+	// a part's trial at `trialFrame` ms of frame, then two held drags of 4 values each whose pictures end `dragMs` after
+	// their input (the stand-in's GPU end, held): what Auto keeps
+	var trialThenDrags = async function (trialFrame, dragMs) {
+		var rays = gpu(trialFrame), c = new E.AutoChooser(), feed = feedOf(rays, c), doc = docOf(BRACKET), trial = [], drags = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { (from == null ? trial : drags).push(ms); return sample(k, ms, from); };
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		for (var i = 0; i < 40 && trial.length < E.AUTO_PROBES; i++) await settle();
+		var key = lib.RayPlans.plan(new lib.Graph().previewTree(doc, {}), { maxVectors : MAX }).key, start = c.verdict(key).kind;
+		rays.held = [];
+		for (var d = 0; d < E.AUTO_DRAGS; d++) {
+			feed.gesture(true);
+			for (var v = 0; v < 4; v++) {
+				feed.drag(doc, undefined);
+				for (var w = 0; w < 20 && rays.held.length == 0; w++) await settle();
+				// (none once the part is drawn as the mesh: its drags are no longer drawn by rays)
+				if (rays.held.length == 0) break;
+				rays.held.shift()(dragMs);
+				await settle();
+			}
+			feed.gesture(false);
+		}
+		return { trial : trial, drags : drags, start : start, verdict : c.verdict(key), rays : rays };
+	};
+
+	it('a part whose trial says about 30 ms and whose real drags run at 38 goes to the mesh once its drags are in', async function () {
+		var r = await trialThenDrags(18, 37);
+		r.start.should.equal('rays', 'the trial gives the starting view: ' + r.trial.join(', '));
+		r.drags.length.should.be.aboveOrEqual(E.AUTO_WINDOW);
+		r.drags.forEach(function (ms) { ms.should.be.above(E.AUTO_BAR_MS); });
+		r.verdict.kind.should.equal('mesh');
+		r.rays.part.unsupported.should.match(/past the 35 ms bar/);
+	});
+
+	it('a part whose trial says about 33 ms and whose real drags run at 24 stays on rays', async function () {
+		var r = await trialThenDrags(21, 22);
+		r.start.should.equal('rays', 'the trial gives the starting view: ' + r.trial.join(', '));
+		r.drags.length.should.be.aboveOrEqual(E.AUTO_WINDOW);
+		r.drags.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS); });
+		r.verdict.kind.should.equal('rays');
+		should.not.exist(r.rays.part.unsupported);
 	});
 
 	it('a superseded frame is asked again, only a GPU that never finishes counts as AUTO_NO_ANSWER_MS', async function () {
