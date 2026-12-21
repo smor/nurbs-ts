@@ -13,7 +13,7 @@
 // `--merged-since <date>` does the same for every PR labelled `coderabbit` and merged since that date, and lists the
 // labelled ones CodeRabbit never reviewed (merged before its review, or skipped), which are reported, not a failure.
 // A PR without the label was never meant to be reviewed, so it is left out. It exits with 1 when a labelled merged
-// PR still has an unresolved thread.
+// PR still has an unresolved thread, and with 2 when one of them could not be read (named, after the others' report).
 //
 // It reads GitHub through the `gh` CLI: GraphQL, for the threads' resolved state, which GitHub's REST API does not
 // give. Claude Code's cloud sessions have no GraphQL; there `gh` refuses it and names a REST route of its own for review

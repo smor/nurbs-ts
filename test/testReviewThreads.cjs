@@ -3,7 +3,7 @@ var fs = require('fs'), os = require('os'), path = require('path'), child = requ
 
 // scripts/review-threads.mjs (#296) against a stand-in for `gh` that answers from fixtures written here: the script's
 // real output and exit codes for a PR with open threads, one cleared, one CodeRabbit has not reviewed, and the
-// nightly pass over merged PRs.
+// pass over the labelled merged PRs.
 describe('review-threads lists the CodeRabbit threads still open', function(){
 	var script = path.join(__dirname, '..', 'scripts', 'review-threads.mjs');
 	var dir, stub;
