@@ -51,6 +51,14 @@ export interface RayVolume {
     n : number;
 }
 
+/**
+ * A frame's time on the GPU (`RayView.frameTime`), in ms, or why there is none: the GPU did not finish within
+ * `FENCE_WAIT_MS` (`timeout`), the latest plan's program is not the one drawn yet or another plan came meanwhile
+ * (`superseded`: ask again), the context is lost or the wait failed (`lost`), or the rays do not draw the part here
+ * (`none`: a software GPU, a part they do not cover, a shader that did not compile).
+ */
+export type FrameTime = { ms : number } | { missed : "timeout" | "superseded" | "lost" | "none" };
+
 /** How a ray view is made. */
 export interface RayViewOptions {
     /** The largest pixel ratio drawn. */
@@ -109,10 +117,10 @@ export interface RayView {
     /**
      * How long this device takes to draw the latest plan's picture at `width` by `height` device pixels, in ms: drawn
      * offscreen (the canvas keeps its picture), from the draw's start to a fence the GPU signals once it has finished
-     * (polled without holding the page, `settled`). Null when the latest plan's program is not drawn yet, the context is
-     * lost, or the GPU did not finish within `FENCE_WAIT_MS` (#650, slice 7: what Auto measures a part by).
+     * (polled without holding the page, `settled`), or why there is none (`FrameTime`: a timeout past `FENCE_WAIT_MS`, a
+     * plan superseded or not drawn yet, a lost context) (#650, slice 7: what Auto measures a part by).
      */
-    frameTime( width : number, height : number ) : Promise<number | null>;
+    frameTime( width : number, height : number ) : Promise<FrameTime>;
     /**
      * When the GPU has finished the commands sent so far (a picture just drawn), as `performance.now()`; null when it
      * cannot say (no fence, a wait that failed, a lost context) or did not finish within `FENCE_WAIT_MS`.
@@ -788,23 +796,26 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             poll();
         } );
     };
-    // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop (a message to
-    // itself, not a timer, which browsers hold to 4 ms or more: on Metal the answer then lands within a few tenths of a
-    // millisecond of a blocking one-pixel read's, measured 2026-12-21), never holding the page; null past FENCE_WAIT_MS
-    const settledAt = () : Promise<number | null> => {
+    // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
+    // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
+    // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
+    // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence)
+    const settledAt = () : Promise<number | "timeout" | null> => {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (gl.isContextLost()) return Promise.resolve( null );
         const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
         gl.flush();
         if (sync == null) return Promise.resolve( null );
         const t = performance.now();
-        return new Promise<number | null>( resolve => {
+        return new Promise<number | "timeout" | null>( resolve => {
             const channel = new MessageChannel();
-            const done = ( at : number | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const done = ( at : number | "timeout" | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
             const poll = () => {
                 const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
                 if (status == gl.TIMEOUT_EXPIRED) {
-                    if (performance.now() - t > FENCE_WAIT_MS) done( null ); else channel.port2.postMessage( 0 );
+                    const waited = performance.now() - t;
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
                     return;
                 }
                 done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
@@ -958,7 +969,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         render() { draw( "shaded", null ); },
         frameTime( width, height ) {
             const gl = renderer.getContext();
-            if (shown == null || shown.key != latest || !shownDrawn || gl.isContextLost()) return Promise.resolve( null );
+            if (gl.isContextLost()) return Promise.resolve( { missed : "lost" } );
+            if (shown == null || shown.key != latest || !shownDrawn) return Promise.resolve( { missed : "superseded" } );
             const w = Math.max( 1, Math.round( width ) ), h = Math.max( 1, Math.round( height ) );
             if (timing == null || timing.width != w || timing.height != h) {
                 timing?.dispose();
@@ -966,9 +978,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             }
             const t = performance.now();
             draw( "shaded", timing );
-            return settledAt().then( at => at == null ? null : at - t );
+            return settledAt().then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
         },
-        settled() { return settledAt(); },
+        settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {

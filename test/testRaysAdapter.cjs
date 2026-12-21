@@ -247,7 +247,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
 		var a = await o.p.value('window.ra.auto(35)');
-		console.log('      the bracket\'s frames here, as a drag draws them: ' + a.frames.map(function (x) { return x == null ? 'none' : x.toFixed(1); }).join(', ') + ' ms; Auto at 35 ms: ' + JSON.stringify(a.verdict));
+		console.log('      the bracket\'s frames here, as a drag draws them: ' + a.frames.map(function (x) { return typeof x == 'number' ? x.toFixed(1) : x; }).join(', ') + ' ms; Auto at 35 ms: ' + JSON.stringify(a.verdict));
 		a.frames.every(function (x) { return typeof x == 'number' && x > 0; }).should.be.true();
 		a.verdict.kind.should.equal('mesh');
 		a.verdict.reason.should.match(/past the 35 ms bar/);
@@ -256,7 +256,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		b.verdict.kind.should.equal('rays', 'under a bar of ' + top + ' ms, frames ' + b.frames.join(', '));
 		await o.p.value('window.ra.lose()');
 		var l = await o.p.value('window.ra.frameTimes(1)');
-		(l.frames[0] === null).should.be.true('no frame while the context is lost');
+		l.frames[0].should.equal('lost', 'no frame while the context is lost');
 		l.losses.should.equal(1);
 	});
 

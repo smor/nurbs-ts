@@ -13,8 +13,11 @@ import type { DrawPick, ViewAdapter, ViewCapabilities } from "@nurbs-ts/draw-thr
  */
 export const AUTO_BAR_MS = 35;
 /**
- * The latency past which a part drawn by rays goes to the mesh, in ms: above the bar, so that a part measured close to it
- * does not change its way of drawing at every slower run (hysteresis). The spike's krater bar (about 45 ms, #650).
+ * The latency past which a part drawn by rays goes to the mesh, in ms: above the bar, so that a GPU's passing slow mode
+ * (#683) does not send a part to the mesh for good on a few slow values (hysteresis; the spike's krater bar, about 45 ms,
+ * #650). The bar itself is held at the trial: its estimate adds `AUTO_REST_MARGIN_MS`, the largest gap measured between an
+ * estimate and the drag's own latency, so a part the trial puts on rays measured under 35 ms in its drags wherever that
+ * gap was measured; a part whose drags run between 35 and 45 ms stays on rays.
  */
 export const AUTO_LEAVE_MS = 45;
 /**
@@ -43,20 +46,27 @@ export const AUTO_WINDOW = 7;
 export const AUTO_LOST_LIMIT = 2;
 
 /**
- * How long a part on trial may be drawn as the analysis mesh while its rays' program compiles, in ms, before Auto asks
- * the view mesh for it. A single part's program compiled in well under a second on a recent laptop GPU; the pottery's
- * shelf of 73 pots took more than 100 s on 2026-12-21, which the coarse analysis mesh must not stand in for.
+ * How long the shelf on trial may be drawn as the analysis mesh while its rays' program compiles, in ms, before Auto asks
+ * the view mesh for it, once and only while no ray picture of it has been drawn. A single part never asks it while it
+ * compiles: its program compiled in under a second on a recent laptop GPU (the vine column, the fern sprout, 2026-12-21),
+ * and the analysis mesh stands in meanwhile; the pottery's shelf of 73 pots took from 2 s to more than 100 s.
  */
 export const AUTO_COMPILE_WAIT_MS = 1500;
+/**
+ * How long after a live value's input (a slider whose rebuilds are quick, #476) the rays' picture of the result counts as
+ * that value's latency for Auto, in ms; a result later than this is not timed.
+ */
+export const AUTO_LIVE_WINDOW_MS = 1000;
 
 /**
- * What a part's latency at rest leaves out of a drag's, in ms, added to each probe: the input's dispatch, the volume by
- * rays at each value, the dress, the mesh drawn under the rays and the canvas's composition. Measured on 2026-12-21 on a
- * recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's estimate): 7 ms on the vine column, 10 on
- * the fern sprout, 18 on the helix tube (its volume by rays costs the most). The lower part is taken, so that a part is
- * not refused on a gap that only one part has; the drags' own latencies, held to `AUTO_LEAVE_MS`, correct the rest.
+ * What a part's latency at rest leaves out of a drag's, in ms, added to each probe and to each live value's rays picture:
+ * the input's dispatch, the volume by rays at each value, the dress, the mesh drawn under the rays and the canvas's
+ * composition. Measured on 2026-12-21 on a recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's
+ * estimate): 7 ms on the vine column, 10 on the fern sprout, 18 on the helix tube (its volume by rays costs the most). The
+ * largest is taken, so that the estimate is at or above the drag's latency on every part measured; on the vine column it
+ * runs about 11 ms above. A held drag's latency is measured as it happens and takes no margin.
  */
-export const AUTO_REST_MARGIN_MS = 10;
+export const AUTO_REST_MARGIN_MS = 18;
 
 /**
  * The latency counted for a probe the GPU did not answer, in ms: what `RayView.frameTime` waits at most (its
@@ -75,7 +85,7 @@ const median = ( xs : ReadonlyArray<number> ) : number => { const s = [...xs].so
 const ms = ( x : number ) => `${Math.round( x ).toString()} ms`;
 
 /** What the chooser keeps of a part. */
-interface AutoPart { verdict : AutoVerdict; samples : Array<number>; losses : number }
+interface AutoPart { verdict : AutoVerdict; samples : Array<number>; losses : number; measured : boolean }
 
 /**
  * The chooser of Auto: a verdict per part, from the latencies measured on this device. A part is keyed by its ray plan's
@@ -96,7 +106,7 @@ export class AutoChooser {
 
     private part( key : string ) : AutoPart {
         let p = this.parts.get( key );
-        if (p == null) { p = { verdict : { kind : "trial" }, samples : [], losses : 0 }; this.parts.set( key, p ); }
+        if (p == null) { p = { verdict : { kind : "trial" }, samples : [], losses : 0, measured : false }; this.parts.set( key, p ); }
         return p;
     }
 
@@ -111,6 +121,16 @@ export class AutoChooser {
         return p == null || p.samples.length == 0 ? null : median( p.samples );
     }
 
+    /** Whether the part's latency (`latency`) holds a drag's latency measured as it happened, not only estimates. */
+    measured( key : string ) : boolean {
+        return this.parts.get( key )?.measured ?? false;
+    }
+
+    /** Forgets every verdict: each part is on trial again (choosing Auto again in the View menu). */
+    reset() : void {
+        this.parts.clear();
+    }
+
     /** Whether the part has had its trial's latencies (it is drawn by rays or keeps the mesh); false while on trial. */
     judged( key : string ) : boolean {
         return this.verdict( key ).kind != "trial";
@@ -119,11 +139,14 @@ export class AutoChooser {
     /**
      * A latency of the part, in ms from a slider's input to the new picture, measured on this device (at rest, its parts
      * added up; during a drag, as it happened). Returns the part's verdict after it. Not a finite, non-negative number: ignored.
+     *
+     * @param measured whether it was measured as it happened (a held drag's value), not estimated from its parts
      */
-    sample( key : string, latency : number ) : AutoVerdict {
+    sample( key : string, latency : number, measured = false ) : AutoVerdict {
         const p = this.part( key );
         if (p.verdict.kind == "mesh" || !Number.isFinite( latency ) || latency < 0) return p.verdict;
         p.samples.push( latency );
+        if (measured) p.measured = true;
         if (p.verdict.kind == "trial") {
             if (p.samples.length < AUTO_PROBES) return p.verdict;
             const m = median( p.samples );
@@ -159,7 +182,7 @@ export class AutoChooser {
  * How the view is drawn under Auto just now: by rays, or as the mesh with why (in words for the View menu); null before
  * anything is known (the first part is being planned).
  */
-export type AutoState = { rays : true, ms? : number | null, busy? : boolean } | { rays : false, reason : string } | null;
+export type AutoState = { rays : true, ms? : number | null, estimated? : boolean, busy? : boolean, timesDrag? : boolean } | { rays : false, reason : string } | null;
 
 /** The words the View menu gives under Auto for how the view is drawn now. */
 export function autoWords( s : AutoState ) : string {
@@ -167,8 +190,8 @@ export function autoWords( s : AutoState ) : string {
     // (the reason is the Rays note's words, which end by saying the mesh is drawn: said once, at the start)
     if (!s.rays && s.reason.startsWith( "the mesh is drawn " )) return `Drawn as the mesh ${s.reason.slice( "the mesh is drawn ".length )}`;
     if (!s.rays) return `Drawn as the mesh: ${s.reason.replace( /(?:: |, so )the mesh is drawn( until it is back)?$/, ( _m, back : string | undefined ) => back == null ? "" : `, ${back.trim()}` )}`;
-    if (s.ms == null && s.busy === true) return "Drawn by rays, from the exact formulas: not timed yet, the page stayed busy (a drag will time it)";
-    return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
+    if (s.ms == null && s.busy === true) return `Drawn by rays, from the exact formulas: not timed yet, the page stayed busy${s.timesDrag === true ? " (a drag will time it)" : ""}`;
+    return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )}${s.estimated === false ? "" : " (estimated)"} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
 }
 
 /**
@@ -196,10 +219,14 @@ export function autoAdapter( mesh : ViewAdapter, rays : ViewAdapter & { drawing(
     };
 }
 
+/** How often the page's turns are timed for `pageQuiet` once its first millisecond has passed, in ms (a timer, not a spin). */
+export const AUTO_QUIET_POLL_MS = 10;
+
 /**
  * Resolves true once the page is quiet for Auto's trial (`AUTO_QUIET_LAG_MS`, `AUTO_QUIET_SPAN_MS`) and `ready()` holds
- * (the part drawn by rays), false if that has not happened within `wait` ms. The event loop's turns are timed through a
- * MessageChannel, which no timer clamps.
+ * (the part drawn by rays), false if that has not happened within `wait` ms. For its first millisecond the event loop's
+ * turns are timed through a MessageChannel, which no timer clamps; then every `AUTO_QUIET_POLL_MS` by a timer, a turn
+ * that comes more than `AUTO_QUIET_LAG_MS` late counting as busy, so that no core spins while the page is waited for.
  *
  * @param ready whether the part is drawn (its program compiled), asked at each turn
  * @param wait the longest wait, in ms
@@ -207,16 +234,27 @@ export function autoAdapter( mesh : ViewAdapter, rays : ViewAdapter & { drawing(
 export function pageQuiet( ready : () => boolean, wait = AUTO_QUIET_WAIT_MS ) : Promise<boolean> {
     return new Promise( done => {
         const channel = new MessageChannel(), start = performance.now();
-        let last = start, quietSince = start;
+        let last = start, expected = 0, quietSince = start;
         const end = ( ok : boolean ) => { channel.port1.close(); channel.port2.close(); done( ok ); };
-        channel.port1.onmessage = () => {
+        const turn = () => {
             const now = performance.now();
-            if (now - last > AUTO_QUIET_LAG_MS || !ready()) quietSince = now;
+            if (now - last - expected > AUTO_QUIET_LAG_MS || !ready()) quietSince = now;
             last = now;
             if (now - quietSince >= AUTO_QUIET_SPAN_MS) { end( true ); return; }
             if (now - start >= wait) { end( false ); return; }
-            channel.port2.postMessage( null );
+            if (now - start < 1) { expected = 0; channel.port2.postMessage( null ); }
+            else { expected = AUTO_QUIET_POLL_MS; setTimeout( turn, AUTO_QUIET_POLL_MS ); }
         };
+        channel.port1.onmessage = turn;
         channel.port2.postMessage( null );
+    } );
+}
+
+/** Resolves once the page is shown (at once where there is no document, or it is not hidden): a trial waits for it. */
+export function pageShown() : Promise<void> {
+    if (typeof document == "undefined" || !document.hidden) return Promise.resolve();
+    return new Promise( done => {
+        const seen = () => { if (document.hidden) return; document.removeEventListener( "visibilitychange", seen ); done(); };
+        document.addEventListener( "visibilitychange", seen );
     } );
 }

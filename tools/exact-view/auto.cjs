@@ -13,6 +13,8 @@ var COUNT = '(() => { window.__refines = 0; const W = window.Worker; window.Work
   ' this.addEventListener("message", e => { const d = e.data; if (d != null && (d.kind == "refine" || (d.kind == "part" && d.refine === true))) window.__refines++; }); } }; })();';
 // how long a part may take to be built, planned, compiled and judged (the pottery's shelf builds its 73 pots first)
 var WAIT_MS = 300000, SETTLE_MS = 3000;
+// how long a part said "not timed yet" (its page stayed busy) is watched for its trial before it is counted untimed
+var UNTIMED_MS = 30000;
 
 var menu = function () {
   var text = fs.readFileSync(path.join(lib.ROOT, 'editor/samples.ts'), 'utf8'), files = {}, m, re = /^import (\w+) from "(\.\.?\/[^"]+\.json)";$/gm;
@@ -34,7 +36,7 @@ var open = null;
 ['SIGINT', 'SIGTERM'].forEach(function (sig) { process.on(sig, function () { (open != null ? open.close() : Promise.resolve()).catch(function () {}).then(function () { process.exit(130); }); }); });
 
 (async function () {
-  var only = process.argv[2] || null, rows = [], drawn = 0, total = 0;
+  var only = process.argv[2] || null, rows = [], drawn = 0, total = 0, untimed = 0;
   for (var s of menu()) {
     if (only != null && s.title.toLowerCase().indexOf(only.toLowerCase()) < 0) continue;
     var doc = JSON.parse(fs.readFileSync(s.file, 'utf8')), outs = Object.keys(doc.outputs), shelf = doc.view != null && doc.view.shelf != null;
@@ -44,22 +46,25 @@ var open = null;
     for (var c of cases) {
       var p = open = await lib.open(link(c.doc), { script : COUNT, console : false });
       try {
-        var t0 = Date.now(), st = await state(p.ev), stable = 0, last = '';
-        // at rest: the menu's words unchanged for SETTLE_MS, once the readout has a result and Auto has judged the part
+        var t0 = Date.now(), st = await state(p.ev), stable = 0, last = '', busySince = null;
+        // at rest: the menu's words unchanged for SETTLE_MS, once the readout has a result and Auto has judged the part (a
+        // part "not timed yet" is not judged: it is watched UNTIMED_MS for its trial, then counted apart)
         while (Date.now() - t0 < WAIT_MS) {
           st = await state(p.ev);
-          var key = st.status + '|' + st.rays;
-          var judged = st.status != null && !/Choosing|while the rays' shader is built|the rays are not drawn/.test(st.status) && (!st.rays || /about \d+ ms|not timed yet/.test(st.status));
+          var key = st.status + '|' + st.rays, busy = /not timed yet/.test(st.status || '');
+          busySince = busy ? (busySince == null ? Date.now() : busySince) : null;
+          if (busy && Date.now() - busySince >= UNTIMED_MS) break;
+          var judged = st.status != null && !busy && !/Choosing|while the rays' shader is built|the rays are not drawn/.test(st.status) && (!st.rays || /about \d+ ms/.test(st.status));
           if (judged && /cm³/.test(st.readout) && key == last) { if ((stable += 250) >= SETTLE_MS) break; } else stable = 0;
           last = key;
           await lib.sleep(250);
         }
-        var byRays = st.rays && /^Drawn by rays/.test(st.status || '');
-        total += c.n; if (byRays) drawn += c.n;
-        rows.push([s.title.slice(0, 40), c.name, byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
+        var isUntimed = /not timed yet/.test(st.status || ''), byRays = !isUntimed && st.rays && /^Drawn by rays/.test(st.status || '');
+        total += c.n; if (byRays) drawn += c.n; if (isUntimed) untimed += c.n;
+        rows.push([s.title.slice(0, 40), c.name, isUntimed ? 'untimed' : byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
         console.log(rows[rows.length - 1].join(' | '));
       } finally { open = null; await p.close(); }
     }
   }
-  console.log('\nUnder Auto: ' + drawn + ' of ' + total + ' outputs drawn by rays on this device.');
+  console.log('\nUnder Auto: ' + drawn + ' of ' + total + ' outputs drawn by rays on this device' + (untimed > 0 ? ', ' + untimed + ' not timed yet (on rays, untimed, not counted)' : '') + '.');
 })().catch(function (e) { console.error(e); process.exit(1); });

@@ -733,6 +733,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
     note.current = onNote;
     // the result shown, for Auto's ask of its view mesh (editor/autoView.ts)
     const shownResult = useRef( result );
+    const lastView = useRef<RaysView | null>( null );
     shownResult.current = result;
     const autoAsk = () => {
         const r = shownResult.current;
@@ -757,7 +758,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
                 queueMicrotask( () => { feed.retry(); autoAsk(); } );
             } } );
         // the note under Rays, and how Auto draws now (with the latency it measured for the part)
-        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), busy : feed.shownBusy() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
+        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), estimated : !feed.shownMeasured(), busy : feed.shownBusy(), timesDrag : feed.drawsDrag() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
@@ -825,6 +826,9 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
             if (result.ok && result.shelf !== true && result.scenePart != null) t.feed.dress( seq, { looks : result.scenePart.looks ?? null, box : result.refine === true ? positionsBox( drawPartOf( result.scenePart ).vertices.position ) : null } );
         }
         const view : RaysView = viewId == "rays" ? "rays" : viewId == "auto" ? "auto" : "mesh";
+        // (Auto chosen again in the View menu, after Rays or Mesh: its verdicts are forgotten, every part timed anew)
+        if (view == "auto" && lastView.current != null && lastView.current != "auto") t.feed.resetAuto();
+        lastView.current = view;
         activeAdapter( view == "mesh" ? null : view == "rays" ? t.rays : t.auto );
         // (under Auto, previewed values beside the part keep the mesh, which draws them)
         t.feed.update( view, shelfMode, drawnCount > 0 );
@@ -1286,7 +1290,7 @@ function App() {
             setValue( id, k, v );
             if (raysDragging) { const s = shownNode(); raysFeed?.drag( evalDoc(), s == "" ? undefined : solidRef( s ) ); }
             else if (gpu?.dragging() === true) gpu.change();
-            else if (pacing.live) evaluate( "moving" );
+            else if (pacing.live) { raysFeed?.liveValue(); evaluate( "moving" ); }
         },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
         // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which

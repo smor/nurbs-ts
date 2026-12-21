@@ -138,8 +138,8 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)
 	var FRAMES = 5, FRAME_RATIO = 2;
-	it('times the latest plan\'s picture offscreen to the GPU\'s fence: positive, growing with its pixels, null with no plan @slow', async function () {
-		(await page.value('window.rays.frameTimeUnplanned()') === null).should.be.true('no program: no frame');
+	it('times the latest plan\'s picture offscreen to the GPU\'s fence: positive, growing with its pixels, none with no plan @slow', async function () {
+		(await page.value('window.rays.frameTimeUnplanned()')).should.equal('superseded', 'no program: no frame, to be asked again');
 		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });
 		var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
 		u.drawn.should.be.true();

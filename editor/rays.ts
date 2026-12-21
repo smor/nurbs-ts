@@ -5,10 +5,10 @@
 // value's tree as it comes (slice 4), and the exact result takes over once it is built.
 import { RayPlans, Shelf } from "../src/index.js";
 import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
-import type { DrawLook, RayBox, RayData } from "@nurbs-ts/draw-three";
+import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { pageQuiet, AUTO_COMPILE_WAIT_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -95,8 +95,8 @@ export interface RaysTarget {
     moving( on : boolean ) : void;
     /** The volume by n x n rays of the part, or with `box` of what lies in that box (a shelf's piece, its island's box). */
     volume( n : number, box? : RayBox, island? : number ) : Promise<{ volume : number } | null>;
-    /** Auto's measures (#650, slice 7; `RaysAdapter`): the part's frame at the drag's ratio, in ms, or null when not drawn. */
-    frameTime?() : Promise<number | null>;
+    /** Auto's measures (#650, slice 7; `RaysAdapter`): the part's frame at the drag's ratio, in ms, or why there is none. */
+    frameTime?() : Promise<FrameTime>;
     /** When the GPU finished the commands sent so far (`performance.now()`), or null. */
     finished?() : Promise<number | null>;
     /** How many times the GPU dropped the rays' drawing context. */
@@ -224,6 +224,12 @@ export class RaysFeed {
     private waited : string | null = null;
     // the parts on trial whose page was never quiet within AUTO_QUIET_WAIT_MS: not judged, the menu says so
     private readonly busy = new Set<string>();
+    // each part's probe round, kept to probe it again once its page is quiet and its program drawn (B2)
+    private readonly rounds = new Map<string, () => Promise<boolean>>();
+    // the parts whose rays have drawn a picture: the shelf's compile wait asks no view mesh for them again
+    private readonly drawnKeys = new Set<string>();
+    // the last live value's input (a slider whose rebuilds are quick): its result's rays picture is timed for Auto
+    private liveAt = -Infinity;
     private readonly chooser : AutoChooser;
     private shownKey : string | null = null;
     private shownAsMesh = false;
@@ -256,10 +262,11 @@ export class RaysFeed {
         this.shownAsMesh = v?.kind == "mesh";
         if (v?.kind == "mesh") { this.rays.show( { unsupported : v.reason } ); return false; }
         this.rays.show( part );
-        // (a program that compiles for long, the pottery's 73 pots: the analysis mesh would stand in all that time, so
-        // past AUTO_COMPILE_WAIT_MS the view mesh is asked; once the rays draw, the next requests ask none again)
-        if (v != null && key != null && this.rays.drawing?.() === false && this.waited != key) setTimeout( () => {
-            if (this.view != "auto" || this.shownKey != key || this.rays.drawing?.() !== false) return;
+        // (the shelf's program compiles for long, the pottery's 73 pots: the analysis mesh would stand in all that time, so
+        // past AUTO_COMPILE_WAIT_MS the view mesh is asked, once, while no ray picture of it was drawn; a single part
+        // compiles in under a second and asks none; once the rays draw, the next requests ask none again)
+        if (v != null && key != null && this.shelf && this.rays.drawing?.() === false && this.waited != key && !this.drawnKeys.has( key )) setTimeout( () => {
+            if (this.view != "auto" || !this.shelf || this.shownKey != key || this.rays.drawing?.() !== false || this.drawnKeys.has( key )) return;
             this.waited = key;
             this.judgedListener();
         }, AUTO_COMPILE_WAIT_MS );
@@ -286,9 +293,12 @@ export class RaysFeed {
     // never stays on trial for ever. A gesture stops the probes: its own values are timed instead
     private async probe( key : string, round : () => Promise<boolean> ) : Promise<void> {
         const time = this.rays.frameTime;
+        this.rounds.set( key, round );
         if (time == null || this.probing.has( key )) return;
         this.probing.add( key );
         try {
+            // (a hidden page draws nothing worth timing: the trial waits until it is shown)
+            await pageShown();
             // (once the page is quiet: probes taken while it opens measure its own work, not the part's, XV-34)
             if (!(await this.quiet( () => this.rays.drawing?.() !== false ))) {
                 if (this.view == "auto" && this.shownKey == key) { this.busy.add( key ); this.judgedListener(); }
@@ -299,18 +309,50 @@ export class RaysFeed {
             // (a first round, dropped: it warms the engine's channel, the plan's caches and the GPU's program)
             if (!(await round())) return;
             await time.call( this.rays );
+            let retries = 0;
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
-                const losses = this.rays.losses?.() ?? 0, t = performance.now();
+                const t = performance.now();
                 if (this.dragging || !(await round())) return;
                 const base = performance.now() - t;
                 const f = await time.call( this.rays );
                 if (this.view != "auto" || this.shownKey != key || this.dragging) return;
-                if (f == null && ((this.rays.losses?.() ?? 0) != losses || this.rays.failure?.() != null)) return;
-                this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + (f ?? AUTO_NO_ANSWER_MS) );
+                // (a plan superseded meanwhile is asked again, a few times; a lost context or a part not drawn ends the
+                // trial, `watch` judging it; only a GPU that did not finish counts, as AUTO_NO_ANSWER_MS)
+                if ("missed" in f && f.missed == "superseded" && retries++ < AUTO_PROBES) { i--; continue; }
+                if ("missed" in f && f.missed != "timeout") return;
+                this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
                 this.judgedListener();
             }
             this.demoted();
         } finally { this.probing.delete( key ); }
+    }
+
+    /** Under Auto, a value of a live gesture (its rebuild quick, #476) was given now: its result's rays picture is timed. */
+    liveValue() : void {
+        this.liveAt = performance.now();
+    }
+
+    // under Auto, the rays' picture of a result that answers a live value: from asking its tree (`asked`) to the GPU's end
+    // of its picture, plus AUTO_REST_MARGIN_MS for the input's dispatch and the rest a drag adds, is that value's latency
+    private sampleLive( key : string, asked : number ) : void {
+        const finished = this.rays.finished;
+        if (this.view != "auto" || finished == null || performance.now() - this.liveAt > AUTO_LIVE_WINDOW_MS || this.chooser.verdict( key ).kind == "mesh") return;
+        void finished.call( this.rays ).then( at => {
+            if (at == null || this.shownKey != key || this.rays.drawing?.() !== true) return;
+            this.chooser.sample( key, at - asked + AUTO_REST_MARGIN_MS );
+            this.judgedListener();
+            this.demoted();
+        } );
+    }
+
+    /** Forgets Auto's verdicts (choosing Auto again in the View menu): every part is on trial again, the one shown timed anew. */
+    resetAuto() : void {
+        this.chooser.reset();
+        this.busy.clear();
+        this.waited = null;
+        this.shown = -1;
+        this.shelfShown = -1;
+        this.shownAsMesh = false;
     }
 
     /**
@@ -318,6 +360,11 @@ export class RaysFeed {
      * and when a part's program has compiled past AUTO_COMPILE_WAIT_MS (`expects` turns false for it until it is drawn).
      */
     onJudged( listener : () => void ) : void { this.judgedListener = listener; }
+
+    /** Under Auto, whether the latency of the part shown holds a drag's measured latency (`AutoChooser.measured`), not only estimates. */
+    shownMeasured() : boolean {
+        return this.shownKey != null && this.chooser.measured( this.shownKey );
+    }
 
     /** Under Auto, whether the part shown is still on trial because the page never was quiet (`AUTO_QUIET_WAIT_MS`). */
     shownBusy() : boolean {
@@ -435,7 +482,7 @@ export class RaysFeed {
         if (this.rays.maxVectors() == null) { this.rays.activate( true ); return; }
         this.rays.activate( false );
         this.shelfAsking = k.seq;
-        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq;
+        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
         void source( doc ).then( ( a : ShelfAnswer | null ) => {
             if (this.shelfAsking != seq) return;
             this.shelfAsking = -1;
@@ -466,6 +513,7 @@ export class RaysFeed {
             this.rays.activate( true );
             if (!drawn) { this.shelfHost?.onVolumes( {} ); return; }
             this.measureShelf( pieceTexts, seq );
+            this.sampleLive( key, asked );
             if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
                 const b = await source( doc );
                 if (b == null || "error" in b) return false;
@@ -543,7 +591,7 @@ export class RaysFeed {
         // the mesh shows this result until its plan comes (or the drag's last part, which is drawn at its values)
         if (!this.dragShown) this.rays.activate( false );
         this.asking = k.seq;
-        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq;
+        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
         void this.trees( doc, k.record.output ).then( a => {
             if (this.asking != seq) return;
             this.asking = -1;
@@ -564,6 +612,7 @@ export class RaysFeed {
             const drawn = this.present( part, key );
             this.rays.activate( true );
             if (drawn) this.measure( part, false ); else this.unmeasured();
+            if (drawn && key != null) this.sampleLive( key, asked );
             if (drawn && key != null && this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
                 const b = await this.dragTrees( doc, k.record.output );
                 return b != null && !("error" in b) && !("unsupported" in raysPart( b, doc, max ));
@@ -594,6 +643,12 @@ export class RaysFeed {
     // failed (`failed`); the mesh stands in once its key is judged "mesh"
     private watch() : void {
         const n = this.rays.losses?.() ?? 0, key = this.shownKey;
+        if (key != null && this.rays.drawing?.() === true) {
+            this.drawnKeys.add( key );
+            // (a part left untimed because its page was busy, its program compiling: timed now that it is drawn)
+            const round = this.rounds.get( key );
+            if (this.busy.has( key ) && this.chooser.verdict( key ).kind == "trial" && round != null) { this.busy.delete( key ); void this.probe( key, round ); }
+        }
         if (n > this.lossesSeen) { this.lossesSeen = n; if (key != null) this.chooser.lost( key ); }
         const broken = key != null && !this.shownAsMesh ? this.rays.failure?.() ?? null : null;
         if (key != null && broken != null) this.chooser.failed( key, broken.split( "\n" )[0] ?? "" );
@@ -646,8 +701,9 @@ export class RaysFeed {
             void finished.call( this.rays ).then( at => {
                 this.sampling = false;
                 if (at == null) return;
-                this.chooser.sample( key, at - input );
+                this.chooser.sample( key, at - input, true );
                 this.judgedListener();
+                this.demoted();
             }, () => { this.sampling = false; } );
         } );
     }

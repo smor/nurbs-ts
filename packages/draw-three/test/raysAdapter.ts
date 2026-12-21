@@ -136,15 +136,15 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     capabilities() { return rays!.capabilities(); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted
     async frameTimes( n : number ) {
-        const out : Array<number | null> = [];
-        for (let i = 0; i < n; i++) out.push( await rays!.frameTime() );
+        const out : Array<number | string> = [];
+        for (let i = 0; i < n; i++) { const t = await rays!.frameTime(); out.push( "ms" in t ? t.ms : t.missed ); }
         return { frames : out, losses : rays!.losses() };
     },
     // Auto's chooser (editor/auto.ts) given the part's frames on this device as its trial's latencies, with this bar (ms);
     // its verdict and the frames (the page has no preview engine: the tree's round trip and the plan are not added here)
     async auto( bar : number ) {
-        const c = new AutoChooser( bar ), frames : Array<number | null> = [];
-        for (let i = 0; i < AUTO_PROBES; i++) { const f = await rays!.frameTime(); frames.push( f ); if (f != null) c.sample( "part", f ); }
+        const c = new AutoChooser( bar ), frames : Array<number | string> = [];
+        for (let i = 0; i < AUTO_PROBES; i++) { const t = await rays!.frameTime(); frames.push( "ms" in t ? t.ms : t.missed ); if ("ms" in t) c.sample( "part", t.ms ); }
         return { verdict : c.verdict( "part" ), frames };
     },
 };

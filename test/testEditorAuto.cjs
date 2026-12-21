@@ -54,7 +54,15 @@ var gpu = function (frame) {
 	f.looks = function (looks, box) { f.box = box; };
 	f.volume = function () { return Promise.resolve(f.drawing() ? { volume : 1 } : null); };
 	f.maxVectors = function () { return f.lost ? null : MAX; };
-	f.frameTime = function () { if (f.compiling != null) return new Promise(function (ok) { f.compiling.push(ok); }).then(f.frameTime); f.frames++; return Promise.resolve(f.drawing() ? (typeof f.frame == 'function' ? f.frame() : f.frame) : null); };
+	// (a frame as RaysAdapter.frameTime gives it: { ms }, or why none; `frame` null stands for a GPU that never finishes)
+	f.frameTime = function () {
+		if (f.compiling != null) return new Promise(function (ok) { f.compiling.push(ok); }).then(f.frameTime);
+		f.frames++;
+		if (f.lost) return Promise.resolve({ missed : 'lost' });
+		if (!f.drawing()) return Promise.resolve({ missed : 'none' });
+		var ms = typeof f.frame == 'function' ? f.frame() : f.frame;
+		return Promise.resolve(ms == null ? { missed : 'timeout' } : typeof ms == 'object' ? ms : { ms : ms });
+	};
 	f.finished = function () { var at = Date.now(); if (f.held != null) return new Promise(function (ok) { f.held.push(function (dt) { ok(require('perf_hooks').performance.now() + (dt || 0)); }); }); return Promise.resolve(require('perf_hooks').performance.now()); };
 	f.losses = function () { return f.losses_; };
 	f.failure = function () { return f.broken; };
@@ -80,7 +88,8 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		E.autoWords({ rays : false, reason : 'this browser gives no WebGL 2 context, so the mesh is drawn' }).should.equal('Drawn as the mesh: this browser gives no WebGL 2 context');
 		E.autoWords({ rays : false, reason : "the GPU dropped the rays' drawing context: the mesh is drawn until it is back" }).should.equal("Drawn as the mesh: the GPU dropped the rays' drawing context, until it is back");
 		E.autoWords({ rays : false, reason : "the mesh is drawn while the rays' shader is built" }).should.equal("Drawn as the mesh while the rays' shader is built");
-		E.autoWords({ rays : true, ms : 26.6 }).should.equal('Drawn by rays, from the exact formulas: about 27 ms from a value to the picture here (the bar is 35 ms)');
+		E.autoWords({ rays : true, ms : 26.6 }).should.equal('Drawn by rays, from the exact formulas: about 27 ms (estimated) from a value to the picture here (the bar is 35 ms)');
+		E.autoWords({ rays : true, ms : 26.6, estimated : false }).should.equal('Drawn by rays, from the exact formulas: about 27 ms from a value to the picture here (the bar is 35 ms)');
 		E.AUTO_PROBES.should.equal(3);
 		var c = new E.AutoChooser();
 		c.verdict('vine').kind.should.equal('trial');
@@ -176,42 +185,63 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		rays.part.unsupported.should.match(/past the 35 ms bar/);
 	});
 
-	it('a part whose program compiles past AUTO_COMPILE_WAIT_MS gets its view mesh asked, and none again once the rays draw it', async function () {
+	it('a single part whose program compiles for long asks no view mesh: the analysis mesh stands in, and none is asked once the rays draw (#640)', async function () {
 		var rays = gpu(5), feed = feedOf(rays), told = 0;
 		feed.onJudged(function () { told++; });
 		rays.compile();
-		feed.update('auto', false, false);
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
 		await settle();
 		rays.drawing().should.equal(false);
-		feed.expects(false).should.equal(true, 'on trial, compiling for less than the wait');
 		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
-		told.should.equal(1, 'the editor is told, so that it asks the view mesh');
-		feed.expects(false).should.equal(false);
+		told.should.equal(0, 'nothing to ask while it compiles');
+		feed.expects(false).should.equal(true, 'no view mesh is asked for a single part compiling');
 		rays.compiled();
 		await settle();
 		rays.drawing().should.equal(true);
-		feed.expects(false).should.equal(true, 'drawn by rays: no view mesh again');
-		feed.result({ seq : 2, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.expects(false).should.equal(true, 'drawn by rays: no view mesh');
+	});
+
+	it('the shelf whose program compiles past AUTO_COMPILE_WAIT_MS gets its view mesh asked once, while no ray picture of it is drawn; none once the rays draw it', async function () {
+		var rays = gpu(5), feed = feedOf(rays), told = 0, doc = docOf(BATTENS);
+		feed.shelfFrom(shelfTrees(), { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} });
+		feed.onJudged(function () { told++; });
+		rays.compile();
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		await settle();
+		feed.expects(true).should.equal(true, 'on trial, compiling for less than the wait');
+		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
+		told.should.equal(1, 'the editor is told, so that it asks the view mesh');
+		feed.expects(true).should.equal(false);
+		rays.compiled();
+		await settle();
+		feed.expects(true).should.equal(true, 'drawn by rays: no view mesh again');
+		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
 		await settle();
 		await new Promise(function (ok) { setTimeout(ok, E.AUTO_COMPILE_WAIT_MS + 100); });
-		feed.expects(false).should.equal(true, 'a part drawn at once is never waited for');
+		feed.expects(true).should.equal(true, 'a shelf the rays drew is never waited for again');
 	});
 
 	it('a page busy while it opens (slow round trips and frames until it is quiet) never sends a part that is fast warm to the mesh (XV-34)', async function () {
-		// the page is busy for its first 300 ms: each tree's round trip then takes 150 ms more, each frame 120 ms; once it
-		// is quiet, the tree comes a turn later and the frame takes 5 ms
-		var opened = Date.now(), busy = function () { return Date.now() - opened < 300; };
-		var source = trees(), slowTrees = function (doc, output) { return busy() ? new Promise(function (ok) { setTimeout(ok, 150); }).then(function () { return source(doc, output); }) : source(doc, output); };
-		var rays = gpu(function () { return busy() ? 120 : 5; }), samples = [], c = new E.AutoChooser(), sample = c.sample.bind(c);
+		// the page is busy until the test says it is quiet: each tree's round trip then takes 150 ms more and each frame
+		// 120 ms; once quiet, the tree comes a turn later and the frame takes 5 ms (delays of the stand-ins, not the clock)
+		var busy = true, wake = [];
+		var source = trees(), slowTrees = function (doc, output) { return busy ? new Promise(function (ok) { setTimeout(ok, 150); }).then(function () { return source(doc, output); }) : source(doc, output); };
+		var rays = gpu(function () { return busy ? 120 : 5; }), samples = [], c = new E.AutoChooser(), sample = c.sample.bind(c);
 		c.sample = function (k, ms) { samples.push(ms); return sample(k, ms); };
-		var quietAfterOpening = function (ready) { return new Promise(function (ok) { (function turn() { if (!busy() && ready()) ok(true); else setTimeout(turn, 10); })(); }); };
-		var feed = new E.RaysFeed(rays, slowTrees, slowTrees, function () {}, c, quietAfterOpening);
+		var quietWhenTold = function (ready) { return new Promise(function (ok) { wake.push(function () { (function turn() { if (ready()) ok(true); else setImmediate(turn); })(); }); }); };
+		var feed = new E.RaysFeed(rays, slowTrees, slowTrees, function () {}, c, quietWhenTold);
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
-		feed.update('auto', false, false);
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
-		await new Promise(function (ok) { setTimeout(ok, 900); });
-		await settle();
+		feed.update('auto', false, false);
+		for (var i = 0; i < 40 && wake.length == 0; i++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		wake.length.should.equal(1, 'the trial waits for the page to be quiet');
+		samples.length.should.equal(0, 'nothing is timed while the page is busy');
+		busy = false;
+		wake[0]();
+		for (var j = 0; j < 100 && samples.length < E.AUTO_PROBES; j++) await settle();
 		samples.length.should.equal(E.AUTO_PROBES);
 		samples.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS, 'each latency is the warm one: ' + samples.join(', ')); });
 		should.not.exist(rays.part.unsupported, 'drawn by rays');
@@ -219,6 +249,103 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		// the same opening judged on its first probes, as before XV-34: the mesh
 		var early = new E.AutoChooser(); [150 + 120 + E.AUTO_REST_MARGIN_MS, 150 + 120 + E.AUTO_REST_MARGIN_MS, 5].forEach(function (ms) { early.sample('k', ms); });
 		early.verdict('k').kind.should.equal('mesh');
+	});
+
+	it('a part left untimed because its program was still compiling when the page gave up is timed once the rays draw it (B2)', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), told = 0, asked = 0;
+		var quietOnlyIfDrawn = function (ready) { asked++; return Promise.resolve(ready()); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietOnlyIfDrawn);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		feed.onJudged(function () { told++; });
+		rays.compile();
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		feed.shownBusy().should.equal(true, 'untimed while it compiles');
+		rays.compiled();
+		for (var i = 0; i < 20 && feed.shownBusy(); i++) await settle();
+		await settle();
+		feed.shownBusy().should.equal(false);
+		asked.should.equal(2, 'probed again once drawn');
+		rays.frames.should.equal(E.AUTO_PROBES + 1);
+		should.exist(feed.shownLatency());
+	});
+
+	it('a live gesture\'s values feed the verdict: each result\'s rays picture is timed, the margin added, and a part whose live pictures run past AUTO_LEAVE_MS goes to the mesh (B1)', async function () {
+		var held = [], rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, measured) { samples.push({ ms : ms, measured : measured === true }); return sample(k, ms, measured); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		for (var i = 0; i < 20 && c.verdict(lib.RayPlans.plan(new lib.Graph().previewTree(doc, {}), { maxVectors : MAX }).key).kind == 'trial'; i++) await settle();
+		var key = lib.RayPlans.plan(new lib.Graph().previewTree(doc, {}), { maxVectors : MAX }).key;
+		c.verdict(key).kind.should.equal('rays');
+		var trial = samples.length;
+		// each live result's picture finishes 60 ms after it is shown (the GPU's end, held by the stand-in)
+		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 60); }); };
+		for (var n = 2; n < 2 + E.AUTO_WINDOW; n++) {
+			feed.liveValue();
+			feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
+			feed.update('auto', false, false);
+			await new Promise(function (ok) { setTimeout(ok, 90); });
+			await settle();
+		}
+		var live = samples.slice(trial);
+		// (each live value timed until the median of the last AUTO_WINDOW passes AUTO_LEAVE_MS: with the trial's 3 fast ones
+		// in the window, the 4th slow one; then the part is the mesh and is timed no more)
+		live.length.should.equal((E.AUTO_WINDOW >> 1) + 1, 'live values timed: ' + JSON.stringify(live));
+		live.forEach(function (x) { x.ms.should.be.above(60 + E.AUTO_REST_MARGIN_MS - 1); x.measured.should.equal(false); });
+		c.verdict(key).kind.should.equal('mesh', 'live pictures past AUTO_LEAVE_MS: the mesh');
+		rays.part.unsupported.should.match(/past 45 ms/);
+		// a result long after the last live value is not timed
+		var before = samples.length;
+		feed.liveAt = -Infinity;
+		feed.result({ seq : 99, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		await settle();
+		samples.length.should.equal(before);
+	});
+
+	it('a superseded frame is asked again, only a GPU that never finishes counts as AUTO_NO_ANSWER_MS', async function () {
+		var calls = 0, rays = gpu(function () { calls++; return calls % 2 == 1 ? { missed : 'superseded' } : { ms : 5 }; }), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms) { samples.push(ms); return sample(k, ms); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		for (var i = 0; i < 20 && samples.length < E.AUTO_PROBES; i++) await settle();
+		samples.length.should.equal(E.AUTO_PROBES);
+		samples.forEach(function (ms) { ms.should.be.below(E.AUTO_NO_ANSWER_MS, 'a superseded frame is never counted as no answer'); });
+	});
+
+	it('choosing Auto again forgets the verdicts: a part judged "mesh" is on trial again', async function () {
+		var rays = gpu(80), feed = feedOf(rays);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.part.unsupported.should.match(/past the 35 ms bar/);
+		rays.frame = 5;
+		feed.update('mesh', false, false);
+		feed.resetAuto();
+		feed.update('auto', false, false);
+		for (var i = 0; i < 20 && rays.part.unsupported != null; i++) await settle();
+		should.not.exist(rays.part.unsupported, 'timed anew, now under the bar');
+	});
+
+	it('a hidden page postpones the trial until it is shown', async function () {
+		var listeners = [], hidden = true;
+		global.document = { get hidden() { return hidden; }, addEventListener : function (t, f) { listeners.push(f); }, removeEventListener : function () {} };
+		try {
+			var rays = gpu(5), feed = feedOf(rays);
+			feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+			feed.update('auto', false, false);
+			await settle();
+			rays.frames.should.equal(0, 'no probe while hidden');
+			hidden = false;
+			listeners.forEach(function (f) { f(); });
+			for (var i = 0; i < 20 && rays.frames < E.AUTO_PROBES + 1; i++) await settle();
+			rays.frames.should.equal(E.AUTO_PROBES + 1);
+		} finally { delete global.document; }
 	});
 
 	it('a page never quiet within the wait keeps the part on rays, not judged, and the menu says it was not timed (XV-34)', async function () {
@@ -232,7 +359,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		told.should.equal(1);
 		feed.shownBusy().should.equal(true);
 		should.not.exist(rays.part.unsupported, 'the view it had: the rays, on trial');
-		E.autoWords({ rays : true, ms : null, busy : feed.shownBusy() }).should.equal('Drawn by rays, from the exact formulas: not timed yet, the page stayed busy (a drag will time it)');
+		E.autoWords({ rays : true, ms : null, busy : feed.shownBusy(), timesDrag : feed.drawsDrag() }).should.equal('Drawn by rays, from the exact formulas: not timed yet, the page stayed busy (a drag will time it)');
+		E.autoWords({ rays : true, ms : null, busy : true, timesDrag : false }).should.equal('Drawn by rays, from the exact formulas: not timed yet, the page stayed busy', 'no drag promised where none is timed');
 	});
 
 	it('the editor\'s pageQuiet: true on an idle event loop once the part is drawn, false while it is not drawn or the loop stays busy', async function () {
@@ -245,7 +373,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 
 	it('counts a probe the GPU never answers as AUTO_NO_ANSWER_MS, so a part never stays on trial', async function () {
 		var rays = gpu(null), feed = feedOf(rays);
-		rays.frameTime = function () { rays.frames++; return Promise.resolve(null); };
+		rays.frameTime = function () { rays.frames++; return Promise.resolve({ missed : 'timeout' }); };
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
 		feed.update('auto', false, false);
 		await settle();
