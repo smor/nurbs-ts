@@ -253,7 +253,8 @@ export class Engine {
         const { view, seq, doc, output } = q, t = performance.now();
         let reply : EngineReply;
         try {
-            const tree = this.graph.previewTree( doc, { output, resolve : this.options.resolve } );
+            const resolve = this.options.resolve;
+            const tree = this.graph.previewTree( doc, { ...(output !== undefined ? { output } : {}), ...(resolve !== undefined ? { resolve } : {}) } );
             reply = { kind : "preview", view, seq, ok : true, ms : performance.now() - t, tree };
         } catch (err) {
             reply = { kind : "preview", view, seq, ok : false, ms : performance.now() - t, error : messageOf( err ), ...failureOf( err ) };

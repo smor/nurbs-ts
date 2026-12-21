@@ -433,9 +433,9 @@ function bounds( tree : ModelPreview ) : RayBounds | null {
         const bs = (f.op == "difference" ? f.of.slice( 0, 1 ) : f.of).map( of );
         if (bs.some( b => b == null )) return null;
         const ok = bs as Array<RayBounds>, cross = f.op == "intersection";
-        const min = [0, 1, 2].map( i => (cross ? Math.max : Math.min)( ...ok.map( b => b.min[i] ) ) ) as Triple;
-        const max = [0, 1, 2].map( i => (cross ? Math.min : Math.max)( ...ok.map( b => b.max[i] ) ) ) as Triple;
-        return min.every( (v, i) => v <= max[i] ) ? { min, max } : null;
+        const min = [0, 1, 2].map( i => (cross ? Math.max : Math.min)( ...ok.map( b => at( b.min, i ) ) ) ) as Triple;
+        const max = [0, 1, 2].map( i => (cross ? Math.min : Math.max)( ...ok.map( b => at( b.max, i ) ) ) ) as Triple;
+        return min.every( (v, i) => v <= at( max, i ) ) ? { min, max } : null;
     };
     return of( tree.form );
 }
