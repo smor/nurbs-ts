@@ -2,8 +2,8 @@
 // which evaluates the patch under each pixel (ExactSurface.ts). No three.js here, so a Node test can check the packing
 // against the kernel.
 //
-// Reference: L. Piegl and W. Tiller, "The NURBS Book", Springer, 1997, algorithm A5.1 (knot insertion, applied until
-// every inner knot has multiplicity p, which is A5.6's decomposition, here on each row of the net, then on each column).
+// Reference: L. Piegl and W. Tiller, "The NURBS Book", Springer, 1997, algorithm A5.6 (decomposition of a curve into
+// Bézier segments: every inner knot raised to multiplicity p in one pass), here on each row of the net, then on each column.
 
 import { EXACT_POLE_RATIO2, EXACT_POLE_SINE2 } from "./Tolerances.js";
 
@@ -37,34 +37,53 @@ function distinctOf( knots : ArrayLike<number>, p : number ) : Array<number> | n
     return k.filter( ( u, i ) => i == 0 || u != num( k, i - 1 ) );
 }
 
-// Knot insertion on a list of curves at once (each `stride` numbers per control point, `lines` curves side by side in
-// `h`: point i of curve c at (i * lines + c) * stride): every inner knot raised to multiplicity p. Returns the new
-// control points (count * p + 1 per curve, same layout), or null when the knots do not fit.
+// Bézier decomposition of a list of curves at once (each `stride` numbers per control point, `lines` curves side by side in
+// `h`: point i of curve c at (i * lines + c) * stride): every inner knot raised to multiplicity p, in one pass over the
+// knots, each segment's points made from the last segment's and the input's (Piegl and Tiller, "The NURBS Book", 2nd ed.,
+// Springer 1997, algorithm A5.6 DecomposeCurve). Inserting one knot at a time over the whole net cost time growing with
+// the square of the knots: 0.4 s for the art nouveau vase's faces. Returns the new control points (count * p + 1 per
+// curve, same layout, a segment's last point shared with the next's first), or null when the knots do not fit.
 function decompose( h : Array<number>, lines : number, stride : number, knotsIn : ArrayLike<number>, p : number ) : Array<number> | null {
-    const knots = Array.from( knotsIn ), distinct = distinctOf( knots, p );
+    const U = Array.from( knotsIn ), distinct = distinctOf( U, p );
     if (distinct == null) return null;
-    let pts = h;
-    for (const u of distinct.slice( 1, -1 )) {
-        let s = knots.filter( v => v == u ).length;
-        if (s > p) return null;
-        while (s < p) {
-            let k = p;
-            while (num( knots, k + 1 ) <= u) k++;
-            const n = pts.length / (lines * stride), next : Array<number> = [];
-            const at = ( i : number, c : number, j : number ) => num( pts, (i * lines + c) * stride + j );
-            for (let i = 0; i <= n; i++) for (let c = 0; c < lines; c++) for (let j = 0; j < stride; j++) {
-                let x : number;
-                if (i <= k - p) x = at( i, c, j );
-                else if (i <= k - s) { const a = (u - num( knots, i )) / (num( knots, i + p ) - num( knots, i )); x = a * at( i, c, j ) + (1 - a) * at( i - 1, c, j ); }
-                else x = at( i - 1, c, j );
-                next.push( x );
+    const w = lines * stride, n = h.length / w - 1, m = n + p + 1;
+    if (!Number.isInteger( n ) || U.length != m + 1) return null;
+    const segments = distinct.length - 1, out = new Array<number>( w * (segments * p + 1) ).fill( NaN );
+    // the segment being made (p + 1 points of w numbers), and the next one's points carried over
+    let Q = new Float64Array( w * (p + 1) ), N = new Float64Array( w * (p + 1) );
+    const alphas = new Float64Array( p );
+    for (let i = 0; i <= p; i++) for (let x = 0; x < w; x++) Q[i * w + x] = num( h, i * w + x );
+    let a = p, b = p + 1, nb = 0;
+    while (b < m) {
+        const i0 = b;
+        while (b < m && num( U, b + 1 ) == num( U, b )) b++;
+        const mult = b - i0 + 1;
+        // (an inner knot repeated more than p times; the last knot is repeated p + 1 times, clamped)
+        if (b < m && mult > p) return null;
+        if (mult < p) {
+            const numer = num( U, b ) - num( U, a );
+            for (let j = p; j > mult; j--) alphas[j - mult - 1] = numer / (num( U, a + j ) - num( U, a ));
+            const r = p - mult;
+            for (let j = 1; j <= r; j++) {
+                const save = r - j, s = mult + j;
+                for (let k = p; k >= s; k--) {
+                    const al = alphas[k - s] ?? NaN;
+                    for (let x = 0; x < w; x++) Q[k * w + x] = al * (Q[k * w + x] ?? NaN) + (1 - al) * (Q[(k - 1) * w + x] ?? NaN);
+                }
+                for (let x = 0; x < w; x++) N[save * w + x] = Q[p * w + x] ?? NaN;
             }
-            pts = next;
-            knots.splice( k + 1, 0, u );
-            s++;
+        }
+        // the finished segment, at points nb p .. nb p + p of the output
+        if (nb >= segments) return null;
+        for (let k = 0; k <= p; k++) for (let x = 0; x < w; x++) out[(nb * p + k) * w + x] = Q[k * w + x] ?? NaN;
+        nb++;
+        if (b < m) {
+            for (let i = p - mult; i <= p; i++) for (let x = 0; x < w; x++) N[i * w + x] = num( h, (b - p + i) * w + x );
+            [Q, N] = [N, Q];
+            a = b; b++;
         }
     }
-    return pts.length == lines * stride * ((distinct.length - 1) * p + 1) ? pts : null;
+    return nb == segments ? out : null;
 }
 
 /**

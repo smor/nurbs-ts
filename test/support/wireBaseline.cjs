@@ -37,10 +37,11 @@ function resolve(file) {
 
 function digest(text) { return crypto.createHash('sha256').update(text).digest('hex').slice(0, 16); }
 
-// the record of every key, `<file>#<output>`: { model, volume, names }, or { error } when the output throws
-function record(lib) {
+// the record of every key, `<file>#<output>`: { model, volume, names }, or { error } when the output throws;
+// `files`, when given, the fixtures to record (all by default)
+function record(lib, files) {
 	var g = new lib.Graph(), out = {};
-	FIXTURES.forEach(function (f) {
+	FIXTURES.filter(function (f) { return !files || files.indexOf(f.file) >= 0; }).forEach(function (f) {
 		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, f.file), 'utf8'));
 		var outputs = f.outputs.length <= MANY ? f.outputs : f.outputs.slice(0, 1);
 		outputs.forEach(function (output) {

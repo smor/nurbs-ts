@@ -27,7 +27,7 @@ describe("verb.solid.MassPropertiesOf", function () {
 		Math.abs(m.axes[0][2]).should.be.approximately(1, 1e-12); // the smallest moment about z, the long side
 	});
 
-	it('a cylinder: m r² / 2 about its axis and m (3 r² + h²) / 12 across, to the shell\'s edge tolerance', function () {
+	it('a cylinder: m r² / 2 about its axis and m (3 r² + h²) / 12 across, to the shell\'s edge tolerance @slow', function () {
 		// the shell's edges are fitted to half its tolerance and the integrals follow the fitted p-curves, so they are
 		// as exact as the shell: about 1e-4 at the graph's default tolerance (0.01), 1e-6 once the edges are fitted to 1e-5
 		var g = new Graph(), r = 3, h = 5, res = evaluate(g, { s : { type : 'primitive/cylinder', in : { radius : r, height : h } } });

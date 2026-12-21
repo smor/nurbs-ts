@@ -1,4 +1,8 @@
+import { RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { CanonicalPolyhedron, type PolyhedronFace } from "./CanonicalPolyhedron.js";
+import { CanonicalRevolution } from "./CanonicalRevolution.js";
+import { CanonicalRegion, type RegionPiece } from "./CanonicalRegion.js";
 
 /**
  * The solids a GPU preview can decide by formula (#497): the model's box, cylinder and prism features and the
@@ -9,12 +13,27 @@ import { Fdlibm } from "../core/Fdlibm.js";
  * * `cone`: turned about the z axis, of radius `radius` at z = 0 and `top` at z = `height` (`Primitives.cone`).
  * * `prism`: the outline of a `prism` feature ([x, y, r] per point, r the radius of the tangent arc that rounds that
  *   corner, 0 for a sharp one, in either orientation) in the plane z = 0, raised to z = `height`.
+ *
+ * Drawn by rays only (#650, slice 3: the GPU preview of #497 draws display meshes of the four above):
+ *
+ * * `extrusion`: the region the closed loops of `pieces` bound in the plane z = 0 (an outer loop and its holes, curves
+ *   of degree 3 at most with positive weights, homogeneous control points [w x, w y, 0, w]), swept straight from z = `z0`
+ *   to z = `z1`. Its faces "bottom", "top", then each piece's `name`, as `Extrusion.solid` and `Primitives.prism` name
+ *   them (`caps` gives the caps' names when they are not "bottom" and "top").
+ * * `polyhedron`: a closed solid of flat faces, each a planar polygon (its corners counter-clockwise seen from outside)
+ *   with the name of the face it lies on; convex or not.
+ * * `revolution`: the region `pieces` bound with the axis in the half-plane x >= 0 (x the radius, y the height; curves
+ *   of degree 3 at most with positive weights, from the axis to the axis or a closed loop off it), turned a full turn
+ *   about z. Its faces are its pieces' names, as `Primitives.revolve` names them.
  */
 export type CanonicalShape =
     | { kind : "box", min : Triple, max : Triple }
     | { kind : "cylinder", from : Triple, to : Triple, radius : number }
     | { kind : "cone", radius : number, top : number, height : number }
-    | { kind : "prism", outline : Array<Triple>, height : number };
+    | { kind : "prism", outline : Array<Triple>, height : number }
+    | { kind : "extrusion", pieces : Array<RegionPiece>, z0 : number, z1 : number, caps? : [string, string] }
+    | { kind : "polyhedron", faces : Array<PolyhedronFace> }
+    | { kind : "revolution", pieces : Array<RegionPiece> };
 
 /** A point or a direction: x, y, z. */
 export type Triple = [number, number, number];
@@ -41,7 +60,10 @@ export type CanonicalForm = number | { op : "union" | "intersection" | "differen
  * * cone: [radius, top, height, 0];
  * * prism: [height, n, 0, 0], then for each of the outline's n points its side to the next point (from this corner's
  *   arc to the next one's: [ax, ay, bx, by]), its corner's chord (the arc's two ends, the same point twice at a sharp
- *   corner) and its arc's circle ([cx, cy, r, 0], r = 0 at a sharp corner).
+ *   corner) and its arc's circle ([cx, cy, r, 0], r = 0 at a sharp corner);
+ * * extrusion: its region's numbers (`CanonicalRegion.pack`, with z0 and z1 in the head);
+ * * polyhedron: its planes and polygons (`CanonicalPolyhedron.pack`);
+ * * revolution: its meridian's region (`CanonicalRevolution.pack`).
  */
 export interface CanonicalPacked { kind : CanonicalShape["kind"], frame : Affine, values : Array<number> }
 
@@ -171,6 +193,9 @@ function pack( s : CanonicalShape ) : CanonicalPacked {
             } );
             return { kind : "prism", frame : IDENTITY, values : values };
         }
+        case "extrusion": return { kind : "extrusion", frame : IDENTITY, values : CanonicalRegion.pack( s.pieces, s.z0, s.z1 ) };
+        case "revolution": return { kind : "revolution", frame : IDENTITY, values : CanonicalRevolution.pack( s.pieces ) };
+        case "polyhedron": return { kind : "polyhedron", frame : IDENTITY, values : CanonicalPolyhedron.pack( s.faces ) };
     }
 }
 
@@ -216,6 +241,9 @@ function insidePacked( kind : CanonicalShape["kind"], v : ArrayLike<number>, sta
             }
             return inside;
         }
+        case "extrusion": return q[2] >= g( 1 ) && q[2] <= g( 2 ) && CanonicalRegion.inside( v, start, q[0], q[1] );
+        case "revolution": return CanonicalRevolution.inside( v, start, q );
+        case "polyhedron": return CanonicalPolyhedron.inside( v, start, q );
     }
 }
 
@@ -255,6 +283,7 @@ function placement( s : CanonicalShape ) : CanonicalPlacement {
         case "cylinder": { const k = pack( s ); return { mesh : "round", frame : k.frame, scale : [1, 1, at( k.values, 1 )], taper : [s.radius, s.radius] }; }
         case "cone": return { mesh : "round", frame : IDENTITY, scale : [1, 1, s.height], taper : [s.radius, s.top] };
         case "prism": return { mesh : "prism " + JSON.stringify( s.outline ), frame : IDENTITY, scale : [1, 1, s.height], taper : [1, 1] };
+        case "extrusion": case "polyhedron": case "revolution": throw new Error( `Canonical: a shape of kind ${s.kind} has no display mesh (it is drawn by rays only)` );
     }
 }
 
@@ -295,7 +324,7 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
             const rim = Array.from( { length : ROUND_SIDES }, (_, i) => { const p = round( i ); return vertex( [p[0], p[1], top], n ); } );
             rim.forEach( (v, i) => { const w = at( rim, (i + 1) % ROUND_SIDES ); if (top == 1) idx.push( c, v, w ); else idx.push( c, w, v ); } );
         }
-    } else {
+    } else if (s.kind == "prism") {
         const ring = outlineRing( s.outline, tolerance );
         wall( ring );
         const tris = ears( ring.map( r => r.p ) );
@@ -303,7 +332,7 @@ function mesh( s : CanonicalShape, tolerance : number ) : CanonicalMesh {
             const n : Triple = [0, 0, top == 1 ? 1 : -1], v = ring.map( r => vertex( [r.p[0], r.p[1], top], n ) );
             for (const t of tris) if (top == 1) idx.push( at( v, t[0] ), at( v, t[1] ), at( v, t[2] ) ); else idx.push( at( v, t[0] ), at( v, t[2] ), at( v, t[1] ) );
         }
-    }
+    } else throw new Error( `Canonical: a shape of kind ${s.kind} has no display mesh (it is drawn by rays only)` );
     return { positions : new Float32Array( pos ), normals : new Float32Array( nor ), indices : new Uint32Array( idx ) };
 }
 
@@ -401,11 +430,149 @@ function ears( p : Array<Pair> ) : Array<Triple> {
 }
 
 /**
- * Membership of the canonical solids by formula, and the rule a preview keeps a fragment by (#497). A fragment of
+ * Where a ray crosses a shape's boundary (`hits`): the distance t along the ray, which face it crosses, and that face's
+ * normal there in the formula's frame (not of unit length, and of either side: the ray caster turns it to face the eye).
+ */
+export interface CanonicalHit { t : number, face : number, normal : Triple }
+
+/** The most crossings a ray can have with one shape of each kind, its side faces counted apart (`hits`). */
+function maxHits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number ) : number {
+    switch (kind) {
+        // a convex solid: in and out (the cylinder and the cone count their side's two roots and their caps apart)
+        case "box": return 2;
+        case "cylinder": case "cone": return 4;
+        // two caps, and each of the n sides once and each arc twice
+        case "prism": return 2 + 3 * at( v, start + 1 );
+        case "extrusion": return CanonicalRegion.extrusionHits( v, start );
+        case "revolution": return CanonicalRevolution.maxHits( v, start );
+        case "polyhedron": return CanonicalPolyhedron.maxHits( v, start );
+    }
+}
+
+/**
+ * Every point where the ray o + t d crosses the boundary of the shape whose packed values start at `start` in `v`, in the
+ * formula's frame (o and d taken there by the leaf's rows: d need not be of unit length, and t is then the model's own
+ * distance along its unit ray), by formula: a box's six planes by slabs, a cylinder's or a cone's side as a quadric and
+ * its caps as discs, a prism's caps as its outline and its sides and arcs as lines and circles in the plane. Each is
+ * pushed to `out`, t of any sign (the ray caster keeps t > 0). The shader's functions (`RayPlans`, `rayHitBox`,
+ * `rayHitRound`, `rayHitPrism`) are these, line for line.
+ *
+ * Faces, as `RayPlans.faceNames` names them: a box's 2 · axis, plus 1 on its max side; a cylinder's and a cone's side 0,
+ * the cap at z = 0 1 and at the top 2; a prism's bottom 0 and top 1, the side from corner i 2 + 2i and corner i's arc
+ * 3 + 2i; an extrusion's bottom 0, top 1 and piece k's side 2 + k (`CanonicalRegion.extrusion`); a polyhedron's face k
+ * (`CanonicalPolyhedron.hits`); a revolution's piece k (`CanonicalRevolution.hits`).
+ */
+function hits( kind : CanonicalShape["kind"], v : ArrayLike<number>, start : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
+    const g = ( i : number ) => at( v, start + i );
+    switch (kind) {
+        case "box": {
+            // an axis the ray is parallel to: the ray misses when its origin is outside that axis's slab, and that axis
+            // bounds nothing otherwise (both of its faces taken alike: a ray in the plane of the max face crosses the box
+            // as one in the plane of the min face does)
+            const t0 = [0, 0, 0], t1 = [0, 0, 0];
+            for (let i = 0; i < 3; i++) {
+                if (Math.abs( at( d, i ) ) < RAY_PARALLEL) {
+                    if (at( o, i ) < g( i ) || at( o, i ) > g( 4 + i )) return;
+                    t0[i] = -RAY_UNBOUNDED; t1[i] = RAY_UNBOUNDED;
+                } else {
+                    t0[i] = (g( i ) - at( o, i )) / at( d, i ); t1[i] = (g( 4 + i ) - at( o, i )) / at( d, i );
+                }
+            }
+            const tn = t0.map( (x, i) => Math.min( x, at( t1, i ) ) ), tf = t0.map( (x, i) => Math.max( x, at( t1, i ) ) );
+            const a = Math.max( at( tn, 0 ), at( tn, 1 ), at( tn, 2 ) ), b = Math.min( at( tf, 0 ), at( tf, 1 ), at( tf, 2 ) );
+            if (a > b) return;
+            const ia = a == at( tn, 0 ) ? 0 : a == at( tn, 1 ) ? 1 : 2, ib = b == at( tf, 0 ) ? 0 : b == at( tf, 1 ) ? 1 : 2;
+            const axis = ( i : number ) : Triple => i == 0 ? [1, 0, 0] : i == 1 ? [0, 1, 0] : [0, 0, 1];
+            out.push( { t : a, face : 2 * ia + (at( t0, ia ) == a ? 0 : 1), normal : axis( ia ) } );
+            out.push( { t : b, face : 2 * ib + (at( t0, ib ) == b ? 0 : 1), normal : axis( ib ) } );
+            return;
+        }
+        case "cylinder": case "cone": {
+            const r0 = g( 0 ), r1 = kind == "cylinder" ? g( 0 ) : g( 1 ), h = kind == "cylinder" ? g( 1 ) : g( 2 );
+            round( r0, r1, h, o, d, out );
+            return;
+        }
+        case "prism": {
+            const h = g( 0 ), n = g( 1 );
+            if (Math.abs( d[2] ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
+                const t = ((s == 0 ? 0 : h) - o[2]) / d[2];
+                if (insidePacked( "prism", v, start, [o[0] + t * d[0], o[1] + t * d[1], 0.5 * h] )) out.push( { t, face : s, normal : [0, 0, 1] } );
+            }
+            for (let i = 0; i < n; i++) {
+                const ofs = 4 + 12 * i;
+                const ax = g( ofs ), ay = g( ofs + 1 ), ex = g( ofs + 2 ) - ax, ey = g( ofs + 3 ) - ay, wx = ax - o[0], wy = ay - o[1];
+                const den = d[0] * ey - d[1] * ex;
+                if (Math.abs( den ) > RAY_PARALLEL) {
+                    const t = (wx * ey - wy * ex) / den, u = (wx * d[1] - wy * d[0]) / den, z = o[2] + t * d[2];
+                    if (u >= -RAY_RIM && u <= 1 + RAY_RIM && z >= -RAY_RIM * h && z <= (1 + RAY_RIM) * h) out.push( { t, face : 2 + 2 * i, normal : [ey, -ex, 0] } );
+                }
+                const chx = g( ofs + 4 ), chy = g( ofs + 5 ), chzx = g( ofs + 6 ), chwy = g( ofs + 7 ), cx = g( ofs + 8 ), cy = g( ofs + 9 ), cr = g( ofs + 10 );
+                if (!(cr > 0)) continue;
+                const ocx = o[0] - cx, ocy = o[1] - cy;
+                const a = d[0] * d[0] + d[1] * d[1], b = ocx * d[0] + ocy * d[1], disc = b * b - a * (ocx * ocx + ocy * ocy - cr * cr);
+                if (!(a > RAY_PARALLEL && disc >= 0)) continue;
+                for (let s = 0; s < 2; s++) {
+                    const t = (-b + (s == 0 ? -1 : 1) * Math.sqrt( disc )) / a;
+                    const qx = o[0] + t * d[0], qy = o[1] + t * d[1], z = o[2] + t * d[2];
+                    // on the arc: across its chord from its centre (the arc turns less than half a circle, `insidePacked`)
+                    const sq = (chzx - chx) * (qy - chy) - (chwy - chy) * (qx - chx), sc = (chzx - chx) * (cy - chy) - (chwy - chy) * (cx - chx);
+                    if (z >= -RAY_RIM * h && z <= (1 + RAY_RIM) * h && sq * sc < 0) out.push( { t, face : 3 + 2 * i, normal : [qx - cx, qy - cy, 0] } );
+                }
+            }
+            return;
+        }
+        case "extrusion": CanonicalRegion.extrusion( v, start, o, d, out ); return;
+        case "revolution": CanonicalRevolution.hits( v, start, o, d, out ); return;
+        case "polyhedron": CanonicalPolyhedron.hits( v, start, o, d, out ); return;
+    }
+}
+
+// A ray against a round turned about z, of radius r0 at z = 0 and r1 at z = h (a cylinder when they are equal): its side,
+// where the ray's distance to the axis is the radius at its height, a quadratic in t; its caps, discs on their planes.
+// With k the slope of the radius and w the radius at the ray's origin's height, the side is
+// |o.xy + t d.xy|^2 = (w + k t d.z)^2: a t^2 + 2 b t + c = 0 with a = |d.xy|^2 - k^2 d.z^2, b = o.xy·d.xy - k w d.z,
+// c = |o.xy|^2 - w^2; the roots are kept where the height is on the side and the radius there not negative (a cone's
+// other nappe). The roots are taken as (-b ± sqrt(b^2 - a c)) / a, in the form of the reduced discriminant. The side is
+// solved from the ray's point nearest the shape's middle (0, 0, h / 2), p = o + s d, not from o: on a ray that meets the
+// shape, p is within the shape's size of it, so c is of the size of the radius squared, where from a far origin it is the
+// difference of two large squares, whose cancellation loses the hit's digits in float32 (E. Haines, J. Günther,
+// T. Akenine-Möller, "Precision improvements for ray/sphere intersection", Ray Tracing Gems, ch. 7, 2019). (The point
+// nearest the axis alone would be far along a ray near the axis: 5e8 away for a ray 1e-9 off it, where the roots are lost.)
+// The equation is flat (linear) when a is small beside |d|^2, of which a is the difference: so a placement's scale, which
+// scales d, does not change which way it is solved.
+function round( r0 : number, r1 : number, h : number, o : Triple, d : Triple, out : Array<CanonicalHit> ) : void {
+    const dd = d[0] * d[0] + d[1] * d[1], d2 = dd + d[2] * d[2], s0 = -(o[0] * d[0] + o[1] * d[1] + (o[2] - 0.5 * h) * d[2]) / d2;
+    const p : Triple = [o[0] + s0 * d[0], o[1] + s0 * d[1], o[2] + s0 * d[2]];
+    const k = (r1 - r0) / h, w = r0 + k * p[2];
+    const a = dd - k * k * d[2] * d[2], b = p[0] * d[0] + p[1] * d[1] - k * w * d[2], c = p[0] * p[0] + p[1] * p[1] - w * w;
+    for (let s = 0; s < 2; s++) {
+        let t : number;
+        if (Math.abs( a ) > RAY_QUADRATIC_FLAT * d2) {
+            const disc = b * b - a * c;
+            if (disc < 0) break;
+            t = (-b + (s == 0 ? -1 : 1) * Math.sqrt( disc )) / a;
+        } else {
+            if (s == 1 || Math.abs( b ) < RAY_PARALLEL) break;
+            t = -c / (2 * b);
+        }
+        const qx = p[0] + t * d[0], qy = p[1] + t * d[1], qz = p[2] + t * d[2], rz = r0 + k * qz;
+        if (qz >= -RAY_RIM * h && qz <= (1 + RAY_RIM) * h && rz >= 0) out.push( { t : t + s0, face : 0, normal : [qx, qy, -k * rz] } );
+    }
+    if (Math.abs( d[2] ) > RAY_PARALLEL) for (let s = 0; s < 2; s++) {
+        const z = s == 0 ? 0 : h, r = s == 0 ? r0 : r1, t = (z - o[2]) / d[2];
+        const qx = o[0] + t * d[0], qy = o[1] + t * d[1];
+        if (qx * qx + qy * qy <= r * r * (1 + RAY_RIM) * (1 + RAY_RIM)) out.push( { t, face : 1 + s, normal : [0, 0, 1] } );
+    }
+}
+
+/**
+ * Membership of the canonical solids by formula, where a ray crosses their boundary (`hits`, the exact view by rays of
+ * #650: S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image Processing 18(2), 1982), and the rule
+ * a preview keeps a fragment by (#497). A fragment of
  * operand i at a point p is on the result's boundary when the Boolean expression changes as i's own bit flips, the
  * other bits being "p is inside operand j" (the classification of `BrepBoolean`, per point instead of per region).
  * References: J. Hable, J. Rossignac, "Blister: GPU-based rendering of Boolean combinations of free-form triangulated
  * shapes", ACM Transactions on Graphics 24(3), 2005; J. Rossignac, I. Fudos, A. Vasilakis, "Direct rendering of
  * Boolean combinations of self-trimmed surfaces", Computer-Aided Design 45(2), 2013.
  */
-export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal } );
+export const Canonical = Object.freeze( { IDENTITY, affine, triple, compose, inverse, apply, pack, insidePacked, inside, evaluate, kept, placement, mesh, meshRefusal, hits, maxHits } );

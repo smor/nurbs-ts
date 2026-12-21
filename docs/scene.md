@@ -308,8 +308,8 @@ comment of 2026-12-10 on #194, issuecomment-7601860089). Every field of a `View`
 
 A part can carry its exact solid beside its mesh (#254): `Parts.of( id, r, mesh, lines, { shell : graph.shellOf( r ) } )`,
 with a mesh packed with `{ uv : true }` (`Meshes.view` or `Meshes.analysis`). Nothing else changes: a part made without it
-writes no KHR_brep, no (u, v) and no new extras, and the engine does not send it yet (the exact curves and shading of #255 and
-#256 will read it). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
+writes no KHR_brep, no (u, v) and no new extras. The engine sends it with the view mesh of the shown output when its quality
+profile asks (`meshes.brep`, [engine.md](engine.md)), which the editor's view does: its solid is shaded from the exact surfaces (#256). It follows Khronos's draft **KHR_brep** as it stands (the owner's decision of 2026-12-16 on #293;
 [KhronosGroup/glTF#2763](https://github.com/KhronosGroup/glTF/pull/2763), draft of 2026-12-08, with
 `KHR_brep_surface_nurbs` and `KHR_brep_curve_nurbs`), written by `src/scene/Brep.ts`:
 
@@ -391,7 +391,8 @@ Known limits:
   profile, a sweep, a lathe, any other catalogue primitive), and a tree with a round, a shell or a lattice, give no
   preview: `previewTree` answers `unsupported` with the reason and the feature, and the app keeps what it showed. An
   offset that grows a box or a cylinder is written out as a round, so it gives none either.
-  `previewTree( doc, { build : true } )` (#618, phase 1 of 5) lifts this in the kernel: such a leaf is the feature's own
+  `previewTree( doc, { build : true } )` (#618, phase 1 of 5) lifts this in the kernel: such a leaf, and a leaf the rays
+  draw by formula but the GPU has no display mesh for (`meshless`, #650), is the feature's own
   result, built alone through the model's cache with no machine and no certificate, placed by the transforms above it,
   so a leaf that only moves is not rebuilt (a leaf that is the output is the whole part; a lattice is still refused). Nothing draws these leaves yet (the counting passes of #618 come next), so
   the editor does not ask for it.

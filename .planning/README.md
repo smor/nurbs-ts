@@ -15,6 +15,12 @@ git fetch origin 'refs/tags/archive/*:refs/tags/archive/*'
 git show archive/m1-phase2-plan:.planning/phases/02-scene/<file>
 ```
 
+Workstream `vue-exacte` (`.planning/workstreams/vue-exacte/`): the milestone "Exact view by rays" (#650, GitHub
+milestone 7), one phase per slice, beside milestone 1's notes above. Its pictures (the exact view spike drawn by rays)
+are on the branch `archive/vue-exacte-harvest` at 2b19e29, on top of the tag `spike/vue-exacte-v1`, under
+`.planning/workstreams/vue-exacte/harvest/`; its `ROADMAP.md` links them at that commit
+(`git fetch origin archive/vue-exacte-harvest`).
+
 The owner's decision of 2026-12-13 (#355, issuecomment-7675190510): a milestone's phases land on main by pull request
 on short branches, each in its own worktree; the planning notes land on main too. A milestone branch only when work
 cannot land in safe pieces.

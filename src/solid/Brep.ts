@@ -97,6 +97,27 @@ export class Welder {
     }
 }
 
+/** A curve of a primitive's profile or generatrix, named as the face it becomes. */
+export interface BrepOriginPiece { curve : NurbsCurveData, name : string }
+
+/**
+ * How a catalogue primitive is made, for a drawing that reads its closed form and not its faces (the exact view by rays,
+ * #650): `Catalog.describe` gives it from the entry's own declaration, with no face built.
+ *
+ * * `prism`: the profile's smooth pieces in the plane z = 0 (homogeneous control points [w x, w y, 0, w]) swept straight
+ *   to z = `height`; its side faces named as the pieces, its caps `caps` ("bottom", "top");
+ * * `revolve`: the generatrix's pieces in the (r, z) half-plane (x the radius, y the height), turned a full turn about
+ *   the z axis, each named as the face it becomes;
+ * * `polyhedron`: flat faces only, each a polygon (its corners counter-clockwise seen from outside) with the name of the
+ *   face it lies on (one face may be several polygons);
+ * * `box`: the box from `min` to `max`, its faces named as `BrepSolid.box` names them.
+ */
+export type BrepOrigin =
+    | { kind : "prism", pieces : Array<BrepOriginPiece>, height : number, caps : [string, string] }
+    | { kind : "revolve", pieces : Array<BrepOriginPiece> }
+    | { kind : "polyhedron", polygons : Array<{ points : Array<Point>, name : string }> }
+    | { kind : "box", min : Point, max : Point };
+
 // A closed solid bounded by NURBS faces.
 export class BrepSolid {
 

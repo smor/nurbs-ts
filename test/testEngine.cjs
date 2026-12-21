@@ -51,7 +51,18 @@ var resolveNextTo = function (file) {
 describe("engine (src/engine)", function () {
 	this.timeout(budget(240000));
 
-	it("gives each fixture's first output the analysis mesh, then the view mesh, then done, byte for byte as the editor received them", async function () {
+	// one output, every gate (#657): a Boolean with a view mesh, through the same engine requests as the loop below
+	it("gives a fixture's output the analysis mesh, then the view mesh, then done, byte for byte as the editor received it", async function () {
+		var baseline = require('./fixtures/engine-meshes.json'), key = 'test/fixtures/507/B-rounded-rectangle-prism.graph.json#box-slotted', kinds = null;
+		var got = await hash.collect(lib, [ key ], function (k, replies) { kinds = kindsOf(replies); });
+		Object.keys(got).should.eql([ key ]);
+		should(baseline[key].view).not.be.null();
+		kinds.should.eql(["result", "refine", "done"]);
+		got[key].should.eql(baseline[key]);
+	});
+
+	// every fixture, every night: the loop takes minutes in a busy container, so it is @slow (#657)
+	it("gives each fixture's first output the analysis mesh, then the view mesh, then done, byte for byte as the editor received them @slow", async function () {
 		var baseline = require('./fixtures/engine-meshes.json'), kinds = {};
 		var got = await hash.collect(lib, undefined, function (key, replies) { kinds[key] = replies.map(function (r) { return r.kind; }); });
 		// every key of the baseline, and no other
@@ -61,12 +72,13 @@ describe("engine (src/engine)", function () {
 			kinds[key].should.eql(baseline[key].error != null || baseline[key].view == null ? ["result", "done"] : ["result", "refine", "done"], key);
 			got[key].should.eql(baseline[key], key);
 		});
-		// the first output of each of the 22 fixture documents (the two sketched plates, #323, the 21st and 22nd) is among them
-		hash.FIXTURES.length.should.equal(22);
+		// the first output of each of the 23 fixture documents is among them (the two sketched plates, #323, and the batten
+		// bracket sample, #281)
+		hash.FIXTURES.length.should.equal(23);
 		hash.FIXTURES.forEach(function (f) { should(got[f.file + '#' + f.outputs[0]]).not.be.undefined(); });
 	});
 
-	it("keeps every field the worker sent", async function () {
+	it("keeps every field the worker sent @slow", async function () {
 		var d = doc('test/fixtures/formats/cone-cut.graph.json');
 		var replies = await lib.EngineClient.local().view("v").run({ doc : d });
 		replies.map(function (r) { return r.kind; }).should.eql(["result", "refine", "done"]);
@@ -107,7 +119,7 @@ describe("engine (src/engine)", function () {
 		failed[0].ms.should.be.a.Number();
 	});
 
-	it("packs into working buffers with reuse: the same bytes as fresh arrays, nothing to transfer, overwritten by the next packing", function () {
+	it("packs into working buffers with reuse: the same bytes as fresh arrays, nothing to transfer, overwritten by the next packing @slow", function () {
 		var bytes = function (a) { return Buffer.from(a.buffer, a.byteOffset, a.byteLength); };
 		var same = function (got, want, what) {
 			['pos', 'idx', 'face', 'normal'].forEach(function (k) {
@@ -141,7 +153,24 @@ describe("engine (src/engine)", function () {
 		Array.from(q.normal).should.eql([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 	});
 
-	it("checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194)", function () {
+	it("drops a packed mesh's corner (u, v) and their faces, and only their buffers from the transfer list, when no exact part goes with it (#256)", function () {
+		// a quad of two triangles packed by hand, each corner given (u, v) and each triangle a face
+		var q = new lib.TriMesh();
+		[[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]].forEach(function (p) { q.addVertex(p); });
+		q.addTriangle(0, 1, 2); q.addTriangle(0, 2, 3);
+		var m = lib.Meshes.pack(q, ['a', 'b'], function () { return [0, 0, 1]; }, { uv : true }, function (t, k) { return [t, k]; }, function (t) { return t; });
+		(m.uv != null && m.source != null).should.be.true('the packing asked for them has them');
+		m.transfer.should.containEql(m.uv.buffer);
+		m.transfer.should.containEql(m.source.buffer);
+		var bare = lib.Meshes.withoutUV(m);
+		should(bare.uv).be.undefined();
+		should(bare.source).be.undefined();
+		bare.transfer.should.eql(m.transfer.filter(function (b) { return b !== m.uv.buffer && b !== m.source.buffer; }));
+		bare.transfer.length.should.equal(m.transfer.length - 2);
+		['pos', 'idx', 'face', 'normal', 'names'].forEach(function (k) { bare[k].should.equal(m[k], k); });
+	});
+
+	it("checks once per result whether its mesh is closed: a cached result's export mesh is the same, and its mesh's edges are not sorted again (#194) @slow", function () {
 		// two results with no exact shell of their own: Graph.exportMesh asks whether the result's mesh is closed (an open
 		// one exports that mesh as it is, #162) before it meshes the exact shell
 		var g = new lib.Graph(), calls = 0, real = lib.TriMesh.prototype.checkClosedManifold;
@@ -176,45 +205,63 @@ describe("engine (src/engine)", function () {
 	describe("shelf", function () {
 		this.timeout(budget(600000));
 
-		it("shelf: every output's analysis mesh, then the summary, then every view mesh, then done, each part as the baseline has it", async function () {
+		// the checks of one shelf request, against the baseline's parts
+		var checkShelf = function (got, file) {
+			var baseline = require('./fixtures/engine-meshes.json');
+			var fixture = hash.FIXTURES.find(function (f) { return f.file == file; }), replies = got[file].replies;
+			var withView = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].view != null; });
+			// one part per built output (analysis), the summary, one refine part per output with a view mesh, done
+			var expected = fixture.outputs.map(function () { return "part"; }).concat(["shelf"], withView.map(function () { return "part"; }), ["done"]);
+			kindsOf(replies).should.eql(expected, file);
+			var analysis = replies.slice(0, fixture.outputs.length), refines = replies.slice(fixture.outputs.length + 1, -1);
+			analysis.map(function (r) { return r.part; }).should.eql(fixture.outputs, file);
+			analysis.forEach(function (r) { should(r.refine).be.undefined(); });
+			refines.map(function (r) { return r.part; }).should.eql(withView, file);
+			refines.forEach(function (r) { r.refine.should.equal(true); r.deviation.should.be.a.Number(); });
+			fixture.outputs.forEach(function (o) {
+				var b = baseline[file + '#' + o], p = got[file].parts[o];
+				p.analysis.should.equal(b.analysis, file + '#' + o);
+				should(p.view).equal(b.view);
+				p.verdict.should.equal(b.verdict);
+				should(p.looks).equal(b.looks);
+			});
+			var summary = replies[fixture.outputs.length];
+			summary.ok.should.equal(true);
+			summary.shelf.should.equal(true);
+			summary.off.should.eql([]);
+			summary.failures.should.eql([]);
+			summary.faces.should.equal(0);
+			should(summary.error).be.undefined();
+			var volume = fixture.outputs.reduce(function (sum, o) { return sum + baseline[file + '#' + o].volume; }, 0);
+			Math.abs(summary.volume - volume).should.be.below(1e-9 * volume);
+			var buildable = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].verdict == "buildable"; }).length;
+			summary.verdict.reasons[0].should.startWith(buildable + " of " + fixture.outputs.length + " outputs buildable");
+			summary.view.should.equal(replies[0].view);
+			summary.seq.should.equal(replies[0].seq);
+			replies[replies.length - 1].should.eql({ kind : "done", view : summary.view, seq : summary.seq, superseded : false });
+		};
+
+		// one shelf fixture, the quickest (C, 2.6 s alone on a quiet container, 3.6 to 4.1 s beside a gate): still over
+		// the line when the machine is busy, so @slow too; every gate keeps the shelf protocol through the switched-off
+		// case below and the single-output digests through the fixture case above (#657)
+		it("shelf: a fixture's analysis meshes, then the summary, then its view meshes, then done, each part as the baseline has it @slow", async function () {
+			var file = 'test/fixtures/507/C-operand-order.graph.json';
+			var got = await hash.collectShelf(lib, undefined, [ file ]);
+			Object.keys(got).should.eql([ file ]);
+			checkShelf(got, file);
+		});
+
+		// every shelf fixture, every night (#657)
+		it("shelf: every output's analysis mesh, then the summary, then every view mesh, then done, each part as the baseline has it @slow", async function () {
 			var baseline = require('./fixtures/engine-meshes.json');
 			var got = await hash.collectShelf(lib);
 			// the shelf fixtures that build without a resolver (crank-pair's components need one)
 			var files = Object.keys(got).filter(function (f) { return !/crank-pair/.test(f); });
-			files.length.should.equal(5);
-			files.forEach(function (file) {
-				var fixture = hash.FIXTURES.find(function (f) { return f.file == file; }), replies = got[file].replies;
-				var withView = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].view != null; });
-				// one part per built output (analysis), the summary, one refine part per output with a view mesh, done
-				var expected = fixture.outputs.map(function () { return "part"; }).concat(["shelf"], withView.map(function () { return "part"; }), ["done"]);
-				kindsOf(replies).should.eql(expected, file);
-				var analysis = replies.slice(0, fixture.outputs.length), refines = replies.slice(fixture.outputs.length + 1, -1);
-				analysis.map(function (r) { return r.part; }).should.eql(fixture.outputs, file);
-				analysis.forEach(function (r) { should(r.refine).be.undefined(); });
-				refines.map(function (r) { return r.part; }).should.eql(withView, file);
-				refines.forEach(function (r) { r.refine.should.equal(true); r.deviation.should.be.a.Number(); });
-				fixture.outputs.forEach(function (o) {
-					var b = baseline[file + '#' + o], p = got[file].parts[o];
-					p.analysis.should.equal(b.analysis, file + '#' + o);
-					should(p.view).equal(b.view);
-					p.verdict.should.equal(b.verdict);
-					should(p.looks).equal(b.looks);
-				});
-				var summary = replies[fixture.outputs.length];
-				summary.ok.should.equal(true);
-				summary.shelf.should.equal(true);
-				summary.off.should.eql([]);
-				summary.failures.should.eql([]);
-				summary.faces.should.equal(0);
-				should(summary.error).be.undefined();
-				var volume = fixture.outputs.reduce(function (sum, o) { return sum + baseline[file + '#' + o].volume; }, 0);
-				Math.abs(summary.volume - volume).should.be.below(1e-9 * volume);
-				var buildable = fixture.outputs.filter(function (o) { return baseline[file + '#' + o].verdict == "buildable"; }).length;
-				summary.verdict.reasons[0].should.startWith(buildable + " of " + fixture.outputs.length + " outputs buildable");
-				summary.view.should.equal(replies[0].view);
-				summary.seq.should.equal(replies[0].seq);
-				replies[replies.length - 1].should.eql({ kind : "done", view : summary.view, seq : summary.seq, superseded : false });
-			});
+			// the shelf fixtures as the committed baseline records them (files with more than one key), not as collectShelf picks them
+			var recorded = {};
+			Object.keys(baseline).forEach(function (key) { var file = key.slice(0, key.indexOf('#')); recorded[file] = (recorded[file] || 0) + 1; });
+			files.sort().should.eql(Object.keys(recorded).filter(function (f) { return recorded[f] > 1 && !/crank-pair/.test(f); }).sort());
+			files.forEach(function (file) { checkShelf(got, file); });
 		});
 
 		it("shelf: an output that is switched off is listed in off, not as a part or a fault", async function () {
@@ -240,7 +287,7 @@ describe("engine (src/engine)", function () {
 	describe("STL files", function () {
 		this.timeout(budget(240000));
 
-		it("STL file: one reply of 84 + 50 n bytes with unit facet normals, enclosing the print mesh's volume", async function () {
+		it("STL file: one reply of 84 + 50 n bytes with unit facet normals, enclosing the print mesh's volume @slow", async function () {
 			var d = doc('test/fixtures/formats/crank.graph.json'), client = lib.EngineClient.local();
 			var file = await client.export({ id : "flywheel#1", doc : d, output : "flywheel", format : "stl" });
 			file.kind.should.equal("file");
@@ -263,7 +310,7 @@ describe("engine (src/engine)", function () {
 			named.triangles.should.equal(file.triangles);
 		});
 
-		it("STL file: every key of the baseline that records one has that digest from the engine's export", async function () {
+		it("STL file: every key of the baseline that records one has that digest from the engine's export @slow", async function () {
 			var baseline = require('./fixtures/engine-meshes.json');
 			var keys = Object.keys(baseline).filter(function (k) { return baseline[k].stl != null; });
 			keys.length.should.be.aboveOrEqual(29);
@@ -300,8 +347,12 @@ describe("engine (src/engine)", function () {
 			["test/fixtures/formats/crank-pair.graph.json", "rod-2", true],
 		];
 
+		// the row under 3 s in the cloud on 2026-12-20, which every gate keeps; the others take 3 to 27 s and run every night (#657)
+		var QUICK = ["test/fixtures/formats/crank-pair.graph.json#rod-2"];
+
 		ROWS.forEach(function (row) {
-			it("manifold: the print mesh of " + row[0].split('/').pop().replace('.graph.json', '') + " " + row[1] + " is a closed 2-manifold that manifold-3d accepts", async function () {
+			var tag = QUICK.indexOf(row[0] + '#' + row[1]) >= 0 ? "" : " @slow";
+			it("manifold: the print mesh of " + row[0].split('/').pop().replace('.graph.json', '') + " " + row[1] + " is a closed 2-manifold that manifold-3d accepts" + tag, async function () {
 				var d = doc(row[0]), resolve = row[2] ? resolveNextTo(row[0]) : undefined;
 				var file = await lib.EngineClient.local(new lib.Engine({ resolve : resolve })).export({ id : row[1] + "#1", doc : d, output : row[1], format : "stl" });
 				file.ok.should.equal(true);
@@ -320,7 +371,7 @@ describe("engine (src/engine)", function () {
 			});
 		});
 
-		it("manifold: the file of crank flywheel holds exactly the print mesh's triangles, with distinct float32 vertices", async function () {
+		it("manifold: the file of crank flywheel holds exactly the print mesh's triangles, with distinct float32 vertices @slow", async function () {
 			var d = doc('test/fixtures/formats/crank.graph.json');
 			var file = await lib.EngineClient.local().export({ id : "flywheel#1", doc : d, output : "flywheel", format : "stl" });
 			var pm = printOf(d, "flywheel").mesh, stl = readStl(file.data);
@@ -336,7 +387,7 @@ describe("engine (src/engine)", function () {
 		});
 	});
 
-	it("an export beside an evaluation stops nothing: the refine still comes, and the file is one reply", async function () {
+	it("an export beside an evaluation stops nothing: the refine still comes, and the file is one reply @slow", async function () {
 		var d = doc('test/fixtures/formats/crank.graph.json'), engine = new lib.Engine(), replies = [];
 		var send = function (reply) { replies.push(reply); };
 		// the evaluate's result is sent, and its work waits for a newer request; the export comes in then

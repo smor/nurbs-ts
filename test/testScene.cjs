@@ -178,7 +178,7 @@ describe("the scene (src/scene): the engine's part builder", function () {
 		await rejects(checks.checkPart(lib, none, v.packed, "no normals"), /no normals.*no corner normals/);
 	});
 
-	it("refuses a broken list of corner normals: one list without the other, a corner out of range or out of order, counts that differ", function () {
+	it("refuses a broken list of corner normals: one list without the other, a corner out of range or out of order, counts that differ @slow", function () {
 		var v = vase(), scene = lib.Parts.of(v.output, v.r, v.packed).scene;
 		var broken = function (change) {
 			var s = copy(scene), own = s.gltf.meshes[0].extras['nurbs-ts'].cornerNormals, acc = s.gltf.accessors[own.corners], view = s.gltf.bufferViews[acc.bufferView];

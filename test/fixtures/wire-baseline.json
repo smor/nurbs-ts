@@ -134,6 +134,11 @@
   "volume": 47879.14566115124,
   "names": "7bde6b140d130d05"
  },
+ "test/fixtures/samples/batten-bracket.graph.json#bracket": {
+  "model": "d967742b260808ad",
+  "volume": 15871.785979243512,
+  "names": "622aa7223aba0058"
+ },
  "test/fixtures/samples/ceramics/italy-by-period.graph.json#EBA_cup": {
   "model": "46d0508f4a847299",
   "volume": 167870.6758971857,

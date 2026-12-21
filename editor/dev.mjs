@@ -215,9 +215,9 @@ export async function start( opts = {} ) {
             if (building) await building.catch( () => {} );
             for (const w of watchers) w.close();
             for (const c of clients) c.end();
-            tsc?.kill();
-            await new Promise( r => server.close( r ) );
-            await Promise.all( [worker.dispose(), main.dispose()] );
+            // the check is waited for, not only signalled: the server reaps its own child, so none is left a zombie for
+            // the machine's init to reap (some, like a container's, reap late)
+            await Promise.all( [stopChild( tsc ), new Promise( r => server.close( r ) ), worker.dispose(), main.dispose()] );
         },
     };
 }
@@ -240,6 +240,22 @@ function listen( server, port, log ) {
             server.listen( p, "127.0.0.1", () => { server.removeListener( "error", failed ); resolve( server.address().port ); } );
         };
         attempt( port );
+    } );
+}
+
+/** How long a stopped child (the TypeScript check) has to exit after SIGTERM before it gets SIGKILL, in ms. */
+const STOP_MS = 2000;
+
+/**
+ * Stops a child process and resolves once it has exited, so this process has reaped it: SIGTERM, then SIGKILL if it is
+ * still there after STOP_MS (a stuck child never holds the server). Resolves at once for null or a child already gone.
+ */
+function stopChild( child ) {
+    if (child == null || child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+    return new Promise( ( resolve ) => {
+        const timer = setTimeout( () => child.kill( "SIGKILL" ), STOP_MS );
+        child.once( "exit", () => { clearTimeout( timer ); resolve(); } );
+        child.kill( "SIGTERM" );
     } );
 }
 

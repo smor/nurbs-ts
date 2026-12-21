@@ -30,6 +30,12 @@ export interface QualityProfile {
         view : MeshTolerance | null;
         /** The print mesh's tolerance (an export's file). */
         print : MeshTolerance;
+        /**
+         * Whether the view mesh's scene of one shown output carries the exact part (#254, #256): its B-rep (`KHR_brep`), each
+         * triangle's B-rep face and each corner's (u, v), so that a page can shade it from the exact surfaces. Never on a
+         * shelf's parts. Off in every default profile: the scene grows 2.5 to 5 times and the view mesh takes longer to make.
+         */
+        brep : boolean;
     };
     /**
      * Live or on release, as the editor decides it (`Pacing`): live while the median of the last `window` build times is
@@ -71,11 +77,11 @@ const frozen = ( p : QualityProfile ) : QualityProfile => {
 
 // research note docs/research/interactive-builds.md, section 3: what each task makes. `editing` is today's behaviour
 const PROFILES : { readonly [T in QualityTask] : QualityProfile } = Object.freeze( {
-    moving : frozen( profile( "moving", { exact : "when-live", meshes : { analysis : true, view : null, print : PRINT } } ) ),
-    editing : frozen( profile( "editing", { exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT } } ) ),
-    viewing : frozen( profile( "viewing", { exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT } } ) ),
-    export : frozen( profile( "export", { exact : "always", meshes : { analysis : false, view : null, print : PRINT } } ) ),
-    analysis : frozen( profile( "analysis", { exact : "always", meshes : { analysis : true, view : null, print : PRINT } } ) ),
+    moving : frozen( profile( "moving", { exact : "when-live", meshes : { analysis : true, view : null, print : PRINT, brep : false } } ) ),
+    editing : frozen( profile( "editing", { exact : "always", meshes : { analysis : true, view : VIEW, print : PRINT, brep : false } } ) ),
+    viewing : frozen( profile( "viewing", { exact : "always", meshes : { analysis : false, view : VIEW, print : PRINT, brep : false } } ) ),
+    export : frozen( profile( "export", { exact : "always", meshes : { analysis : false, view : null, print : PRINT, brep : false } } ) ),
+    analysis : frozen( profile( "analysis", { exact : "always", meshes : { analysis : true, view : null, print : PRINT, brep : false } } ) ),
 } );
 
 const isObject = ( x : unknown ) : x is { [k : string] : unknown } => x != null && typeof x == "object" && !Array.isArray( x );
@@ -84,7 +90,7 @@ const positive = ( x : unknown ) : boolean => typeof x == "number" && Number.isF
 // a copy that shares nothing with the defaults, so a caller may change what it gets
 const copyOf = ( p : QualityProfile ) : QualityProfile => ({
     task : p.task, exact : p.exact,
-    meshes : { analysis : p.meshes.analysis, view : p.meshes.view == null ? null : { ...p.meshes.view }, print : { ...p.meshes.print } },
+    meshes : { analysis : p.meshes.analysis, view : p.meshes.view == null ? null : { ...p.meshes.view }, print : { ...p.meshes.print }, brep : p.meshes.brep },
     pacing : { ...p.pacing }, budget : { ...p.budget },
 });
 
@@ -113,7 +119,7 @@ const apply = ( p : QualityProfile, o : unknown ) : void => {
             if (!isObject( v )) throw new Error( "quality: meshes is an object" );
             for (const [m, t] of Object.entries( v )) {
                 if (t === undefined) continue;
-                if (m == "analysis") { if (typeof t != "boolean") throw new Error( "quality: meshes.analysis is true or false" ); p.meshes.analysis = t; }
+                if (m == "analysis" || m == "brep") { if (typeof t != "boolean") throw new Error( `quality: meshes.${m} is true or false` ); p.meshes[m] = t; }
                 else if (m == "view") p.meshes.view = t === null ? null : tolerance( t, "meshes.view" );
                 else if (m == "print") p.meshes.print = tolerance( t, "meshes.print" );
                 else throw new Error( `quality: meshes has no field "${m}"` );

@@ -72,7 +72,7 @@ import { RevolvedSurface } from "./geom/RevolvedSurface.js";
 import { SphericalSurface } from "./geom/SphericalSurface.js";
 import { SweptSurface } from "./geom/SweptSurface.js";
 import { Welder, BrepSolid, FaceMesher } from "./solid/Brep.js";
-export type { BrepFace, FaceCut, FaceTessellation } from "./solid/Brep.js";
+export type { BrepFace, BrepOrigin, BrepOriginPiece, FaceCut, FaceTessellation } from "./solid/Brep.js";
 import { BrepBoolean } from "./solid/BrepBoolean.js";
 import { RegionGraph } from "./solid/BooleanRegions.js";
 export type { RegionNode, RegionLink, RegionFace, RegionConflict } from "./solid/BooleanRegions.js";
@@ -142,9 +142,17 @@ export type { LayerKind, ViewLayer, ViewItem, View, InspectOptions, BrepViewOpti
 import { Step } from "./io/Step.js";
 import { Model, ModelError } from "./model/Model.js";
 import { Canonical } from "./model/Canonical.js";
-export type { Affine, CanonicalForm, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
+export type { Affine, CanonicalForm, CanonicalHit, CanonicalMesh, CanonicalPacked, CanonicalPlacement, CanonicalShape } from "./model/Canonical.js";
 import { PreviewPlans } from "./model/PreviewPlans.js";
 export type { PreviewPlan, PreviewPlanLeaf, PreviewPlanOptions } from "./model/PreviewPlans.js";
+import { RayPlans } from "./model/RayPlans.js";
+import { RayRoots } from "./model/RayRoots.js";
+import { CanonicalRegion } from "./model/CanonicalRegion.js";
+export type { RegionPiece } from "./model/CanonicalRegion.js";
+import { CanonicalPolyhedron } from "./model/CanonicalPolyhedron.js";
+export type { PolyhedronFace } from "./model/CanonicalPolyhedron.js";
+import { CanonicalRevolution } from "./model/CanonicalRevolution.js";
+export type { RayCrossing, RayHit, RayPlan, RayPlanOptions } from "./model/RayPlans.js";
 export type { ModelPreview, ModelPreviewLeaf } from "./model/Model.js";
 export type { ModelDocument, ModelFeature, ModelValue, ModelPoint, ModelEdgeRule, ModelResult, ModelVerdict, ModelDefect, ModelCheck, ModelWall, ModelLattice } from "./model/Model.js";
 import { Expr } from "./core/Expr.js";
@@ -321,7 +329,12 @@ export {
     Step,
     Model,
     Canonical,
+    CanonicalRegion,
+    CanonicalPolyhedron,
+    CanonicalRevolution,
     PreviewPlans,
+    RayPlans,
+    RayRoots,
     Graph,
     GraphError,
     Materials,
@@ -487,7 +500,12 @@ export const io = {
 export const model = {
     Model,
     Canonical,
+    CanonicalRegion,
+    CanonicalPolyhedron,
+    CanonicalRevolution,
     PreviewPlans,
+    RayPlans,
+    RayRoots,
     Graph,
     GraphError,
     ModelError,

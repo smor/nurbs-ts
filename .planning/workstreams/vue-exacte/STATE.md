@@ -1,0 +1,91 @@
+---
+gsd_state_version: "1.0"
+milestone: exact-view-by-rays
+milestone_name: Exact view by rays
+status: phase 2 merged (#654, #655 at 707bf42b); phase 3 built in four stacked branches (03-01, 03-02, 03-02b, 03-03 pipes), not pushed
+stopped_at: phase 3, 03-01 on claude/650-all-shapes (on main), 03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes; next, the review again and the PRs to main, 03-01 first
+last_updated: "2026-12-20T12:00:00.000Z"
+last_activity: 2026-12-20
+last_activity_desc: Phase 3 built; the rays draw 92 of the menu's 97 sample parts, all but the pipes
+progress:
+  total_phases: 8
+  completed_phases: 0
+  total_plans: 5
+  completed_plans: 5
+current_phase: 3
+current_phase_name: Every shape of the spike
+---
+
+# Workstream State: vue-exacte
+
+## Project Reference
+
+See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650.
+
+**Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
+**Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653, both built
+(`claude/650-first-rays`, `claude/650-rays-adapter`; `phases/02-first-rays/02-SUMMARY.md`). Next: review, then phase 3.
+
+## Current Position
+
+Slice 0 is the harvest comment on #614 and this planning, in one PR (#651). Phase 1 is planned
+(`phases/01-view-adapters/01-CONTEXT.md`, `01-01-PLAN.md`) and built on `claude/650-view-adapters`, stacked on slice 0's
+branch (`01-01-SUMMARY.md` has what ran). A fresh reviewer gave pass with notes; a second commit fixes them (the
+`project` contract says the camera as it is now, stale "labels" in the docs, the plan's `capabilityWords`, the open View
+menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). The PR is open, based on
+`claude/vue-exacte-plan` (#651), labelled `coderabbit` (it changes a gate, the layers rule). Next: phase 2.
+
+Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
+kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
+nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
+The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
+frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
+reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
+drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
+0.001 mm; 02-02: theme colours, a note on a shader failure, the compile check always asserted, edits timed under Rays,
+the View menu's own words), 02-01's fixes and slice 1's CodeRabbit fixes merged into 02-02's branch (02-SUMMARY.md). The
+re-review passed both but for B4, now measured on the page's own thread (no long task after choosing Rays, once the
+renderer's name is read from the mesh's context at start); both PRs are opened, stacked on #653, labelled `coderabbit`.
+
+Phase 3 (`phases/03-all-shapes/03-CONTEXT.md`, `03-01-PLAN.md`, `03-02-PLAN.md`, `03-SUMMARY.md`) is built in two
+stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhedra and `Catalog.describe`, with slice
+2's CodeRabbit fixes merged in, the extrusion's ray shift and one crossing kept once per face; 03-02
+(`claude/650-revolutions`) revolutions and `testRaysCoverage.cjs`. The rays draw 92 of the menu's 97 parts; the 5 not
+drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
+1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
+
+Progress: 3 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
+
+## Accumulated Context
+
+### Decisions
+
+- 2026-12-20, the owner (#650): a milestone of its own; "Auto" the default at the end; #570 reframed; the switch a
+  "View" menu in the overlay layer; one industrialisation at a time (#611); an autonomous run with stacked PRs, never
+  merged by the agent.
+- 2026-12-20, the owner (#650, slice 4): the `@nurbs-ts/sketch` option that reuses a diagnosis while a value moves may
+  be added without asking, purely additive, in a PR of its own with its tests; altering existing behaviour is a "Stop
+  and ask".
+
+- 2026-12-20, phase 1: the interface `ViewAdapter` lives in `@nurbs-ts/draw-three` (types only); the overlay layer in
+  `editor/overlay/`, held by `npm run layers` to the package's types, `react` and its own files; the labels' layer stays
+  inside `.view3d .viewport` (the check page's pictures include it), the menus beside it in `.view3d .view-tools`.
+- 2026-12-20, phase 2: the Rays adapter wraps the mesh drawing (it keeps the camera, the shelf and the previews); the
+  rays follow exact results only, the drag keeps the GPU preview (D-06); the software GPU is detected once, when the
+  editor's view is made (`softwareRenderer` on the mesh drawing's own canvas, `editor/main.tsx`), and no canvas is made
+  there.
+
+### Blockers / concerns
+
+- Open kernel bugs a slice may meet: #612, #613, #633, #646.
+- On a software GPU the spike's rays freeze the page about a minute per picture: phase 2's fallback must land before
+  any spec opens "Rays" on headless Chrome.
+- The spike's view shows nothing while a new shader compiles in the background (seen while taking the harvest's
+  pictures: the bracket's first shot was an empty grid). Phase 2 keeps the mesh, or the last picture, on screen meanwhile.
+
+## Session Continuity
+
+Last session: 2026-12-20
+Stopped at: phase 2 merged (#655 at 707bf42b); phase 3 built in four stacked branches (03-01 on claude/650-all-shapes,
+  03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes); next, the review
+  of R1, R2 and the pipes, then the PRs to main (coderabbit suggested: kernel numerics)

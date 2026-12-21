@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, createContext, useContext, useMemo } from 
 import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
 import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
-import { createDrawing } from "@nurbs-ts/draw-three";
-import type { Drawing, DrawLabel } from "@nurbs-ts/draw-three";
+import { createDrawing, meshAdapter, raysAdapter, softwareRenderer } from "@nurbs-ts/draw-three";
+import type { Drawing, DrawLabel, DrawShading, RaysAdapter, ViewAdapter } from "@nurbs-ts/draw-three";
 import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
@@ -23,14 +23,19 @@ import type { ShelfSpec, ShelfLayout, Box as ShelfBox } from "./shelf.js";
 import { typeOf, makeComponent, unpack, usage } from "./components.js";
 import { starterSketch, dimensionsOf, setDimension, setInput, addParameter, measuredValue, sketchPicture } from "./sketch.js";
 import { PRESETS } from "./looks.js";
-import { solidPart, shownNode as shownOf } from "./geometry.js";
+import { drawPartOf, solidPart, shownNode as shownOf } from "./geometry.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "./fit.js";
 import { arrived, haveOf, kept, refined, shelfChanges, shelfErrors } from "./replies.js";
 import type { Mesh, Part } from "./replies.js";
 import { readout, valueKey, isPreviewable, previewToggle, previewing, togglePreview, hoverCard } from "./values.js";
 import { viewLabel, tokens as previewTokens } from "./previews.js";
-import { createGpuPreview } from "./gpuPreview.js";
+import { createGpuPreview, backgroundOf } from "./gpuPreview.js";
 import type { GpuPreview } from "./gpuPreview.js";
+import { createLabels } from "./overlay/labels.js";
+import type { Labels } from "./overlay/labels.js";
+import { watchHover } from "./overlay/hover.js";
+import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
+import { RaysFeed } from "./rays.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -110,7 +115,10 @@ const engine = new EngineClient( new Worker( URL.createObjectURL( new Blob( [WOR
 // drag sends nothing, and the GPU preview draws each value instead (#497). They keep the editing profile's view mesh, so
 // that a live drag draws what it drew before: a pause in it still shows the exact faces, and a drag that ends where it
 // began (no commit) still ends on them
-const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view } } } } );
+// The view mesh's scene carries the exact part (`meshes.brep`, #256): the solid is shaded from its exact surfaces, and the
+// shading menu's zebra and curvature read them (the shelf's parts never carry it)
+const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view, brep : true } },
+    editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
 let fitWanted = true, fitAt = 0;
 // SHELF: every output at once. A shelf request is sent at once, even while one is running: the worker drops a shelf
@@ -165,6 +173,8 @@ const pacing = new Pacing();
 // release, until the exact result of the released values arrives. Made by the view; told of the gesture by the edits, and of
 // the exact result by the engine's listener. `gpuShownListener` keeps the page's "Preview" and its waiting readouts in step,
 // `gpuRefusedListener` says once why no preview can be drawn
+// the 3D view's pick goes to the adapter chosen in the View menu (null: the mesh), set by the view once it is made
+let activeAdapter : ( a : ViewAdapter | null ) => void = () => {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -174,6 +184,9 @@ let lastGood : string | null = null;
 // what a build is for (#476): "moving" while a gesture lasts, "editing" otherwise (the editor's view keeps the view mesh
 // for both, above); a build waiting behind a busy one takes the task of the latest call
 let pendingTask : QualityTask = "editing";
+// the document each request was built from, by its seq, for the rays' plan of its result (#650: the exact result, not the
+// values being dragged, which keep their own preview, #497)
+const sentRays = new Map<number, { doc : string, output : string | undefined }>();
 function evaluate( task : QualityTask = "editing" ) {
     if (busy && !SHELF) { pending = true; pendingTask = task; return; }
     busy = true;
@@ -181,8 +194,13 @@ function evaluate( task : QualityTask = "editing" ) {
     // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
     shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
         have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task } );
-    sent.set( seq, JSON.stringify( DOC ) );
+    const text = JSON.stringify( DOC );
+    sent.set( seq, text );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
+    // the document each request was built from (the text above, unless a component is being edited), so that the rays draw
+    // the part of the result shown, also when Rays is chosen after it arrived (#650)
+    sentRays.set( seq, { doc : G() === DOC ? text : JSON.stringify( evalDoc() ), output : shown == "" ? undefined : solidRef( shown ) } );
+    for (const k of sentRays.keys()) if (k < seq - 20) sentRays.delete( k );
     if (fitWanted) { fitWanted = false; fitAt = seq; }
 }
 shown3d.listen( r => {
@@ -652,10 +670,17 @@ const shelfSpec = () : ShelfSpec | null => {
 };
 // what a face without a material wears: the view's own colour
 const plainLook = () => ({ color : getComputedStyle( document.documentElement ).getPropertyValue( "--solid" ).trim() || "#8fa7bf", roughness : 0.45, metalness : 0.15 });
-// the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from
-interface Three { draw : Drawing, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
-function Viewport( { result, parts, shelfMode, onHover } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean,
-    onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void } ) {
+// what the view draws for the menu's choice on the solid drawn (which a failed evaluation leaves in place): a part with no exact
+// surfaces (a lattice, an open result, the quick mesh before the view mesh) has no curvature to show, and is drawn lit rather
+// than all flat, which would pass for a measure
+const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined ) : DrawShading =>
+    chosen == "curvature" && (part == null || drawPartOf( part ).exact == null) ? "studio" : chosen;
+// the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from, and the overlay
+// layer's labels (editor/overlay, #650), placed from the view adapter's camera
+interface Three { draw : Drawing, rays : RaysAdapter, feed : RaysFeed, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
+function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapters, onNote } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
+    viewId : string, onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void,
+    onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, onNote : ( note : string | null ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
     // the scene part the one solid is drawn from (undefined before the first is drawn)
@@ -666,26 +691,39 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
     const [drawnCount, setDrawnCount] = useState( 0 );
     const onShelf = useRef( shelfMode );
     onShelf.current = shelfMode;
+    const note = useRef( onNote );
+    note.current = onNote;
     useEffect( () => {
         const el = host.current!;
         // the drawing (packages/draw-three, #195): today's renderer and shaders, behind plain data
-        const draw = createDrawing( el, { maxPixelRatio : 2, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : plainLook(), labelsClass : "labels" } );
+        const draw = createDrawing( el, { maxPixelRatio : 2, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : plainLook() } );
+        // main's mesh view as the first view adapter (#650): the overlay layer reads its camera and its pick, nothing else
+        const adapter = meshAdapter( draw );
+        // the Rays adapter (#650, slice 2): the part drawn by rays over the mesh, which stands in wherever the rays cannot
+        // draw (a software GPU; an operand they do not cover; the shelf)
+        // the software renderer, read now from the drawing's own context, while its GPU process is idle: read when Rays is
+        // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
+        const software = softwareRenderer( el.querySelector( "canvas" ) );
+        const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, color : plainLook().color,
+            background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
+        // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
+        // restored, has it planned if it was not, after the adapter's own call has returned)
+        const feed = new RaysFeed( rays );
+        // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
+        let active : ViewAdapter = adapter;
+        activeAdapter = a => { active = a ?? adapter; };
+        const delegate : ViewAdapter = { ...adapter, pick : ( x, y ) => active.pick( x, y ), unlight : () => { active.unlight(); } };
+        // the shelf's labels, laid over the view after its canvas, where the drawing's labels layer was
+        const labels = createLabels( el, adapter, "labels" );
         let drawnValues : ReadonlyArray<GraphValue> | null = null;
         // what is under the pointer: on the shelf, a piece (its output's name); otherwise a previewed value nearer than the solid (lit
-        // up, with the persistent name it carries), else a face of the solid, lit up (its persistent name)
-        const leave = () => { draw.unlight(); hover.current( null, 0, 0, "face" ); };
-        const move = ( e : PointerEvent ) => {
-            if (e.buttons != 0) return;
-            // while the GPU preview stands over the view, the solid under it is the older exact part: nothing is picked from it, so
-            // no face name or value card speaks for a part that is not the one shown (#497: a preview stays a preview)
-            if (gpu?.shown() === true) { leave(); return; }
-            const h = draw.pick( e.clientX, e.clientY );
+        // up, with the persistent name it carries), else a face of the solid, lit up (its persistent name). While the GPU preview
+        // stands over the view, the solid under it is the older exact part: nothing is picked from it, so no face name or value card
+        // speaks for a part that is not the one shown (#497: a preview stays a preview)
+        const stopHover = watchHover( el, delegate, { blocked : () => gpu?.shown() === true, onHover : ( h, x, y ) => {
             const value = h?.kind == "preview" ? h.value as GraphValue : undefined;
-            hover.current( h == null ? null : h.kind == "preview" ? value!.name : h.name, e.clientX, e.clientY, h?.kind ?? (onShelf.current ? "piece" : "face"), value );
-        };
-        const canvas = el.querySelector( "canvas" )!;
-        canvas.addEventListener( "pointermove", move );
-        canvas.addEventListener( "pointerleave", leave );
+            hover.current( h == null ? null : h.kind == "preview" ? h.value.name : h.name, x, y, h?.kind ?? (onShelf.current ? "piece" : "face"), value );
+        } } );
         // replaces the previews with these values, drawn in the colours the tokens have now; the old ones stay until then
         const setPreviews = ( values : ReadonlyArray<GraphValue> ) => {
             const n = draw.previews( values, previewTokens( getComputedStyle( document.documentElement ) ) );
@@ -694,17 +732,36 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
             draw.render();
         };
         // the colours are read again when the theme changes (the system's, or a data-theme on the page), as for the solid
-        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); };
+        const retheme = () => { if (drawnValues != null) setPreviews( drawnValues ); rays.colors( plainLook().color, backgroundOf( el ) ); };
         const dark = window.matchMedia( "(prefers-color-scheme: dark)" );
         dark.addEventListener( "change", retheme );
         const theme = new MutationObserver( retheme );
         theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
-        three.current = { draw, pieces : new Map(), setPreviews };
+        three.current = { draw, rays, feed, labels, pieces : new Map(), setPreviews };
+        onAdapters( [adapter, rays] );
         // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
         gpu = createGpuPreview( { draw, host : el, doc : evalDoc, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
             color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ) } );
-        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; draw.dispose(); };
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
     }, [] );
+    // the View menu's choice (#650): the Rays adapter draws the part the mesh shows (the last exact result of the one solid
+    // that built), planned from the document that result was built from (editor/rays.ts, `RaysFeed`); on the shelf the mesh
+    // stands in. The record of each such result is kept as it arrives, under Mesh too, so that Rays chosen later draws it
+    useEffect( () => {
+        const t = three.current;
+        if (!t) return;
+        // (a result older than the 20 requests kept: the document as it is now)
+        if (result != null) {
+            const seq = result.seq;
+            t.feed.result( { seq, ok : result.ok, shelf : result.shelf === true }, () => {
+                const s = shownNode();
+                return sentRays.get( seq ) ?? { doc : JSON.stringify( evalDoc() ), output : s == "" ? undefined : solidRef( s ) };
+            } );
+        }
+        const on = viewId == "rays";
+        activeAdapter( on ? t.rays : null );
+        t.feed.update( on, shelfMode );
+    }, [result, shelfMode, viewId] );
     // frames the solid (from the front right and above) or the shelf (from the front)
     const fit = ( draw : Drawing, of : "solid" | "shelf" ) => {
         const s = draw.sphere( of );
@@ -718,10 +775,22 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         if (!t || shown == null || result == null) return;
         // a result that keeps the scene part drawn (a scene the page held, #315) keeps its geometry: nothing is made,
         // uploaded or disposed again
-        if (drawnSolid.current === undefined || shown.part !== drawnSolid.current) { t.draw.solid( shown.part, result.scenePart?.looks, plainLook() ); drawnSolid.current = shown.part; }
+        if (drawnSolid.current === undefined || shown.part !== drawnSolid.current) { t.draw.solid( shown.part == null ? null : drawPartOf( shown.part ), result.scenePart?.looks, plainLook() ); drawnSolid.current = shown.part; }
         if (fitAt > 0 && result.seq >= fitAt && result.scenePart != null) { fitAt = 0; fit( t.draw, "solid" ); }
         t.draw.render();
     }, [result, shelfMode] );
+    // how the one solid is shaded (the shading menu, #256): lit, reflection lines or mean curvature, judged on the solid drawn
+    // (the effect above has just drawn it); the shelf's pieces stay lit
+    const drawnShading = useRef<DrawShading | null>( null );
+    useEffect( () => {
+        const t = three.current;
+        if (!t) return;
+        const s = shownShading( shading, drawnSolid.current );
+        if (s == drawnShading.current) return;
+        drawnShading.current = s;
+        t.draw.shading( s );
+        t.draw.render();
+    }, [shading, result, shelfMode] );
     // the previewed values of the latest result: the previews are replaced only when a result with values arrives (never cleared when an
     // evaluation starts, so a dragged number never blanks them); the shelf summary's values are not drawn
     useEffect( () => {
@@ -733,6 +802,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
     useEffect( () => {
         const t = three.current;
         if (!t) return;
+        t.labels.show( shelfMode );
         t.draw.showShelf( shelfMode );
         if (!shelfMode) { t.draw.render(); return; }
         // (a part whose scene could not be built takes its output's piece off: the piece is of an earlier edit; the readout
@@ -764,7 +834,7 @@ function Viewport( { result, parts, shelfMode, onHover } : { result : Result | n
         const pad = Math.max( 10, 0.04 * L.size[0] );
         for (const r of L.rows) if (r.label) labels.push( { text : r.label, ...(r.note ? { note : r.note } : {}), className : "shelf-label row", at : [-pad, 0, r.z + r.height / 2], anchor : "end" } );
         for (const c of L.columns) if (c.label) labels.push( { text : c.label, className : "shelf-label col", at : [c.x + c.width / 2, 0, pad * 0.6], anchor : "center" } );
-        t.draw.labels( labels );
+        t.labels.set( labels );
         if (fitAt > 0 && (result?.seq ?? 0) >= fitAt && result?.shelf) { fitAt = 0; fit( t.draw, "shelf" ); }
         else if (drawnNames.length == 1 && fitAt > 0) fit( t.draw, "shelf" );
         t.draw.render();
@@ -916,6 +986,21 @@ function App() {
     const [parts, setParts] = useState<Map<string, Part>>( new Map() );
     const [shelfMode, setShelfMode] = useState( false );
     const [big, setBig] = useState( false );
+    // the shading menu's choice (#256): the view's, not the document's (it changes nothing that is built or saved)
+    const [shading, setShading] = useState<DrawShading>( "studio" );
+    // the ways of drawing the 3D view this machine offers (#650: main's mesh view in slice 1), and the one chosen in the View menu
+    const [adapters, setAdapters] = useState<ReadonlyArray<ViewAdapter>>( [] );
+    const [viewId, setViewId] = useState( "mesh" );
+    const viewAdapter = adapters.find( a => a.id == viewId ) ?? adapters[0] ?? null;
+    // why the active adapter does not draw its own way just now (the Rays adapter's fallback), for the note over the view
+    const [viewNote, setViewNote] = useState<string | null>( null );
+    // a view chosen in the View menu: a shading it does not offer goes back to Studio, which every adapter offers
+    const choose = ( id : string ) => {
+        setViewId( id );
+        const a = adapters.find( x => x.id == id );
+        if (a != null && !a.capabilities().shadings.includes( shading )) setShading( "studio" );
+        setHovered( null );
+    };
     // the end of the wire being dragged (a ref too: React Flow keeps the handlers of the moment the drag began)
     const [drag, setDrag] = useState<End | null>( null );
     const dragRef = useRef<End | null>( null );
@@ -1204,7 +1289,19 @@ function App() {
             <DragCard drag={drag} />
             <aside className={"side" + (tab == "params" ? " customizing" : "")}>
                 <div className="view3d">
-                    <Viewport result={result} parts={parts} shelfMode={shelfMode} onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )} />
+                    <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} viewId={viewAdapter?.id ?? "mesh"}
+                        onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )}
+                        onAdapters={setAdapters} onNote={setViewNote} />
+                    <div className="view-tools">
+                        <ViewMenu adapters={adapters} active={viewAdapter} onChoose={choose} />
+                        {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
+                            title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
+                            {(viewAdapter == null ? [] : shadingOptions( viewAdapter.capabilities() )).map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
+                        </select>}
+                    </div>
+                    {!shelfMode && shading == "curvature" && result?.ok === true && result.refine === true && result.scenePart != null && drawPartOf( result.scenePart ).exact == null &&
+                        <div className="shading-note" role="status">No exact surfaces for this part: its curvature is not measured, it is drawn lit</div>}
+                    {viewAdapter?.id == "rays" && viewNote != null && <div className="view-note" role="status">Rays: {viewNote}</div>}
                     {gpuShown && <div className="gpu-badge" role="status" title="Drawn by the GPU from the part's operands, before the part is computed: it has no volume, no verdict and nothing to export">Preview</div>}
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
