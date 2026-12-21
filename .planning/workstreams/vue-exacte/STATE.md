@@ -38,7 +38,7 @@ menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). 
 Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
 nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
-The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
+The bar for later slices, on a real GPU: during a drag of the wall bracket's width the picture follows in one
 frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
 reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
 drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
@@ -51,13 +51,13 @@ Phase 3 (`phases/03-all-shapes/03-CONTEXT.md`, `03-01-PLAN.md`, `03-02-PLAN.md`,
 stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhedra and `Catalog.describe`, with slice
 2's CodeRabbit fixes merged in, the extrusion's ray shift and one crossing kept once per face; 03-02
 (`claude/650-revolutions`) revolutions and `testRaysCoverage.cjs`. The rays draw 92 of the menu's 97 parts; the 5 not
-drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
+drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on a real GPU:
 1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
 
 Phase 4 (`phases/04-instant-drag/`, 04-01..04-04 and `04-SUMMARY.md`) is built in two stacked branches on slice 3's tip,
 not pushed: `claude/650-sketch-diagnosis` (the sketch package's reused diagnosis, and its chance checks reading each point
 once) and `claude/650-instant-drag` (the preview engine, the drag drawn by rays, the volume by rays, the march's levers).
-From a slider's input to the picture by rays on Metal: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
+From a slider's input to the picture by rays on a real GPU: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
 sprout 29, all within the bar (04-SUMMARY.md). Next: the gate on both tips, the rebase on slice 3's final branches, a
 review, the PRs.
 

@@ -96,7 +96,7 @@ caf5a63e when this phase started; slice 5 is still in review, and this phase's c
 - **D-11. The coverage per piece (XV-20).** On SwiftShader, the shelf drawn by rays and the built pots by the mesh
   drawing, laid out by the same moves, from one camera: per piece (by the ray pick's leaf picture), at most 1 % of its
   pixels differ, all within 2 px of an edge (slice 3's slope-aware comparison). A subset of pots is drawn in the gate
-  (a shelf of 12, @slow); all 73 by hand on Metal.
+  (a shelf of 12, @slow); all 73 by hand on a real GPU.
 
 ## Not in this phase
 

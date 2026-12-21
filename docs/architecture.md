@@ -241,7 +241,7 @@ through the rim between two faces leaves no pinhole, and a round's side is solve
 (Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
 its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
 plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
-mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on a real GPU, #614), a pick
 by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
 where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
 link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
@@ -454,7 +454,7 @@ an edit that changes a piece's number of control points, spans or leaves changes
 whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
 0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
 shelf is drawn by the GPU preview. A new view draws its first picture at the drawing's size, never at its hidden
-canvas's default (`RaysAdapter.show`): on a real GPU (ANGLE on Metal) the shelf's first full-size picture right after
+canvas's default (`RaysAdapter.show`): on a real GPU the shelf's first full-size picture right after
 that resize took about 1.2 s of GPU and lost the GPU process, every WebGL context of the page with it, on half the loads.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room

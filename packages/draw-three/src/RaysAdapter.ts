@@ -252,7 +252,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (v == null || lost) { options.onChange(); return; }
             // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
             // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
-            // size for the next. On a real GPU (ANGLE on Metal), the pottery shelf's first full-size picture after that
+            // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
             // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
             // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
             // (#650, slice 6)

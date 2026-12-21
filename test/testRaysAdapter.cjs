@@ -290,7 +290,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.unlight()');
 	});
 
-	// On a real GPU (ANGLE on Metal), the pottery shelf's first picture drawn at the hidden canvas's default size, then its
+	// On a real GPU, the pottery shelf's first picture drawn at the hidden canvas's default size, then its
 	// first at the full size right after the resize, lost the GPU process (#650, slice 6): a new view draws its first
 	// picture at the drawing's size.
 	it('draws a new view\'s first picture at the drawing\'s size, never at the canvas\'s default 300 x 150 @slow', async function () {
