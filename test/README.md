@@ -132,6 +132,8 @@ A spec that draws (#195) also names the paths that reach its drawing, on a line 
 several such lines). A changed, deleted or renamed file that starts with one of them runs that spec's `@slow` tests, so
 a change to an app, the check page's tools or the drawing adapter cannot skip the drawing tests: an app's file name is
 not a word such a spec writes, and the word search alone would miss it.
+A slow spec that does not draw may name such paths the same way when the word search cannot find what it
+depends on (`packages/sketch/test/testGoldenSolves.cjs`: the sketch and constraints sources, #680).
 `node scripts/gate-fast.mjs --list` prints which spec files a change pulls in, without running them. Every `@slow`
 test runs every night.
 When the editor's type check or the untagged tests fail, the fast level does not start the `@slow` tests (#659): its

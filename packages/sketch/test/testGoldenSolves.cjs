@@ -1,3 +1,4 @@
+// gate:fast draws: packages/sketch/src/ packages/constraints/src/ packages/sketch/test/support/golden.cjs packages/sketch/test/fixtures/golden-solves.json
 var should = require('should');
 var fs = require('fs'), path = require('path');
 var budget = require('../../../test/support/budget.cjs');
@@ -14,7 +15,9 @@ describe('solveSketch without options gives what it gave before slice 4, on ever
 	var golden = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'golden-solves.json'), 'utf8'));
 
 	// about 12 s alone (180 sketches solved and hashed), past its 20 s default under gate:fast's parallel workers (#680):
-	// @slow, so gate:fast runs it only when a change reaches this spec, and the nightly gate:full always
+	// @slow, so gate:fast runs it when this spec, its helpers, the sketch package's or the constraints solver's sources
+	// change (the `gate:fast draws:` line at the top: none of their file names is a word this spec writes), and the
+	// nightly gate:full always
 	it('gives each recorded sketch\'s result byte for byte, its input unchanged @slow', function () {
 		this.timeout(budget(60000));
 		var now = new Map(G.sketches()), same = 0, differ = [], gone = [], changed = [];
