@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier 3D : peindre et séparer</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.rk{background-color:#efe9df;background-image:radial-gradient(#cbbfae 1.6px,transparent 1.7px);background-size:16px 16px;border-radius:16px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.tl{background:#fff;border:1.5px solid #c9c9c9;border-radius:12px;padding:8px 10px;display:flex;gap:9px;align-items:center;font-size:13.5px;font-weight:600}
+.tl i{width:30px;height:30px;border-radius:8px;background:#f0f0ee;display:block;flex:none}
+.tl.on{border-color:#2a6fdb;background:#eef4fe}
+.cl{flex:1;background:#fff;border:1.5px solid #c9c9c9;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.38}
+.cl h3{margin:0;font-size:17px}
+.sp{width:30px;height:30px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1.5px #999;display:inline-block}
+.oc{flex:1;background:#fff;border:1.5px solid #c9c9c9;border-radius:14px;padding:10px;display:flex;gap:10px;align-items:center;font-size:13px;line-height:1.35}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #eee}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column">
+<div style="height: 60px; background: #fff; border-bottom: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 14px; padding: 0 20px">
+<b style="font-size: 17px">Toupie</b>
+<div style="display: flex; background: #f0f0ee; border-radius: 999px; padding: 4px">
+<span style="padding: 6px 16px; font-weight: 600; font-size: 14px; color: #555">Imaginer</span>
+<span style="background: #2e8b57; color: #fff; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px">Fabriquer</span>
+</div>
+<span style="color: #555; font-size: 14px">Atelier laser</span>
+<span style="background: #e8f0fd; color: #1f5fc4; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px">Atelier 3D</span>
+<span style="flex: 1"></span>
+<span style="font-size: 14px; color: #555">Imprimante :</span>
+<span style="border: 1.5px solid #c9c9c9; border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 600">Prusa XL · 5 têtes ▾</span>
+</div>
+<div style="flex: 1; display: flex; gap: 14px; padding: 14px 20px">
+<div class="rk" style="width: 190px; background-color: #e6ecf4; background-image: radial-gradient(#b7c3d4 1.6px, transparent 1.7px)">
+<div style="font-size: 12px; font-weight: 700; color: #3f5573">Le rack de l'imprimante</div>
+<div class="tl"><i></i>Poser à plat</div>
+<div class="tl"><i></i>Orienter</div>
+<div class="tl"><i></i>Supports</div>
+<div class="tl on"><i style="background: #e8f0fd"></i>Peindre</div>
+<div class="tl"><i></i>Séparer par couleur</div>
+<div class="tl"><i></i>Voir les tranches</div>
+<div class="tl"><i></i>Plusieurs sur le plateau</div>
+</div>
+<div style="flex: 1; display: flex; gap: 12px">
+<div class="cl" style="border: 2px solid #2a6fdb">
+<h3>Prusa XL : peindre</h3>
+<svg width="220" height="240" viewBox="0 0 220 240" role="img" aria-label="Toupie dont le dessus est peint en bleu et la pointe en orange, avec un pinceau"><path d="M30 70 h160 L110 220z" fill="#f1f1f1" stroke="#444" stroke-width="2.5"></path><path d="M30 70 h160 L150 130 H70z" fill="#2a6fdb" opacity=".85"></path><path d="M93 190 h34 L110 220z" fill="#d9822b"></path><path d="M30 70 h160 L110 220z" fill="none" stroke="#444" stroke-width="2.5"></path><path d="M110 70 V30" stroke="#444" stroke-width="10" stroke-linecap="round"></path><path d="M170 150 l34 -40 l8 7 l-34 40z" fill="#888"></path><circle cx="168" cy="154" r="6" fill="#2a6fdb"></circle></svg>
+<div style="display: flex; gap: 8px; align-items: center"><span class="sp" style="background: #f1f1f1"></span><span class="sp" style="background: #2a6fdb; box-shadow: 0 0 0 3px #222"></span><span class="sp" style="background: #d9822b"></span><span class="sp" style="background: #e8c23a"></span><span style="font-size: 12px; color: #444">têtes 1 à 4 sur 5</span></div>
+<div>Pinceau, remplir une face, effacer. Une couleur par tête : 5 sur la XL 5 têtes, 2 sur la XL 2 têtes. La peinture suit les faces exactes : un bord net, pas d'escalier de triangles.</div>
+<div style="color: #a85d14; font-weight: 600">Plus de couleurs que de têtes : la palette le dit et propose des bandes.</div>
+</div>
+<div class="cl">
+<h3>Plus de couleurs que de têtes : des bandes</h3>
+<svg width="220" height="240" viewBox="0 0 220 240" role="img" aria-label="Toupie découpée en trois bandes horizontales de couleurs, avec deux repères de pause à 4,2 et 9,6 millimètres"><path d="M30 70 h160 L150 130 H70z" fill="#2a6fdb" opacity=".85"></path><path d="M70 130 h80 L126 175 H94z" fill="#e8c23a"></path><path d="M94 175 h32 L110 220z" fill="#d9822b"></path><path d="M30 70 h160 L110 220z" fill="none" stroke="#444" stroke-width="2.5"></path><path d="M110 70 V30" stroke="#444" stroke-width="10" stroke-linecap="round"></path><path d="M8 130 h204 M8 175 h204" stroke="#222" stroke-width="1.5" stroke-dasharray="5 4"></path><circle cx="208" cy="130" r="7" fill="#fff" stroke="#2a6fdb" stroke-width="3"></circle><circle cx="208" cy="175" r="7" fill="#fff" stroke="#2a6fdb" stroke-width="3"></circle></svg>
+<div style="background: #f3f3f1; border-radius: 8px; padding: 6px 8px"><b>Pause à 4,2 mm</b> : passe au jaune<br><b>Pause à 9,6 mm</b> : passe au bleu</div>
+<div>Sur la XL 2 têtes ou pour une 6e couleur, les bandes du noyau (« Painted band », entre deux hauteurs) deviennent des pauses dans le fichier. Tirer un repère : il s'aimante à une couche (0,2 mm).</div>
+</div>
+<div class="cl">
+<h3>Séparer par couleur</h3>
+<svg width="220" height="240" viewBox="0 0 220 240" role="img" aria-label="Les trois parties de couleur de la toupie séparées et posées à plat, prêtes à imprimer une par une"><path d="M20 90 h110 L100 130 H50z" fill="#2a6fdb" opacity=".85" stroke="#444" stroke-width="2"></path><path d="M75 90 V60" stroke="#444" stroke-width="8" stroke-linecap="round"></path><path d="M120 170 h70 L170 200 H140z" fill="#e8c23a" stroke="#444" stroke-width="2"></path><path d="M40 210 h30 L55 180z" fill="#d9822b" stroke="#444" stroke-width="2"></path><path d="M75 140 v20 M150 160 v-20" stroke="#999" stroke-width="1.5" stroke-dasharray="4 4"></path></svg>
+<div>Chaque couleur devient une pièce à imprimer seule, posée à plat. Des tenons de centrage sont proposés pour coller juste.</div>
+<div style="color: #a85d14; font-weight: 600">Les tenons changent la forme : ils reviennent dans Imaginer comme une étape de la recette.</div>
+</div>
+</div>
+</div>
+<div style="height: 64px; background: #fff; border-top: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 16px; padding: 0 20px">
+<span style="background: #e3f3ea; color: #1f6b41; border-radius: 999px; padding: 8px 14px; font-weight: 700">Prêt à imprimer</span>
+<span style="font-size: 14px">4 couleurs sur 4 têtes de la XL · aucune pause</span>
+<span style="flex: 1"></span>
+<span style="border: 1.5px solid #222; border-radius: 999px; padding: 9px 16px; font-weight: 600">Fiche pour l'animateur</span>
+<span style="background: #2a6fdb; color: #fff; border-radius: 999px; padding: 10px 18px; font-weight: 700">Envoyer à la file du fablab</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
