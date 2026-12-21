@@ -1,12 +1,13 @@
 # Phase 4 (slice 4 of #650): instant drag: summary
 
-Built on 2026-12-20 and 2026-12-21, on slice 3's tip (`claude/650-pipes`, 683bec46), in two branches stacked in this
-order:
+Built on 2026-12-20 and 2026-12-21, on slice 3's final tip (`claude/650-pipes`, aa5a5f43, PR #676), in three branches
+stacked in this order (restacked after the review, B2):
 
 | Branch | Commits | What |
 |---|---|---|
-| `claude/650-sketch-diagnosis` (on 683bec46) | 102168b8, 70566e78 | `@nurbs-ts/sketch`: `SolveSketchOptions.diagnosis`, an earlier diagnosis reused while only values move (additive: without the option, the solve is the same code); the chance checks read each point once (the same floats compared in the same order) |
-| `claude/650-instant-drag` (on the sketch branch) | the plan, then 04-01/02, 04-03, 04-04 (two commits) | The preview engine and the drag drawn by rays; the volume by rays and the drag at ratio 1; the march's levers, the 32 crossings, the previews' programs kept, the latency tool |
+| `claude/650-sketch-diagnosis` (on aa5a5f43) | 4433e2c1, 1088f8e6 | `@nurbs-ts/sketch`: `SolveSketchOptions.diagnosis`, an earlier diagnosis reused while only values move (additive); a diagnosis of another drawing refused; `testGoldenSolves.cjs`, the 180 sample and fixture sketches' results recorded at 683bec46 against the default path now |
+| `claude/650-sketch-chance-checks` (on the sketch branch) | 7118ee70 | The chance checks read each point once (the same floats compared in the same order; the golden test holds it). Not additive: the owner is asked whether it may land; instant-drag lifts off it without a conflict if not |
+| `claude/650-instant-drag` (on the chance checks) | the plan, then 04-01/02, 04-03, 04-04, the review's B1 | The preview engine and the drag drawn by rays; the volume by rays and the drag at ratio 1; the march's levers, the 32 crossings and their windows, the previews' programs kept, the latency tool |
 
 ## What the owner sees
 
@@ -63,6 +64,14 @@ All four are within the bar. The way there (same tool, same session conditions):
   `testEditorGpuPreview` 2 passing (XV-15 with the thumb and the field following the drag), 0 failing.
 - The gate (`npm run gate:fast`) ran on the sketch branch's first commit (2074 untagged and 525 @slow passing); not yet on
   either tip.
+
+## After the review (B1, B2 and the notes), on the restacked tip
+
+Run one at a time on the tip of `claude/650-instant-drag`: the sketch package 72, `testRayPlans` 31, `testRayShapes`
+152, `testRaysCoverage` 3 (the coverage unchanged), `testEditorRays` 9, `testRaysAdapter` 8, `testEnginePreview` 4,
+`testPreviewTree` 23, `testDrawThree -g previews` 2, `testEditorGpuPreview` 2, `testRayDraw` 31 passing, 0 failing. On
+`claude/650-sketch-diagnosis` alone: the sketch package 72 passing, the golden test 180 of 180. The 40 plates' volume
+on the GPU is 32000.0 mm³ against 32000; the slot row shows no background at the 69 sampled pixels past a full list.
 
 ## Still open
 
