@@ -1,0 +1,127 @@
+// gate:fast draws: src/model/RayPlans.ts src/model/CanonicalSupport.ts src/model/CanonicalRevolution.ts test/support/shelf.cjs test/support/rayDraw.cjs packages/draw-three/src/RayView.ts packages/draw-three/test/rays.ts
+var should = require('should');
+var fs = require('fs'), os = require('os'), path = require('path');
+var lib = require('../dist/index.js');
+var chrome = require('./support/chrome.cjs');
+var budget = require('./support/budget.cjs');
+var pages = require('../packages/draw-three/test/support/pages.cjs');
+var shelfSupport = require('./support/shelf.cjs');
+var draw = require('./support/rayDraw.cjs');
+
+// The shelf by rays in the browser (#650, slice 6; XV-20, XV-22): the pottery's pots as one tree, in islands, drawn by one
+// program on SwiftShader (the gate's device) beside each pot's built view mesh, and measured island by island. The
+// comparison and its thresholds are testRayDraw.cjs's (test/support/rayDraw.cjs).
+
+var W = draw.W, H = draw.H, LIMIT = draw.LIMIT, OWN = draw.OWN;
+var rawOf = draw.rawOf, docOf = draw.docOf, exactOf = draw.exactOf, cameraFor = draw.cameraFor, compare = draw.compare;
+// the volume's grid and its bound (testRayDraw's part volumes': 480 x 480 rays, 0.2 %)
+var VOLUME_N = 480, VOLUME_LIMIT = 0.002;
+var dir, browser, page, vectors, device, image;
+
+describe('the shelf by rays draws each pot as its built part and measures it (#650, slice 6)', function () {
+	this.timeout(budget(600000));
+
+	before(async function () {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-shelf-'));
+		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' });
+		// (RAYS_GPU=1: the device's own GPU, for tools/exact-view/shelf.cjs --coverage; the gate draws on SwiftShader)
+		browser = await chrome.chrome(process.env.RAYS_GPU === '1' ? ['--enable-gpu'] : undefined);
+		page = await chrome.page(browser, pageUrl);
+		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
+		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
+		device = await page.value('window.rays.renderer()');
+		image = draw.imageOf(page);
+	});
+	after(async function () {
+		if (browser) await chrome.close(browser);
+		if (dir) fs.rmSync(dir, { recursive : true, force : true });
+	});
+
+	// The shelf by rays (#650, slice 6, XV-20): three pots of different shapes (a cup, a jug, an amphora: open, handled,
+	// necked) laid out from their exact boxes as one tree, in islands, drawn by one program; framed on each pot in turn
+	// beside that pot's built view mesh moved where the shelf puts it. Pixels where the rays show another pot (a neighbour
+	// in the frame) are left out of both pictures; the rest is held to the same rule as a part (at most 1 % of the pot's
+	// pixels differ, all within 2 px of an edge). The 12 and the 73 pots: tools/exact-view/shelf.cjs --coverage, on a real
+	// GPU (RAYS_GPU=1 RAYS_SHELF_ALL=1 run this spec over all 73; SwiftShader took 9 minutes for 12).
+	// The coverage compares two of the three (the jug, its neighbour in the frame left out, and the necked amphora):
+	// each pot's built mesh at 0.001 mm is most of its 40 s.
+	var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
+	var SHELF_POTS = process.env.RAYS_SHELF_ALL === '1' ? null : ['EBA_cup', 'EBA_jug', 'EBA_amphora'];
+	var shelfFew = function (options) {
+		var doc = docOf(POTTERY), names = SHELF_POTS || Object.keys(doc.outputs);
+		var all = new lib.Graph().previewTrees(doc), trees = {};
+		names.forEach(function (n) { trees[n] = all[n]; });
+		return { doc : doc, names : names, shelf : shelfSupport.shelfOf(trees, names, doc.view.shelf, options) };
+	};
+	it('on a shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots, ' + (SHELF_POTS ? 'two of them' : 'each pot') + ' framed alone, each differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
+		// (on SwiftShader: the program of three pots, then about 40 s a pot compared, its built part made at 0.001 mm)
+		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;
+		this.timeout(budget(120000 + (SHELF_POTS ? 2 : f.names.length) * 80000));
+		var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
+		u.drawn.should.be.true('the shelf\'s program is compiled and drawn');
+		console.log('      the shelf of ' + f.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
+			+ u.drawnMs.toFixed(0) + ' ms after the plan, on ' + device);
+		var framed = SHELF_POTS ? ['EBA_jug', 'EBA_amphora'] : f.names;
+		for (var k = 0; k < f.names.length; k++) {
+			var name = f.names[k];
+			if (framed.indexOf(name) < 0) continue;
+			var m = f.shelf.layout.move[name], leaf = f.shelf.piece.indexOf(k);
+			var exact = await exactOf({ name : name, file : POTTERY, output : name, chordal : 0.001 });
+			for (var i = 0; i < exact.positions.length; i++) exact.positions[i] += m[i % 3];
+			var cam = cameraFor(exact.positions);
+			await page.value('window.rays.exact(' + JSON.stringify(exact) + ')');
+			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+			var rd = await image('rays', 'depth'), rn = await image('rays', 'normal'), rl = await image('rays', 'leaf'), ed = await image('exact', 'depth'), en = await image('exact', 'normal');
+			// (each pot is one leaf: the leaf picture's first byte is the leaf plus one)
+			var others = 0;
+			for (var p = 0; p < W * H; p++) if (rl.data[4 * p + 3] > 0 && rl.data[4 * p] - 1 != leaf) { rd.data[4 * p + 3] = 0; ed.data[4 * p + 3] = 0; others++; }
+			var r = compare(cam, { depth : rd, normal : rn }, { depth : ed, normal : en });
+			console.log('      ' + name + ': ' + r.part + ' pixels, ' + r.differing + ' differ (' + (100 * r.differing / r.part).toFixed(3) + ' %), ' + r.offEdge + ' off the edges; ' + others + ' of other pots left out');
+			r.part.should.be.above(15000, name);
+			(r.differing / r.part).should.be.belowOrEqual(LIMIT, name);
+			r.offEdge.should.equal(0, name + ': pixels off the edges (x, y, why, the built part\'s depth, the rays\'): ' + r.off.join('; '));
+		}
+	});
+
+	// The same three pots framed whole (cameraFor over the shelf's box, 640 x 480, SwiftShader): the pots covered 8,228
+	// pixels when measured (the log line prints it); SHELF_COVERED, 95 % of that, keeps the equality below read on the
+	// pots and fails when a change of the camera or the layout leaves the frame mostly background.
+	var SHELF_COVERED = 7800;
+	it('the shelf\'s numbers read from a data texture give the picture they give from uniforms, pixel for pixel @slow', async function () {
+		this.timeout(budget(300000));
+		var a = shelfFew({ maxVectors : 1e6 }).shelf.plan, b = shelfFew({ maxVectors : 64, dataTexture : true }).shelf.plan;
+		should(a.texture).not.be.true();
+		b.texture.should.be.true();
+		var cam = cameraFor([a.bounds.min[0], a.bounds.min[1], a.bounds.min[2], a.bounds.max[0], a.bounds.max[1], a.bounds.max[2]]);
+		var shots = [];
+		for (var plan of [a, b]) {
+			(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+			await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+			shots.push(await image('rays', 'depth'));
+		}
+		var covered = 0, differ = 0;
+		for (var i = 0; i < W * H; i++) {
+			if (shots[0].data[4 * i + 3] > 0) covered++;
+			for (var c = 0; c < 4; c++) if (shots[0].data[4 * i + c] != shots[1].data[4 * i + c]) { differ++; break; }
+		}
+		console.log('      the shelf of three from uniforms and from a texture: ' + covered + ' pixels covered, ' + differ + ' differ');
+		covered.should.be.above(SHELF_COVERED);
+		differ.should.equal(0);
+	});
+
+	it('each pot\'s volume by 480 x 480 rays on the GPU over its own island is within 0.2 % of Pappus\'s theorem on its meridian, on the shelf of three @slow', async function () {
+		this.timeout(budget(300000));
+		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;
+		var r = await page.value('window.rays.volumes(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ',' + JSON.stringify(plan.islands.map(function (g) { return g.box; })) + ')');
+		var worst = 0;
+		plan.islands.forEach(function (g, i) {
+			g.leaves.length.should.equal(1, 'one pot an island');
+			var leaf = f.shelf.tree.leaves[g.leaves[0]], name = f.names[f.shelf.piece[g.leaves[0]]], exact = shelfSupport.pappus(leaf.shape);
+			should.exist(r.volumes[i], name + ': the device measured a volume');
+			var off = r.volumes[i] / exact - 1;
+			worst = Math.max(worst, Math.abs(off));
+			Math.abs(off).should.be.below(VOLUME_LIMIT, name + ': ' + r.volumes[i] + ' by rays, ' + exact + ' by Pappus');
+		});
+		console.log('      ' + plan.islands.length + ' pots: the worst volume by rays ' + (100 * worst).toFixed(4) + ' % off Pappus; all measured in ' + r.ms.toFixed(0) + ' ms (SwiftShader)');
+	});
+});

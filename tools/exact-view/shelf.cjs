@@ -12,7 +12,7 @@ var fs = require('fs'), os = require('os'), path = require('path'), child = requ
 var POTTERY = path.join(lib.ROOT, 'editor/samples/ceramics/italy-by-period.graph.json');
 
 function coverage() {
-  var r = child.spawnSync('npx', ['mocha', '--no-config', '--timeout', '3600000', 'test/testRayDraw.cjs', '-g', 'each pot framed alone'], { cwd : lib.ROOT, env : Object.assign({}, process.env, { RAYS_GPU : '1', RAYS_SHELF_ALL : '1' }), encoding : 'utf8' });
+  var r = child.spawnSync('npx', ['mocha', '--no-config', '--timeout', '3600000', 'test/testRayShelfDraw.cjs', '-g', 'framed alone'], { cwd : lib.ROOT, env : Object.assign({}, process.env, { RAYS_GPU : '1', RAYS_SHELF_ALL : '1' }), encoding : 'utf8' });
   var out = (r.stdout || '') + (r.stderr || '');
   process.stdout.write(out);
   var pots = [];
