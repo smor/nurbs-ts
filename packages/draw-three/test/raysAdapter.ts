@@ -5,6 +5,7 @@ import { createDrawing, raysAdapter } from "../src/index.js";
 import type { Drawing, RayShading, RaysAdapter } from "../src/index.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "../../../editor/fit.js";
 import { revive } from "./revive.js";
+import { AUTO_PROBES, AutoChooser } from "../../../editor/auto.js";
 import type { Spec } from "./revive.js";
 
 interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string> }
@@ -117,4 +118,17 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     // a shading chosen (the editor's menu), drawn; with the programs linked so far
     async shading( mode : RayShading ) { rays!.shading( mode ); await frames(); return { linked }; },
     capabilities() { return rays!.capabilities(); },
+    // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted
+    async frameTimes( n : number ) {
+        const out : Array<number | null> = [];
+        for (let i = 0; i < n; i++) out.push( await rays!.frameTime() );
+        return { frames : out, losses : rays!.losses() };
+    },
+    // Auto's chooser (editor/auto.ts) given the part's frames on this device as its trial's latencies, with this bar (ms);
+    // its verdict and the frames (the page has no preview engine: the tree's round trip and the plan are not added here)
+    async auto( bar : number ) {
+        const c = new AutoChooser( bar ), frames : Array<number | null> = [];
+        for (let i = 0; i < AUTO_PROBES; i++) { const f = await rays!.frameTime(); frames.push( f ); if (f != null) c.sample( "part", f ); }
+        return { verdict : c.verdict( "part" ), frames };
+    },
 };

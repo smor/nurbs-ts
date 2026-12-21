@@ -1,0 +1,348 @@
+// gate:fast draws: editor/auto.ts editor/autoView.ts editor/rays.ts editor/samples.ts src/engine/ src/model/RayPlans.ts src/model/Model.ts
+var should = require('should');
+var fs = require('fs'), path = require('path');
+var esbuild = require('esbuild');
+var lib = require('../dist/index.js');
+var budget = require('./support/budget.cjs');
+
+// Auto, the View menu's default (#650, slice 7; editor/auto.ts, editor/autoView.ts, editor/rays.ts): how it decides per part
+// from latencies measured on the device (the chooser), how the rays' feed applies its verdicts, and what it changes in the
+// editor's requests (#640: a view mesh only where the mesh is drawn), driven end to end with a real engine in this process,
+// the editor's own planner and feed, and a stand-in GPU adapter (the gate's Chrome is a software GPU, where Auto draws the
+// mesh: test/testEditorView.cjs). The latencies a real GPU gives are measured by the Rays adapter's spec on SwiftShader and
+// by hand on a GPU (tools/exact-view/auto.cjs).
+
+var ROOT = path.join(__dirname, '..');
+var E;
+before(function () {
+	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./rays.ts"; export * from "./auto.ts"; export * from "./autoView.ts";', resolveDir : path.join(ROOT, 'editor'), loader : 'ts' },
+		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+	var m = { exports : {} };
+	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+	E = m.exports;
+});
+
+var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
+var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json', VINE = 'editor/samples/vine-column.graph.json', BATTENS = 'test/fixtures/batten-bracket-holes.graph.json';
+/** The uniform vectors a plan may take on the stand-in device (a GPU's typical 1024, less the rays' own 64). */
+var MAX = 960;
+var flush = function () { return new Promise(function (ok) { setImmediate(function () { setImmediate(ok); }); }); };
+var settle = async function () { for (var i = 0; i < 12; i++) await flush(); };
+// the preview engine as the feed sees it: a graph of its own, answering a turn later
+var trees = function () {
+	var g = new lib.Graph();
+	var f = function (doc, output) { f.asked++; return new Promise(function (ok) { setImmediate(function () { try { ok({ tree : g.previewTree(doc, output == null ? {} : { output : output }) }); } catch (e) { ok({ error : e.message }); } }); }); };
+	f.asked = 0;
+	return f;
+};
+var shelfTrees = function () { return function (doc) { var t = new lib.Graph().previewTrees(doc); return new Promise(function (ok) { setImmediate(function () { ok({ trees : t, ms : 2 }); }); }); }; };
+// a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
+// answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`settled`, held with `hold`)
+var gpu = function (frame) {
+	var f = { part : null, active : false, lost : false, losses_ : 0, broken : null, frames : 0, frame : frame, held : null, shown : [] };
+	f.show = function (p) { f.part = p; f.shown.push(p); };
+	f.activate = function (on) { f.active = on; };
+	f.drawing = function () { return f.active && !f.lost && f.part != null && f.part.unsupported == null && f.broken == null; };
+	f.moving = function () {};
+	f.looks = function (looks, box) { f.box = box; };
+	f.volume = function () { return Promise.resolve(f.drawing() ? { volume : 1 } : null); };
+	f.maxVectors = function () { return f.lost ? null : MAX; };
+	f.frameTime = function () { f.frames++; return Promise.resolve(f.drawing() ? (typeof f.frame == 'function' ? f.frame() : f.frame) : null); };
+	f.settled = function () { var at = Date.now(); if (f.held != null) return new Promise(function (ok) { f.held.push(function (dt) { ok(require('perf_hooks').performance.now() + (dt || 0)); }); }); return Promise.resolve(require('perf_hooks').performance.now()); };
+	f.losses = function () { return f.losses_; };
+	f.failure = function () { return f.broken; };
+	f.lose = function () { f.lost = true; f.losses_++; };
+	f.restore = function () { f.lost = false; };
+	return f;
+};
+var feedOf = function (rays, chooser) { return new E.RaysFeed(rays, trees(), trees(), function () {}, chooser); };
+var recordOf = function (doc, output) { return function () { return { doc : JSON.stringify(doc), output : output }; }; };
+
+describe('Auto\'s chooser decides per part from latencies measured on the device (#650, slice 7)', function () {
+	it('holds a part on trial for AUTO_PROBES latencies, then draws it by rays at or under the 35 ms bar and as the mesh above it', function () {
+		E.AUTO_BAR_MS.should.equal(35);
+		E.AUTO_PROBES.should.equal(3);
+		var c = new E.AutoChooser();
+		c.verdict('vine').kind.should.equal('trial');
+		c.sample('vine', 26).kind.should.equal('trial');
+		c.sample('vine', 27).kind.should.equal('trial');
+		c.sample('vine', 35).kind.should.equal('rays', 'median 27 ms');
+		c.sample('krater', 34); c.sample('krater', 37);
+		var v = c.sample('krater', 36);
+		v.kind.should.equal('mesh', 'median 36 ms, past the bar');
+		v.reason.should.match(/36 ms.*35 ms bar/);
+		// non-finite or negative latencies are not measures
+		c.sample('x', NaN).kind.should.equal('trial'); c.sample('x', -1); c.sample('x', Infinity);
+		c.judged('x').should.equal(false);
+	});
+
+	it('takes a part drawn by rays to the mesh only once the median of its last AUTO_WINDOW latencies passes AUTO_LEAVE_MS, and never back', function () {
+		E.AUTO_LEAVE_MS.should.equal(45);
+		var c = new E.AutoChooser();
+		[30, 31, 32].forEach(function (x) { c.sample('p', x); });
+		c.verdict('p').kind.should.equal('rays');
+		// between the bar and the leave: stays
+		for (var i = 0; i < 20; i++) c.sample('p', 40).kind.should.equal('rays');
+		// three slow ones among seven: the median is 40, stays
+		[90, 90, 90].forEach(function (x) { c.sample('p', x).kind.should.equal('rays'); });
+		c.sample('p', 90).kind.should.equal('mesh', 'four of seven past 45 ms');
+		// final: fast latencies after do not bring it back
+		for (var j = 0; j < 20; j++) c.sample('p', 10).kind.should.equal('mesh');
+	});
+
+	it('never flaps on a GPU that falls in and out of a slow mode (#683): over 200 latencies in any order, a part changes its way at most once', function () {
+		// the helix tube's frames as slice 6 measured them: most runs 17 to 31 ms, some 60 to 97 ms
+		var fast = [17, 21, 25, 29, 31], slow = [60, 72, 84, 97];
+		// a repeatable order (no Math.random): runs of fast and slow frames of lengths drawn from a linear congruence
+		for (var seed = 1; seed <= 50; seed++) {
+			var c = new E.AutoChooser(), x = seed, last = c.verdict('h').kind, changes = 0;
+			for (var k = 0; k < 200; ) {
+				x = (x * 1103515245 + 12345) % 2147483648;
+				var run = 1 + (x % 9), list = (x >> 8) % 3 == 0 ? slow : fast;
+				for (var r = 0; r < run && k < 200; r++, k++) {
+					var now = c.sample('h', list[(x >> 4) % list.length]).kind;
+					if (now != last && last != 'trial') changes++;
+					last = now;
+				}
+			}
+			changes.should.be.belowOrEqual(1, 'seed ' + seed);
+		}
+	});
+
+	it('keeps the mesh at once for a shader that did not compile, and after AUTO_LOST_LIMIT losses of the context, not one', function () {
+		E.AUTO_LOST_LIMIT.should.equal(2);
+		var c = new E.AutoChooser();
+		c.failed('a', 'ERROR: 0:12: x').reason.should.match(/did not compile.*0:12/);
+		c.lost('b').kind.should.equal('trial');
+		var v = c.lost('b');
+		v.kind.should.equal('mesh');
+		v.reason.should.match(/dropped.*2 times/);
+		[20, 20, 20].forEach(function (x) { c.sample('d', x); });
+		c.lost('d').kind.should.equal('rays');
+	});
+});
+
+describe('under Auto, the rays\' feed draws each part as its chooser judges it (#650, slice 7)', function () {
+	it('draws a part on trial by rays, times it AUTO_PROBES times once drawn (tree, plan and frame added), and keeps drawing it under the bar', async function () {
+		var rays = gpu(5), feed = feedOf(rays), doc = docOf(BRACKET);
+		feed.expects(false).should.equal(false, 'under Mesh, never');
+		feed.update('auto', false, false);
+		feed.expects(false).should.equal(true, 'a part not planned yet is on trial: expected by rays');
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		await settle();
+		should.not.exist(rays.part.unsupported);
+		rays.frames.should.equal(E.AUTO_PROBES);
+		rays.drawing().should.equal(true);
+		feed.expects(false).should.equal(true);
+		feed.drawsDrag().should.equal(true);
+		// the looks' box with no view mesh: the part's exact box (RayPlans.box)
+		rays.box.should.eql(lib.RayPlans.box(new lib.Graph().previewTree(doc, {})));
+	});
+
+	it('a part whose frames take too long here is shown as the mesh with the chooser\'s reason; its drag goes to the GPU preview; Rays still draws it', async function () {
+		var rays = gpu(80), feed = feedOf(rays);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.part.unsupported.should.match(/past the 35 ms bar/);
+		feed.expects(false).should.equal(false);
+		feed.drawsDrag().should.equal(false);
+		feed.update('rays', false, false);
+		await settle();
+		should.not.exist(rays.part.unsupported, 'Rays draws what Auto does not');
+		feed.update('auto', false, false);
+		await settle();
+		rays.part.unsupported.should.match(/past the 35 ms bar/);
+	});
+
+	it('counts a probe the GPU never answers as AUTO_NO_ANSWER_MS, so a part never stays on trial', async function () {
+		var rays = gpu(null), feed = feedOf(rays);
+		rays.frameTime = function () { rays.frames++; return Promise.resolve(null); };
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.part.unsupported.should.match(/2000 ms/);
+	});
+
+	it('a lost context: not expected by rays while lost, by rays again once restored; AUTO_LOST_LIMIT losses keep the mesh', async function () {
+		var rays = gpu(5), feed = feedOf(rays);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.lose(); feed.retry();
+		feed.expects(false).should.equal(false);
+		rays.restore(); feed.retry(); await settle();
+		feed.expects(false).should.equal(true);
+		should.not.exist(rays.part.unsupported);
+		rays.lose(); feed.retry(); rays.restore(); feed.retry(); await settle();
+		rays.part.unsupported.should.match(/dropped/);
+		feed.expects(false).should.equal(false);
+	});
+
+	it('a shader that did not compile keeps the mesh, with the driver\'s first line', async function () {
+		var rays = gpu(5), feed = feedOf(rays);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		rays.broken = 'ERROR: 0:7: too many uniforms\nmore';
+		feed.retry(); await settle();
+		rays.part.unsupported.should.match(/did not compile here \(ERROR: 0:7: too many uniforms\)/);
+	});
+
+	it('previewed values beside the part: the mesh, which draws them; by rays again once they are gone', async function () {
+		var rays = gpu(5), feed = feedOf(rays);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, true);
+		await settle();
+		rays.part.unsupported.should.equal(E.AUTO_PREVIEWS);
+		feed.expects(false).should.equal(false);
+		feed.drawsDrag().should.equal(false);
+		feed.update('auto', false, false);
+		await settle();
+		should.not.exist(rays.part.unsupported);
+	});
+
+	it('a slow drag\'s values each give a latency from input to the GPU\'s end of the picture, one in flight at a time', async function () {
+		var c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms) { samples.push(ms); return sample(k, ms); };
+		var rays = gpu(5), feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c), doc = docOf(BRACKET);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		await settle();
+		samples.length.should.equal(E.AUTO_PROBES);
+		rays.held = [];
+		feed.gesture(true);
+		for (var i = 0; i < 4; i++) { feed.drag(doc, undefined); await settle(); }
+		rays.held.length.should.equal(1, 'one sample in flight: the values drawn meanwhile are not timed');
+		rays.held[0](0);
+		await settle();
+		samples.length.should.equal(E.AUTO_PROBES + 1);
+		samples[samples.length - 1].should.be.above(0);
+	});
+
+	it('the shelf is one part to Auto: timed and drawn by rays under the bar, its pieces dressed in their exact boxes with no view mesh', async function () {
+		var rays = gpu(5), feed = feedOf(rays), doc = docOf(BATTENS);
+		var host = { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} };
+		feed.shelfFrom(shelfTrees(), host);
+		var leafBoxes = [];
+		rays.looks = function (l, b, leaves) { leafBoxes = leaves; };
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		await settle();
+		should.not.exist(rays.part.unsupported);
+		rays.frames.should.equal(E.AUTO_PROBES);
+		feed.expects(true).should.equal(true);
+		leafBoxes.length.should.be.above(0);
+		leafBoxes.every(function (b) { return b != null; }).should.equal(true, 'each leaf takes its piece\'s exact box');
+	});
+});
+
+describe('under Auto, a view mesh only where the mesh is drawn (#640, #650 slice 7)', function () {
+	this.timeout(budget(120000));
+	// the editor's view of the engine, with its own profile overrides (editor/main.tsx)
+	var QUALITY = { moving : { meshes : { view : lib.Quality.PROFILES.editing.meshes.view, brep : true } }, editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } };
+	var refines = function (replies) { return replies.filter(function (r) { return r.kind == 'refine' || (r.kind == 'part' && r.refine === true); }).length; };
+	// the editor's loop, as main.tsx runs it: each request takes the quality AutoView gives; its result is kept by the feed
+	var editor = function (rays) {
+		var client = lib.EngineClient.local(), view = client.view('editor', { quality : QUALITY }), feed = feedOf(rays), av = new E.AutoView(feed), seq = 0;
+		// (the view is chosen before the first request, as the editor's view effect runs before its first evaluation)
+		feed.update('auto', false, false);
+		return { client : client, feed : feed, av : av, send : async function (doc, shelf, output) {
+			var s = ++seq, q = av.request(s, !!shelf, output);
+			var replies = await view.run(Object.assign({ seq : s, doc : doc, shelf : !!shelf, have : {}, task : 'editing' }, output != null ? { output : output } : {}, q != null ? { quality : q } : {}));
+			var result = replies.find(function (r) { return r.kind == 'result' || r.kind == 'shelf'; });
+			feed.result({ seq : s, ok : result.ok, shelf : !!shelf }, recordOf(doc, output));
+			feed.update('auto', !!shelf, false);
+			await settle();
+			return { seq : s, replies : replies, result : result };
+		} };
+	};
+
+	it('the wall bracket at rest under Auto: no view mesh asked, the same verdict, volume and faces as with one, and the same STL', async function () {
+		var e = editor(gpu(5)), doc = docOf(BRACKET);
+		var a = await e.send(doc);
+		refines(a.replies).should.equal(0);
+		e.av.withoutViewMesh(a.seq).should.equal(true);
+		e.av.ask(a.seq, false).should.equal(false, 'drawn by rays: nothing to ask');
+		var plain = await lib.EngineClient.local().view('plain', { quality : QUALITY }).run({ seq : 1, doc : doc, have : {}, task : 'editing' });
+		refines(plain).should.equal(1, 'with no Auto, the view mesh comes');
+		var r0 = plain.find(function (r) { return r.kind == 'result'; });
+		a.result.verdict.should.eql(r0.verdict);
+		a.result.volume.should.equal(r0.volume);
+		a.result.faces.should.equal(r0.faces);
+		var out = Object.keys(doc.outputs)[0];
+		var s1 = await e.client.export({ id : 'a', doc : doc, output : out, format : 'stl' });
+		var s2 = await lib.EngineClient.local().export({ id : 'a', doc : doc, output : out, format : 'stl' });
+		s1.ok.should.equal(true);
+		Buffer.from(s1.data).equals(Buffer.from(s2.data)).should.equal(true, 'the STL is the export\'s own, byte for byte');
+	});
+
+	it('a loss asks the view mesh once: one request more, one refine; not again for the same result; by rays again, the next request asks none', async function () {
+		var rays = gpu(5), e = editor(rays), doc = docOf(BRACKET);
+		var a = await e.send(doc);
+		rays.lose(); e.feed.retry();
+		e.av.ask(a.seq, false).should.equal(true);
+		var b = await e.send(doc);
+		refines(b.replies).should.equal(1);
+		e.av.ask(a.seq, false).should.equal(false, 'asked once');
+		e.av.ask(b.seq, false).should.equal(false, 'that result has its view mesh');
+		rays.restore(); e.feed.retry(); await settle();
+		var c = await e.send(doc);
+		refines(c.replies).should.equal(0);
+	});
+
+	it('a part judged too slow, a part the rays do not draw, and previewed values each ask the view mesh once', async function () {
+		var slow = editor(gpu(80)), a = await slow.send(docOf(BRACKET));
+		refines(a.replies).should.equal(0, 'on trial when asked');
+		slow.av.ask(a.seq, false).should.equal(true);
+		refines((await slow.send(docOf(BRACKET))).replies).should.equal(1);
+		slow.av.ask(a.seq, false).should.equal(false);
+		// a rounding: no formula (slice 8 draws it by counting)
+		var rounded = docOf(BRACKET);
+		rounded.nodes.rounded = { type : 'finish/round', in : { of : '@bracket', edges : '*', radius : 1, shape : 'circular' } };
+		rounded.outputs = { rounded : '@rounded' };
+		var r = editor(gpu(5)), x = await r.send(rounded);
+		r.av.ask(x.seq, false).should.equal(true, 'not drawn by rays');
+		var y = await r.send(rounded);
+		refines(y.replies).should.equal(1, 'its next request asks the view mesh at once');
+		var p = editor(gpu(5)), z = await p.send(docOf(BRACKET));
+		p.feed.update('auto', false, true);
+		p.av.ask(z.seq, false).should.equal(true);
+	});
+
+	it('the vine column and a shelf of outputs at rest under Auto: no view mesh, no refined part @slow', async function () {
+		var e = editor(gpu(5));
+		refines((await e.send(docOf(VINE))).replies).should.equal(0);
+		e.feed.shelfFrom(shelfTrees(), { dress : function () { return null; }, onVolumes : function () {} });
+		var s = await e.send(docOf(BATTENS), true);
+		s.replies.filter(function (r) { return r.kind == 'part'; }).length.should.be.above(1);
+		refines(s.replies).should.equal(0);
+	});
+});
+
+describe('what the gate can count of Auto on the menu (#650, slice 7, XV-24)', function () {
+	this.timeout(budget(300000));
+	// every document the menu lists, read as test/testRaysCoverage.cjs reads them
+	var menuFiles = function () {
+		var menu = fs.readFileSync(path.join(ROOT, 'editor/samples.ts'), 'utf8'), files = [], m, re = /^import \w+ from "\.\/(samples\/[^"]+\.json)";$|^import \w+ from "\.\.\/(test\/[^"]+\.json)";$/gm;
+		while ((m = re.exec(menu)) != null) files.push(m[1] != null ? 'editor/' + m[1] : m[2]);
+		return files;
+	};
+	it('of the menu\'s 97 parts, 96 or more are planned by rays and not kept on the mesh for previewed values; the others named (the 35 ms bar is judged on a GPU, by hand) @slow', function () {
+		var g = new lib.Graph(), total = 0, drawn = 0, missed = [];
+		menuFiles().forEach(function (f) {
+			var doc = docOf(f), previews = ((doc.view || {}).preview || []).length > 0;
+			Object.keys(doc.outputs).forEach(function (o) {
+				total++;
+				var part = E.raysPart({ tree : g.previewTree(doc, { output : o }) }, doc, MAX);
+				if (part.unsupported != null) { missed.push(path.basename(f) + ' ' + o + ': ' + part.unsupported); return; }
+				if (previews) { missed.push(path.basename(f) + ' ' + o + ': ' + E.AUTO_PREVIEWS); return; }
+				drawn++;
+			});
+		});
+		console.log('      ' + drawn + ' of ' + total + ' menu parts for the rays under Auto; the mesh for: ' + missed.join('; '));
+		total.should.equal(97);
+		drawn.should.be.aboveOrEqual(96);
+	});
+});

@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ editor/fit.ts src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ editor/fit.ts editor/auto.ts src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 var lib = require('../dist/index.js');
@@ -236,6 +236,25 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.restore()');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the rays are drawn again');
 		differ(drawn, await shot(o.p)).should.be.below(0.001, 'the same part, drawn again');
+	});
+
+	// Auto (#650 slice 7, editor/auto.ts): the part's frames, measured on this device by the adapter, judged by the chooser
+	it('times the part as a drag draws it and gives Auto real frames: on SwiftShader the bracket exceeds the 35 ms bar and keeps the mesh, with a bar above its frames it is drawn by rays; none while the context is lost @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var a = await o.p.value('window.ra.auto(35)');
+		console.log('      the bracket\'s frames here, as a drag draws them: ' + a.frames.map(function (x) { return x == null ? 'none' : x.toFixed(1); }).join(', ') + ' ms; Auto at 35 ms: ' + JSON.stringify(a.verdict));
+		a.frames.every(function (x) { return typeof x == 'number' && x > 0; }).should.be.true();
+		a.verdict.kind.should.equal('mesh');
+		a.verdict.reason.should.match(/past the 35 ms bar/);
+		var top = Math.ceil(Math.max.apply(null, a.frames) * 4);
+		var b = await o.p.value('window.ra.auto(' + top + ')');
+		b.verdict.kind.should.equal('rays', 'under a bar of ' + top + ' ms, frames ' + b.frames.join(', '));
+		await o.p.value('window.ra.lose()');
+		var l = await o.p.value('window.ra.frameTimes(1)');
+		(l.frames[0] === null).should.be.true('no frame while the context is lost');
+		l.losses.should.equal(1);
 	});
 
 	it('keeps the mesh on screen while the shader compiles, then shows the rays, which name the face the mesh names off the outline @slow', async function () {

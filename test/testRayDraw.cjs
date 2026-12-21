@@ -243,6 +243,23 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		});
 	});
 
+	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
+	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
+	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)
+	var FRAMES = 5, FRAME_RATIO = 2;
+	it('times the latest plan\'s picture offscreen to the GPU\'s fence: positive, growing with its pixels, null with no plan @slow', async function () {
+		(await page.value('window.rays.frameTimeUnplanned()') === null).should.be.true('no program: no frame');
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
+		u.drawn.should.be.true();
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor((await exactOf(PARTS[0])).positions)) + ')');
+		var med = function (xs) { var a = xs.slice().sort(function (x, y) { return x - y; }); return a[a.length >> 1]; };
+		var small = await page.value('window.rays.frameTimes(' + FRAMES + ', 160, 120)'), big = await page.value('window.rays.frameTimes(' + FRAMES + ', 640, 480)');
+		console.log('      the wall bracket\'s frame on ' + device + ': 160 x 120 ' + small.map(function (x) { return x.toFixed(1); }).join(' ') + ' ms; 640 x 480 ' + big.map(function (x) { return x.toFixed(1); }).join(' ') + ' ms');
+		small.concat(big).every(function (x) { return typeof x == 'number' && x > 0; }).should.be.true();
+		med(big).should.be.aboveOrEqual(FRAME_RATIO * med(small));
+	});
+
 	// The comparison still sees a surface in the wrong place: the sketched plate's one leaf moved up its top face's normal
 	// (its matrix's translation) by 0.1, 0.15 and 0.3 mm, against the built part where it is. The view sees the top face at
 	// about 54 degrees from its normal, so its depth moves by about 1.7 times the shift, past DEPTH each time, and the face

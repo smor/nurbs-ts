@@ -81,6 +81,19 @@ export interface RaysAdapter extends ViewAdapter {
      * stands in for good: a software GPU, an operand they do not cover, a lost context) or cannot measure it.
      */
     volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
+    /**
+     * How long this device takes to draw the part given last as a drag draws it (one device pixel per CSS pixel, on the
+     * drawing's size), in ms, offscreen (`RayView.frameTime`), once its program has been drawn; null when the rays cannot
+     * draw it here (a software GPU, a part they do not cover, a lost context, a shader that did not compile) or the GPU did
+     * not finish in time (#650, slice 7: what Auto measures a part by).
+     */
+    frameTime() : Promise<number | null>;
+    /** When the GPU has finished the rays' commands sent so far, as `performance.now()` (`RayView.settled`), or null. */
+    settled() : Promise<number | null>;
+    /** How many times the GPU has dropped the rays' drawing context since the adapter was made. */
+    losses() : number;
+    /** Why the part given last cannot be drawn by rays because its shader did not compile or link (the driver's log), or null. */
+    failure() : string | null;
     dispose() : void;
 }
 
@@ -124,7 +137,7 @@ export function softwareRenderer( existing : HTMLCanvasElement | null = null ) :
 export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
     let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
     // (disposed: the context let go on dispose is not a loss to tell, and no view is made again)
-    let active = false, visible = false, lost = false, disposed = false;
+    let active = false, visible = false, lost = false, disposed = false, losses = 0;
     // the colours a view made later starts with (the theme may change before)
     const colours = { color : options.color, background : options.background };
     // the software renderer, once asked (undefined before)
@@ -164,6 +177,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
                 e.preventDefault();
                 if (disposed) return;
                 lost = true;
+                losses++;
                 asked++;
                 visible = false;
                 c.style.display = "none";
@@ -299,6 +313,17 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (view == null || lost || part == null || "unsupported" in part) return Promise.resolve( null );
             return view.volume( n, box, island );
         },
+        async frameTime() {
+            if (view == null || lost || part == null || "unsupported" in part) return null;
+            const v = view, given = part, before = losses;
+            // (the program of the part given must be on the canvas first: a compile is not a frame; a loss meanwhile: none)
+            if (!(await v.drawn()) || part !== given || losses != before) return null;
+            const s = draw.size();
+            return v.frameTime( s.width, s.height );
+        },
+        settled() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
+        losses() { return losses; },
+        failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
     return adapter;

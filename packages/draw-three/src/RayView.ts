@@ -104,6 +104,18 @@ export interface RayView {
     size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
+    /**
+     * How long this device takes to draw the latest plan's picture at `width` by `height` device pixels, in ms: drawn
+     * offscreen (the canvas keeps its picture), from the draw's start to a fence the GPU signals once it has finished
+     * (polled without holding the page, `settled`). Null when the latest plan's program is not drawn yet, the context is
+     * lost, or the GPU did not finish within `FENCE_WAIT_MS` (#650, slice 7: what Auto measures a part by).
+     */
+    frameTime( width : number, height : number ) : Promise<number | null>;
+    /**
+     * When the GPU has finished the commands sent so far (a picture just drawn), as `performance.now()`; null when it
+     * cannot say (no fence, a wait that failed, a lost context) or did not finish within `FENCE_WAIT_MS`.
+     */
+    settled() : Promise<number | null>;
     /** Resolves once every SVG motif the looks given so far wear is drawn in the atlas, or known unreadable (`changed` was called). */
     motifs() : Promise<void>;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
@@ -182,6 +194,11 @@ export const CURVATURE_RANGE = 4;
  */
 const CURVATURE_STEP = "0.02", CURVATURE_STEP_SHARE = "2e-5";
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
+/**
+ * The longest `settled` and `frameTime` wait for the GPU to finish, in ms: past it they answer null (a GPU that takes this
+ * long for one picture draws nothing by rays a person could follow; Auto counts the probe as failed).
+ */
+export const FENCE_WAIT_MS = 2000;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
 const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18";
@@ -698,6 +715,33 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             poll();
         } );
     };
+    // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop (a message to
+    // itself, not a timer, which browsers hold to 4 ms or more: on Metal the answer then lands within a few tenths of a
+    // millisecond of a blocking one-pixel read's, measured 2026-12-21), never holding the page; null past FENCE_WAIT_MS
+    const settledAt = () : Promise<number | null> => {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl.isContextLost()) return Promise.resolve( null );
+        const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
+        gl.flush();
+        if (sync == null) return Promise.resolve( null );
+        const t = performance.now();
+        return new Promise<number | null>( resolve => {
+            const channel = new MessageChannel();
+            const done = ( at : number | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const poll = () => {
+                const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
+                if (status == gl.TIMEOUT_EXPIRED) {
+                    if (performance.now() - t > FENCE_WAIT_MS) done( null ); else channel.port2.postMessage( 0 );
+                    return;
+                }
+                done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
+            };
+            channel.port1.onmessage = poll;
+            poll();
+        } );
+    };
+    // the offscreen target `frameTime` draws to, made again only for another size
+    let timing : THREE.WebGLRenderTarget | null = null;
     // a program let go: its material, and the data texture of its numbers (a shelf's)
     const release = ( m : THREE.Material, o : Own ) => { m.dispose(); o.uPreviewData.value?.dispose(); o.uPreviewData.value = null; };
     const swap = ( p : Program ) => {
@@ -832,6 +876,19 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             cam.updateProjectionMatrix();
         },
         render() { draw( "shaded", null ); },
+        frameTime( width, height ) {
+            const gl = renderer.getContext();
+            if (shown == null || shown.key != latest || !shownDrawn || gl.isContextLost()) return Promise.resolve( null );
+            const w = Math.max( 1, Math.round( width ) ), h = Math.max( 1, Math.round( height ) );
+            if (timing == null || timing.width != w || timing.height != h) {
+                timing?.dispose();
+                timing = new THREE.WebGLRenderTarget( w, h, { depthBuffer : false } );
+            }
+            const t = performance.now();
+            draw( "shaded", timing );
+            return settledAt().then( at => at == null ? null : at - t );
+        },
+        settled() { return settledAt(); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {
@@ -937,6 +994,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();
+            timing?.dispose();
             for (const t of volumeTargets.values()) t.dispose();
             volumeTargets.clear();
             pickTarget.dispose();
