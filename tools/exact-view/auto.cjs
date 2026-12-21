@@ -61,7 +61,7 @@ var open = null;
         }
         var isUntimed = /not timed yet/.test(st.status || ''), byRays = !isUntimed && st.rays && /^Drawn by rays/.test(st.status || '');
         total += c.n; if (byRays) drawn += c.n; if (isUntimed) untimed += c.n;
-        var isPending = byRays && /its first drags decide/.test(st.status || ''); if (isPending) pending += c.n;
+        var isPending = byRays && /estimated[^)]*past the bar/.test(st.status || ''); if (isPending) pending += c.n;
         rows.push([s.title.slice(0, 40), c.name, isUntimed ? 'untimed' : isPending ? 'rays (within the band, not yet judged by drags)' : byRays ? 'rays' : 'mesh', st.refines, st.status, Math.round((Date.now() - t0) / 1000) + ' s']);
         console.log(rows[rows.length - 1].join(' | '));
       } finally { open = null; await p.close(); }

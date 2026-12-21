@@ -22,13 +22,14 @@ measured against `latency.cjs`: 7, 10 and 18 ms); the median at or under 35 + 8 
 the gaps above the median, 18 less 10) starts it on rays, else the mesh for good; a part started past 35 is pending, its
 drags to decide, and the menu says so. **Real drags then hold each part on rays to the 35 ms bar:** every drag by rays
 is timed (a held gesture's values, input to fence; a live gesture's values, the result's tree to its picture's fence,
-plus the margin; the shelf's live edits), and once 7 values from the part's last 2 drags are in, their median above 35
-ms sends it to the mesh, so one stray drag never decides alone. The mesh is final for the page's life, so no hysteresis
-is needed (#683 cannot make it flap); choosing Auto again forgets the verdicts. The limit: a part on rays can run up to
-about 16 ms over the bar during its first two drags, until its 7 values are in. A shader failure keeps the mesh; a lost
-context falls back and retries, twice. Previewed values keep the mesh. A single part compiling is drawn from the
-analysis mesh, with no view mesh asked; the shelf gets its view mesh asked once past 1.5 s, while no ray picture of it
-was drawn. A hidden page waits for the trial; a part left "not timed yet" is timed once its program is drawn.
+plus the margin; the shelf's live edits), and once its latest 7 values are in, from 2 drags or more and at most 4 from
+each, their median above 35 ms sends it to the mesh, so one stray drag never decides alone. The mesh is final for the
+page's life, so no hysteresis is needed (#683 cannot make it flap); choosing Auto again forgets the verdicts. The limit:
+a part on rays can run up to about 16 ms over the bar until 7 of its drag values are in, over at least 2 drags; a
+slow-rebuild shelf's drags are not timed. A shader failure keeps the mesh; a lost context falls back and retries, twice.
+Previewed values keep the mesh. A single part compiling is drawn from the analysis mesh, with no view mesh asked; the
+shelf gets its view mesh asked once past 1.5 s, while no ray picture of it was drawn. A hidden page waits for the trial;
+a part left "not timed yet" is timed once its program is drawn.
 
 ## The numbers (a recent laptop GPU, 1280 x 800 at scale 2, by hand)
 

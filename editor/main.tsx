@@ -758,7 +758,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
                 queueMicrotask( () => { feed.retry(); autoAsk(); } );
             } } );
         // the note under Rays, and how Auto draws now (with the latency it measured for the part)
-        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), estimated : !feed.shownMeasured(), pending : feed.shownPending(), busy : feed.shownBusy(), timesDrag : feed.drawsDrag() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
+        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), estimated : !feed.shownMeasured(), live : feed.shownLive(), pending : feed.shownPending(), busy : feed.shownBusy(), timesDrag : feed.drawsDrag() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );

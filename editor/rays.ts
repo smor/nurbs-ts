@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -314,7 +314,7 @@ export class RaysFeed {
             await time.call( this.rays );
             let retries = 0;
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
-                const t = performance.now();
+                const t = performance.now(), hid = pageHides();
                 if (this.dragging || !(await round())) return;
                 const base = performance.now() - t;
                 const f = await time.call( this.rays );
@@ -322,6 +322,8 @@ export class RaysFeed {
                 // (a plan superseded meanwhile is asked again, a few times; a lost context or a part not drawn ends the
                 // trial, `watch` judging it; only a GPU that did not finish counts, as AUTO_NO_ANSWER_MS)
                 if ("missed" in f && f.missed == "superseded" && retries++ < AUTO_PROBES) { i--; continue; }
+                // (a page hidden during the probe drew nothing worth timing: the probe is dropped, and taken again once shown)
+                if (pageHidden() || pageHides() != hid) { await pageShown(); if (this.view != "auto" || this.shownKey != key) return; i--; continue; }
                 if ("missed" in f && f.missed != "timeout") return;
                 this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
                 this.judgedListener();
@@ -365,6 +367,11 @@ export class RaysFeed {
      * and when a part's program has compiled past AUTO_COMPILE_WAIT_MS (`expects` turns false for it until it is drawn).
      */
     onJudged( listener : () => void ) : void { this.judgedListener = listener; }
+
+    /** Under Auto, whether the latency of the part shown comes from live values alone (`AutoChooser.live`). */
+    shownLive() : boolean {
+        return this.shownKey != null && this.chooser.live( this.shownKey );
+    }
 
     /** Under Auto, whether the part shown was started on rays past the bar, its first drags to decide (`AutoChooser.pending`). */
     shownPending() : boolean {

@@ -102,7 +102,9 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.sample('krater', 34); c.sample('krater', 43);
 		c.sample('krater', 40).kind.should.equal('rays', 'median 40 ms, within the band');
 		c.pending('krater').should.equal(true);
-		E.autoWords({ rays : true, ms : 40, pending : true }).should.equal('Drawn by rays, from the exact formulas: about 40 ms (estimated, past the bar: its first drags decide) from a value to the picture here (the bar is 35 ms)');
+		E.autoWords({ rays : true, ms : 40, pending : true, timesDrag : true }).should.equal('Drawn by rays, from the exact formulas: about 40 ms (estimated, past the bar: its first drags decide) from a value to the picture here (the bar is 35 ms)');
+		E.autoWords({ rays : true, ms : 40, pending : true, timesDrag : false }).should.equal('Drawn by rays, from the exact formulas: about 40 ms (estimated, past the bar) from a value to the picture here (the bar is 35 ms)', 'no drags promised where none is timed (the shelf)');
+		E.autoWords({ rays : true, ms : 24, live : true }).should.equal('Drawn by rays, from the exact formulas: about 24 ms to draw a value here (estimated; the bar is 35 ms)');
 		c.sample('far', 34); c.sample('far', 44);
 		var v = c.sample('far', 44);
 		v.kind.should.equal('mesh', 'median 44 ms, past the band');
@@ -112,40 +114,59 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		c.judged('x').should.equal(false);
 	});
 
-	it('holds a part on rays to the 35 ms bar by its real drags: the median of AUTO_WINDOW values from its last two drags past the bar sends it to the mesh, for good', function () {
+	it('holds a part on rays to the 35 ms bar by its real drags: the median of its latest AUTO_WINDOW values, from two drags or more, AUTO_DRAG_SHARE at most from each, past the bar sends it to the mesh, for good', function () {
 		E.AUTO_WINDOW.should.equal(7);
 		E.AUTO_DRAGS.should.equal(2);
+		E.AUTO_DRAG_SHARE.should.equal(4);
 		should.not.exist(E.AUTO_LEAVE_MS, 'no hysteresis: the mesh is final');
+		var drag = function (c, k, n, xs) { return xs.map(function (x) { return c.sample(k, x, { drag : n, measured : true }).kind; }); };
 		var c = new E.AutoChooser();
 		[30, 31, 32].forEach(function (x) { c.sample('p', x); });
 		c.verdict('p').kind.should.equal('rays');
-		// one drag alone never decides, however many values it has
+		// one slow drag, however long, never decides alone
 		for (var i = 0; i < 20; i++) c.sample('p', 90, { drag : 1, measured : true }).kind.should.equal('rays');
-		// a second drag: the window holds the last 7 values of the last two drags; the median 90 is past the bar
+		// nor with one value of the next drag: its share is 4 of the window, which holds 5 values from 2 drags
+		c.sample('p', 20, { drag : 2, measured : true }).kind.should.equal('rays', 'a slow drag plus one value of the next does not decide');
+		c.latency('p').should.equal(90);
+		// two more fast values: 4 slow and 3 fast, the median 90 is past the bar
+		drag(c, 'p', 2, [20]).should.eql(['rays']);
 		var v = c.sample('p', 20, { drag : 2, measured : true });
 		v.kind.should.equal('mesh');
 		v.reason.should.match(/drags took 90 ms.*35 ms bar/);
 		for (var j = 0; j < 20; j++) c.sample('p', 10, { drag : 3, measured : true }).kind.should.equal('mesh', 'final');
-		// at the bar: stays; a third drag drops the first one's values
+		// many short drags judge a part once seven values from two drags or more are in: drags of 2 values each
 		var q = new E.AutoChooser();
-		[30, 31, 32].forEach(function (x) { q.sample('q', x); });
-		[36, 36, 36].forEach(function (x) { q.sample('q', x, { drag : 1, measured : true }); });
-		q.latency('q').should.equal(36, 'real drags give the latency once there are any');
-		[35, 35, 35, 35].forEach(function (x) { q.sample('q', x, { drag : 2, measured : true }).kind.should.equal('rays'); });
-		q.latency('q').should.equal(35, 'median of the seven at the bar');
-		// a third drag drops the first one's values: five slow values of drag 4, one of drag 5, then drag 6
+		[38, 39, 40].forEach(function (x) { q.sample('q', x); });
+		q.pending('q').should.equal(true, 'within the band: pending');
+		drag(q, 'q', 1, [24, 24]).concat(drag(q, 'q', 2, [24, 24]), drag(q, 'q', 3, [24, 24])).every(function (k) { return k == 'rays'; }).should.equal(true);
+		q.pending('q').should.equal(true, 'six values: not judged yet');
+		drag(q, 'q', 4, [24]);
+		q.pending('q').should.equal(false, 'seven values from four drags: judged');
+		q.verdict('q').kind.should.equal('rays');
+		// and short slow drags send a pending part to the mesh
+		var s = new E.AutoChooser();
+		[38, 39, 40].forEach(function (x) { s.sample('s', x); });
+		drag(s, 's', 1, [41, 42, 41]); drag(s, 's', 2, [40, 41, 42]);
+		drag(s, 's', 3, [41]).should.eql(['mesh']);
+		// the window reaches back over drags; a drag's values past its share are not judged
 		var o = new E.AutoChooser();
 		[30, 31, 32].forEach(function (x) { o.sample('o', x); });
-		[90, 90, 90, 90, 90].forEach(function (x) { o.sample('o', x, { drag : 4, measured : true }); });
-		o.sample('o', 20, { drag : 5, measured : true });
-		o.sample('o', 20, { drag : 6, measured : true }).kind.should.equal('rays', 'drag 4 no longer counts');
-		o.latency('o').should.equal(20);
+		drag(o, 'o', 4, [20, 20, 20, 20, 20, 20]);
+		drag(o, 'o', 5, [36, 36, 36]).should.eql(['rays', 'rays', 'rays']);
+		o.latency('o').should.equal(20, 'four of drag 4 (its share) and three of drag 5: median 20');
+		drag(o, 'o', 6, [36]);
+		o.latency('o').should.equal(36, 'the window moves on: three of drag 4, three of drag 5, one of drag 6');
+		o.verdict('o').kind.should.equal('mesh');
 		// a part never timed at rest is judged by its drags too
 		var r = new E.AutoChooser();
-		[24, 25, 26, 24].forEach(function (x) { r.sample('r', x, { drag : 1, measured : true }); });
-		[24, 25].forEach(function (x) { r.sample('r', x, { drag : 2, measured : true }).kind.should.equal('trial'); });
-		r.sample('r', 24, { drag : 2, measured : true }).kind.should.equal('rays');
+		drag(r, 'r', 1, [24, 25, 26, 24]);
+		drag(r, 'r', 2, [24, 25]).should.eql(['trial', 'trial']);
+		drag(r, 'r', 2, [24]).should.eql(['rays']);
 		r.measured('r').should.equal(true);
+		r.live('r').should.equal(false);
+		var l = new E.AutoChooser();
+		l.sample('l', 20, { drag : 1, measured : false });
+		l.live('l').should.equal(true, 'live values alone');
 	});
 
 	it('never flaps on a GPU that falls in and out of a slow mode (#683): over 200 latencies in any order, a part changes its way at most once', function () {
@@ -417,19 +438,25 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		should.not.exist(rays.part.unsupported, 'timed anew, now under the bar');
 	});
 
-	it('a hidden page postpones the trial until it is shown', async function () {
-		var listeners = [], hidden = true;
-		global.document = { get hidden() { return hidden; }, addEventListener : function (t, f) { listeners.push(f); }, removeEventListener : function () {} };
+	it('a hidden page postpones the trial until it is shown, and a probe the page was hidden during is dropped and taken again', async function () {
+		var listeners = [], hidden = true, fire = function () { listeners.slice().forEach(function (f) { f(); }); };
+		global.document = { get hidden() { return hidden; }, addEventListener : function (t, f) { listeners.push(f); }, removeEventListener : function (t, f) { var i = listeners.indexOf(f); if (i >= 0) listeners.splice(i, 1); } };
 		try {
-			var rays = gpu(5), feed = feedOf(rays);
+			// the second timed frame: the page is hidden while it is drawn, then shown again a little later
+			var n = 0, rays = gpu(function () { if (++n == 3) { hidden = true; fire(); setTimeout(function () { hidden = false; fire(); }, 30); return 80; } return 5; });
+			var c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+			c.sample = function (k, ms, from) { samples.push(ms); return sample(k, ms, from); };
+			var feed = feedOf(rays, c);
 			feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
 			feed.update('auto', false, false);
 			await settle();
 			rays.frames.should.equal(0, 'no probe while hidden');
 			hidden = false;
-			listeners.forEach(function (f) { f(); });
-			for (var i = 0; i < 20 && rays.frames < E.AUTO_PROBES + 1; i++) await settle();
-			rays.frames.should.equal(E.AUTO_PROBES + 1);
+			fire();
+			for (var i = 0; i < 40 && samples.length < E.AUTO_PROBES; i++) { await settle(); await new Promise(function (ok) { setTimeout(ok, 5); }); }
+			samples.length.should.equal(E.AUTO_PROBES);
+			rays.frames.should.equal(E.AUTO_PROBES + 2, 'a first round, the probes, and the one taken again');
+			samples.forEach(function (ms) { ms.should.be.below(E.AUTO_BAR_MS, 'the hidden probe\'s 80 ms is not counted: ' + samples.join(', ')); });
 		} finally { delete global.document; }
 	});
 

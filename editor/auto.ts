@@ -33,16 +33,18 @@ export const AUTO_QUIET_SPAN_MS = 250;
  */
 export const AUTO_QUIET_WAIT_MS = 8000;
 /**
- * How many of a part's latest real drag latencies are judged against `AUTO_BAR_MS` (their median), taken from its last
- * `AUTO_DRAGS` drags only: the trial's estimate gives a part its starting view, its drags then hold it to the bar.
+ * How many of a part's latest real drag latencies are judged against `AUTO_BAR_MS` (their median), reaching back over as
+ * many drags as it takes: the trial's estimate gives a part its starting view, its drags then hold it to the bar.
  */
 export const AUTO_WINDOW = 7;
-/**
- * How many drags a part's `AUTO_WINDOW` latencies come from, at most and at least: the last two, so that one stray drag
- * (the GPU in a passing slow mode, #683, or a drag while the page does other work) never decides alone, and an old drag
- * no longer counts.
- */
+/** The fewest drags a part's `AUTO_WINDOW` latencies must come from, so that one stray drag never decides alone. */
 export const AUTO_DRAGS = 2;
+/**
+ * The most of a part's `AUTO_WINDOW` latencies one drag may give (its latest ones): it measures how much one drag weighs in
+ * the verdict, under half of the window plus one, so that one slow drag (the GPU in a passing slow mode, #683, or the page
+ * busy meanwhile) cannot make the median alone, and short drags of a few values each still fill the window.
+ */
+export const AUTO_DRAG_SHARE = 4;
 /** How many times the GPU may drop the rays' drawing context while a part is drawn before the part keeps the mesh. */
 export const AUTO_LOST_LIMIT = 2;
 
@@ -65,8 +67,8 @@ export const AUTO_LIVE_WINDOW_MS = 1000;
  * composition. Measured on 2026-12-21 on a recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's
  * estimate): 7 ms on the vine column, 10 on the fern sprout, 18 on the helix tube (its volume by rays costs the most). The
  * median is taken: the trial is an estimate that gives a part its starting view, and the part's real drags then hold it to
- * `AUTO_BAR_MS` (with `AUTO_TRIAL_BAND_MS`, a part on rays can run up to about 16 ms over the bar during its first two
- * drags, until its `AUTO_WINDOW` values are in). A held drag's latency is measured as it happens and takes no margin.
+ * `AUTO_BAR_MS` (with `AUTO_TRIAL_BAND_MS`, a part on rays can run up to about 16 ms over the bar until `AUTO_WINDOW` of
+ * its drag values are in, over at least `AUTO_DRAGS` drags). A held drag's latency is measured as it happens and takes no margin.
  */
 export const AUTO_REST_MARGIN_MS = 10;
 /**
@@ -74,7 +76,8 @@ export const AUTO_REST_MARGIN_MS = 10;
  * the measured spread of the gaps above the median margin (the helix tube's 18 ms less `AUTO_REST_MARGIN_MS`' 10, on
  * 2026-12-21), so that a part the estimate overstates (the vine column estimated 34 to 37 ms, dragging at 23.5) is judged
  * on its drags, not on the estimate. A part on rays can then run up to about 16 ms over the bar (this band and the margin's
- * own spread) during its first two drags, until its `AUTO_WINDOW` values are in. Past the band the part keeps the mesh.
+ * own spread) until `AUTO_WINDOW` of its drag values are in, over at least `AUTO_DRAGS` drags; a shelf whose rebuilds are
+ * slow has no timed drags and stays pending. Past the band the part keeps the mesh.
  */
 export const AUTO_TRIAL_BAND_MS = 8;
 
@@ -94,8 +97,25 @@ export type AutoVerdict = { kind : "trial" | "rays" } | { kind : "mesh", reason 
 const median = ( xs : ReadonlyArray<number> ) : number => { const s = [...xs].sort( ( a, b ) => a - b ); return s[s.length >> 1] ?? NaN; };
 const ms = ( x : number ) => `${Math.round( x ).toString()} ms`;
 
+// a part's drag latencies as the chooser judges them, oldest first: the latest AUTO_WINDOW, reaching back over as many
+// drags as it takes, each drag giving at most its latest AUTO_DRAG_SHARE (the older values of a drag past its share are
+// never judged again, as the drag's newer ones come first)
+const dragWindow = ( all : ReadonlyArray<DragLatency> ) : Array<DragLatency> => {
+    const kept : Array<DragLatency> = [], per = new Map<number, number>();
+    for (let i = all.length - 1; i >= 0 && kept.length < AUTO_WINDOW; i--) {
+        const d = all[i];
+        if (d == null) continue;
+        const n = per.get( d.drag ) ?? 0;
+        if (n >= AUTO_DRAG_SHARE) continue;
+        per.set( d.drag, n + 1 );
+        kept.unshift( d );
+    }
+    return kept;
+};
+
 /** What the chooser keeps of a part. */
-interface AutoPart { verdict : AutoVerdict; pending : boolean; trial : Array<number>; drags : Array<{ drag : number, ms : number }>; losses : number; measured : boolean }
+interface DragLatency { drag : number; ms : number; measured : boolean }
+interface AutoPart { verdict : AutoVerdict; pending : boolean; trial : Array<number>; drags : Array<DragLatency>; losses : number; measured : boolean }
 
 /** Where a real drag latency comes from (`AutoChooser.sample`): its drag, and whether it was measured whole as it happened. */
 export interface AutoDrag {
@@ -111,7 +131,8 @@ export interface AutoDrag {
  * part). A new part is on trial: drawn by rays while `AUTO_PROBES` estimated latencies are measured, then drawn by rays
  * if their median is within `AUTO_TRIAL_BAND_MS` past `AUTO_BAR_MS`, as the mesh otherwise: the trial gives the starting
  * view; a part started past the bar is `pending` until its drags judge it. Then real drags decide:
- * once `AUTO_WINDOW` real drag latencies are in, from its last `AUTO_DRAGS` drags, their median above `AUTO_BAR_MS` sends
+ * once its latest `AUTO_WINDOW` real drag latencies are in, from `AUTO_DRAGS` drags or more, `AUTO_DRAG_SHARE` at most from
+ * each, their median above `AUTO_BAR_MS` sends
  * the part to the mesh (on trial too, a part never timed at rest). The mesh is final for the part: a part changes its way
  * of drawing at most once, so a GPU that falls in and out of a slow mode (#683) cannot make it flap between the two, and
  * the bar needs no hysteresis.
@@ -141,6 +162,12 @@ export class AutoChooser {
         return xs.length == 0 ? null : median( xs );
     }
 
+    /** Whether the part's latency (`latency`) comes from live values alone (their pictures timed, their rebuilds left out). */
+    live( key : string ) : boolean {
+        const p = this.parts.get( key );
+        return p != null && p.drags.length > 0 && p.drags.every( d => !d.measured );
+    }
+
     /** Whether the part's latency (`latency`) holds a drag's latency measured as it happened, not only estimates. */
     measured( key : string ) : boolean {
         return this.parts.get( key )?.measured ?? false;
@@ -164,9 +191,10 @@ export class AutoChooser {
     /**
      * A latency of the part, in ms from a slider's input to the new picture, measured on this device: an estimate of the
      * trial (no `from`: at rest, its parts added up) or a real drag's (`from`). Returns the part's verdict after it. Not a
-     * finite, non-negative number: ignored. The trial's `AUTO_PROBES` estimates judge a part on trial against the bar; a
-     * drag's latencies are kept from the part's last `AUTO_DRAGS` drags, the latest `AUTO_WINDOW` of them, and once there
-     * are that many from that many drags, their median above the bar sends the part to the mesh.
+     * finite, non-negative number: ignored. The trial's `AUTO_PROBES` estimates judge a part on trial against the bar plus
+     * `AUTO_TRIAL_BAND_MS`. A drag's latencies are judged in a window of the part's latest `AUTO_WINDOW`, reaching back over
+     * as many drags as it takes, each drag giving at most its latest `AUTO_DRAG_SHARE`: once the window is full and holds
+     * `AUTO_DRAGS` drags or more, its median above the bar sends the part to the mesh.
      */
     sample( key : string, latency : number, from? : AutoDrag ) : AutoVerdict {
         const p = this.part( key );
@@ -181,11 +209,9 @@ export class AutoChooser {
             return p.verdict;
         }
         if (from.measured) p.measured = true;
-        p.drags.push( { drag : from.drag, ms : latency } );
-        // (the last AUTO_DRAGS drags only, the latest AUTO_WINDOW values of them)
-        const drags = [...new Set( p.drags.map( d => d.drag ) )].slice( -AUTO_DRAGS );
-        p.drags = p.drags.filter( d => drags.includes( d.drag ) ).slice( -AUTO_WINDOW );
-        if (p.drags.length == AUTO_WINDOW && new Set( p.drags.map( d => d.drag ) ).size == AUTO_DRAGS) {
+        p.drags.push( { drag : from.drag, ms : latency, measured : from.measured } );
+        p.drags = dragWindow( p.drags );
+        if (p.drags.length == AUTO_WINDOW && new Set( p.drags.map( d => d.drag ) ).size >= AUTO_DRAGS) {
             const m = median( p.drags.map( d => d.ms ) );
             p.pending = false;
             if (m > this.bar) p.verdict = { kind : "mesh", reason : `its drags took ${ms( m )} from a value to the picture here, past the ${ms( this.bar )} bar` };
@@ -214,7 +240,7 @@ export class AutoChooser {
  * How the view is drawn under Auto just now: by rays, or as the mesh with why (in words for the View menu); null before
  * anything is known (the first part is being planned).
  */
-export type AutoState = { rays : true, ms? : number | null, estimated? : boolean, pending? : boolean, busy? : boolean, timesDrag? : boolean } | { rays : false, reason : string } | null;
+export type AutoState = { rays : true, ms? : number | null, estimated? : boolean, live? : boolean, pending? : boolean, busy? : boolean, timesDrag? : boolean } | { rays : false, reason : string } | null;
 
 /** The words the View menu gives under Auto for how the view is drawn now. */
 export function autoWords( s : AutoState ) : string {
@@ -223,7 +249,13 @@ export function autoWords( s : AutoState ) : string {
     if (!s.rays && s.reason.startsWith( "the mesh is drawn " )) return `Drawn as the mesh ${s.reason.slice( "the mesh is drawn ".length )}`;
     if (!s.rays) return `Drawn as the mesh: ${s.reason.replace( /(?:: |, so )the mesh is drawn( until it is back)?$/, ( _m, back : string | undefined ) => back == null ? "" : `, ${back.trim()}` )}`;
     if (s.ms == null && s.busy === true) return `Drawn by rays, from the exact formulas: not timed yet, the page stayed busy${s.timesDrag === true ? " (a drag will time it)" : ""}`;
-    return s.ms == null ? "Drawn by rays, from the exact formulas" : `Drawn by rays, from the exact formulas: about ${ms( s.ms )}${s.pending === true ? " (estimated, past the bar: its first drags decide)" : s.estimated === false ? "" : " (estimated)"} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
+    if (s.ms == null) return "Drawn by rays, from the exact formulas";
+    // (a pending part's drags decide only where they are timed: a held drag by rays, a live value; the shelf's slow
+    // rebuilds are not)
+    const pending = s.pending === true ? (s.timesDrag === true ? "past the bar: its first drags decide" : "past the bar") : null;
+    // (a number from live values times their pictures, not their rebuilds: it is not "from a value to the picture")
+    if (s.live === true) return `Drawn by rays, from the exact formulas: about ${ms( s.ms )} to draw a value here (estimated${pending == null ? "" : `, ${pending}`}; the bar is ${ms( AUTO_BAR_MS )})`;
+    return `Drawn by rays, from the exact formulas: about ${ms( s.ms )}${pending != null ? ` (estimated, ${pending})` : s.estimated === false ? "" : " (estimated)"} from a value to the picture here (the bar is ${ms( AUTO_BAR_MS )})`;
 }
 
 /**
@@ -280,6 +312,24 @@ export function pageQuiet( ready : () => boolean, wait = AUTO_QUIET_WAIT_MS ) : 
         channel.port1.onmessage = turn;
         channel.port2.postMessage( null );
     } );
+}
+
+/** Whether the page is hidden now (another tab, a minimised window): it draws nothing worth timing. */
+export function pageHidden() : boolean {
+    return typeof document != "undefined" && document.hidden;
+}
+
+let hides = 0, watchingHides = false;
+/**
+ * How many times the page was hidden since this was first asked: a probe that sees it change was hidden part of its time
+ * and is taken again.
+ */
+export function pageHides() : number {
+    if (!watchingHides && typeof document != "undefined") {
+        watchingHides = true;
+        document.addEventListener( "visibilitychange", () => { if (document.hidden) hides++; } );
+    }
+    return hides;
 }
 
 /** Resolves once the page is shown (at once where there is no document, or it is not hidden): a trial waits for it. */
