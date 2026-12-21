@@ -230,3 +230,82 @@ export function ruleDemo() {
 		{ id: 'patch', title: 'A faint patch inside a face', before: square(), after: changed(range(11, 14).flatMap(y => range(11, 14).map(x => [ x, y ])), 1) },
 	];
 }
+
+/**
+ * The mask of an approved difference (#413): the pixels a change may alter, computed from the change itself. `before` and
+ * `after` are the same view of each build drawn with its lines alone (screens.mjs `--mask lines`: every triangle drawn
+ * into the depth buffer only, so the faces still hide what lies behind them, and every WebGL line and point drawn as usual).
+ * The mask is every pixel where those two pictures differ in any channel: the lines the change added, removed or moved.
+ * Returns `{ pixels, mask }`: the count and a byte per pixel, 1 inside the mask. Refuses pictures of different sizes.
+ */
+export function maskOf(before, after) {
+	if (before.width !== after.width || before.height !== after.height) throw new Error(`the lines pictures differ in size: ${before.width} by ${before.height} and ${after.width} by ${after.height}`);
+	const n = after.width * after.height, mask = new Uint8Array(n), A = before.rgba, B = after.rgba;
+	let pixels = 0;
+	for (let p = 0; p < n; p++) {
+		const i = p * 4;
+		if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2] || A[i + 3] !== B[i + 3]) { mask[p] = 1; pixels++; }
+	}
+	return { pixels, mask };
+}
+
+/** The colour of the mask in its picture (orange), and of a differing pixel outside it (red, circled as rule (a) circles). */
+export const MASK_RGB = [ 245, 130, 0 ];
+
+/**
+ * A pair's differing pixels against a mask (#413): `inside` counts those in the mask, `outside` those not in it, listed
+ * as `{ x, y, d }` in `outsidePixels` (row by row; `d` the largest channel difference). The mask never judges a pixel
+ * outside it: one such pixel, of whatever level, fails an expected difference. `image` is the mask drawn alone, in
+ * orange on white, each differing pixel outside it in red with a red ring of radius 6 pixels around it (the ring is not
+ * drawn over the mask).
+ * Refuses pictures, or a mask, of different sizes.
+ */
+export function maskCompare(before, after, mask) {
+	if (before.width !== after.width || before.height !== after.height) throw new Error(`the pictures differ in size: ${before.width} by ${before.height} and ${after.width} by ${after.height}`);
+	const { width: w, height: h } = after, A = before.rgba, B = after.rgba;
+	if (mask.length !== w * h) throw new Error(`the mask has ${mask.length} pixels, the pictures ${w * h}`);
+	const rgba = new Uint8Array(w * h * 4).fill(255), outsidePixels = [];
+	let differing = 0, inside = 0;
+	for (let p = 0; p < w * h; p++) {
+		if (mask[p] === 1) rgba.set(MASK_RGB, p * 4);
+		let d = 0;
+		for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs(A[p * 4 + k] - B[p * 4 + k]));
+		if (d === 0) continue;
+		differing++;
+		if (mask[p] === 1) inside++;
+		else outsidePixels.push({ x: p % w, y: Math.floor(p / w), d });
+	}
+	const paint = (x, y) => rgba.set([ 220, 0, 0 ], (y * w + x) * 4);
+	// the rings pass around the mask, so that it stays whole in the picture
+	for (const { x: cx, y: cy } of outsidePixels) {
+		for (let y = Math.max(0, cy - RING - 1); y <= Math.min(h - 1, cy + RING + 1); y++) for (let x = Math.max(0, cx - RING - 1); x <= Math.min(w - 1, cx + RING + 1); x++) {
+			const r = Math.hypot(x - cx, y - cy);
+			if (r >= RING - 0.5 && r < RING + 0.5 && mask[y * w + x] === 0) paint(x, y);
+		}
+	}
+	for (const { x, y } of outsidePixels) paint(x, y);
+	return { differing, inside, outside: outsidePixels.length, outsidePixels, image: { width: w, height: h, rgba } };
+}
+
+/**
+ * The two hand-made pairs that show a mask at work (#413), shared by the tests and the check page: 32 by 32 pictures of
+ * the grey square of `ruleDemo` on white, to which the change adds a dark line, the diagonal from (8, 23) to (23, 8).
+ * Each pair is `{ id, title, before, after, linesBefore, linesAfter }`: the lines-alone pictures are white, with the line
+ * in `linesAfter` only, so the mask is the line's 16 pixels.
+ * 1. `inside`: the after picture differs from the before one by the line alone: every differing pixel is in the mask;
+ * 2. `outside`: the same, and one more pixel, (4, 27) on the white, 1 level darker: one differing pixel outside the mask.
+ */
+export function maskDemo() {
+	const N = 32, line = Array.from({ length: 16 }, (_, i) => [ 8 + i, 23 - i ]);
+	const blank = () => ({ width: N, height: N, rgba: new Uint8Array(N * N * 4).fill(255) });
+	const square = () => {
+		const pic = blank();
+		for (let y = 8; y <= 23; y++) for (let x = 8; x <= 23; x++) pic.rgba.fill(128, (y * N + x) * 4, (y * N + x) * 4 + 3);
+		return pic;
+	};
+	const drawn = (pic, cells, level) => { for (const [ x, y ] of cells) pic.rgba.fill(level, (y * N + x) * 4, (y * N + x) * 4 + 3); return pic; };
+	return [
+		{ id: 'inside', title: 'An added line, every difference inside its mask', before: square(), after: drawn(square(), line, 30), linesBefore: blank(), linesAfter: drawn(blank(), line, 30) },
+		{ id: 'outside', title: 'The same, and one pixel outside the mask', before: square(), after: drawn(drawn(square(), line, 30), [ [ 4, 27 ] ], 254), linesBefore: blank(), linesAfter: drawn(blank(), line, 30) },
+	];
+}

@@ -1,5 +1,6 @@
 import { NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Vec } from "../core/Vec.js";
+import { PIECE_TIE } from "../core/Constants.js";
 import { Analyze } from "../eval/Analyze.js";
 import { Divide } from "../eval/Divide.js";
 import { Make } from "../eval/Make.js";
@@ -21,6 +22,7 @@ import { ProfileOffset } from "../solid/ProfileOffset.js";
 import { Wall } from "./Wall.js";
 import { Degrees } from "../core/Degrees.js";
 import { Fdlibm } from "../core/Fdlibm.js";
+import { Canonical, type Affine, type CanonicalForm, type CanonicalShape } from "./Canonical.js";
 import { Sketches, type ModelMeasure, type ModelSketch, type ModelSketchProfile, type ModelSketchReport, type SolvedSketch } from "./Sketches.js";
 
 // |cos| of the angle between a plane's two axes above which they are not at right angles (Model.skewed): 1e-9 is an
@@ -123,6 +125,17 @@ export interface ModelDocument {
     certify? : boolean;
 }
 
+/** A leaf of a preview tree: the feature's name behind its transforms ("T/box"), its shape in its own frame, and the map from that frame to the model's. */
+export interface ModelPreviewLeaf { name : string, shape : CanonicalShape, matrix : Affine }
+
+/**
+ * A feature's solid as what a preview draws without computing it (#497): its operands, and the Boolean expression over
+ * them as a structure. Or, when a preview cannot be drawn by formula, why, and the feature at fault.
+ */
+export type ModelPreview =
+    | { leaves : Array<ModelPreviewLeaf>, form : CanonicalForm, parameters : { [name : string] : number }, unsupported? : undefined }
+    | { unsupported : string, feature : string };
+
 // What a model regenerates to: the solid, its faces' persistent names, the verdict, and what was rebuilt.
 export interface ModelResult {
     result : BooleanResult;
@@ -222,8 +235,8 @@ export interface ModelVerdict {
 //   "<feature>.<face>" ("lid.+z", "peg.tube"), behind any transforms "<transform>/<feature>.<face>"; a fillet is
 //   "round(<face>|<face>)", after the two faces it joins; a corner "corner(<face>|<face>|<face>)" (with ".<k>" for
 //   each part of a setback corner). Where one face is split into pieces, they are told apart by "#1", "#2", ...
-//   in order of decreasing area. Rules select edges by these names, so they keep selecting the same edges when
-//   the parameters change.
+//   in an order read first from the faces' adjacency, then from area and centroid (`names`, #554). Rules select
+//   edges by these names, so they keep selecting the same edges when the parameters change.
 // * The verdict says whether the result is buildable or only visual, and why (`ModelVerdict`).
 //
 // * A shell is the solid less its inside, in the same N-ary Boolean: X && !inside(X). The inside is the CSG tree
@@ -262,12 +275,18 @@ export class ModelError extends Error {
 }
 
 export class Model {
+    /**
+     * The most operands a preview tree takes (`previewTree`): past it the tree is refused as it is walked. A GPU
+     * preview needs at least four uniform vectors an operand, and WebGL 2 promises 224 (`PreviewPlans`), so a tree
+     * past this bound could not be drawn anyway.
+     */
+    public static readonly PREVIEW_LEAVES = 64;
 
     private cache = new Map<string, unknown>();
 
-    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
-    // the edit changed.
-    public evaluate( given : ModelDocument ) : ModelResult {
+    // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
+    // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
+    private prepared( given : ModelDocument ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
         const solved = new Map<string, SolvedSketch>();
@@ -285,8 +304,118 @@ export class Model {
             if (!Array.isArray( p ) || p.length != 3) throw new Error( `Model: ${what} must be a point [x, y, z]` );
             return [num( p[0], what + "[0]" ), num( p[1], what + "[1]" ), num( p[2], what + "[2]" )];
         };
+        if (doc.features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        return { doc, params, chosen, solved, num, point };
+    }
+
+    /**
+     * The document's solid as a preview tree, without building anything (#497): the leaves in the order of the Boolean
+     * that `evaluate` runs (a union's and an intersection's operands in order, a difference's `from` then its
+     * cutters), each with its canonical shape and its placement (the transforms it went through, composed), and the
+     * expression over them as a structure. No solid is built, no Boolean is run and no entry of the cache changes its
+     * result (a sketch solved on the way is kept, as `evaluate` would keep it), so the exact result is the same with
+     * and without a preview.
+     *
+     * A tree a GPU preview cannot decide by formula gives `unsupported`, with the reason in plain words and the
+     * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
+     * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
+     */
+    public previewTree( given : ModelDocument ) : ModelPreview {
+        const { doc, params, num, point } = this.prepared( given );
         const features = doc.features;
-        if (features[doc.output] == null) throw new Error( `Model: the output "${doc.output}" is not a feature` );
+        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
+        class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
+        const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
+        // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
+        const walk = (id : string, matrix : Affine, seen : Array<string>) : CanonicalForm => {
+            const f = own( features, id );
+            if (f == null) throw new Error( `Model: unknown feature "${id}"` );
+            if (seen.includes( id )) throw new Error( `Model: feature "${id}" depends on itself` );
+            try {
+                return form( id, f, matrix, seen );
+            } catch (e) {
+                if (e instanceof Unsupported) throw e;
+                throw Model.failure( e, { feature : id, type : f.type } );
+            }
+        };
+        const form = (id : string, f : ModelFeature, matrix : Affine, seen : Array<string>) : CanonicalForm => {
+            // (each leaf gets its own copy of the placement, so that a caller who changes one changes no other leaf and no
+            // later preview; and the operands are counted as they come, so that a graph that reuses a subgraph many
+            // times is refused before its expansion grows, not after)
+            const leaf = (shape : CanonicalShape) : number => {
+                if (leaves.length >= Model.PREVIEW_LEAVES) throw new Unsupported( `the part has more than ${String( Model.PREVIEW_LEAVES )} operands, too many for a preview on the GPU`, id );
+                return leaves.push( { name : id, shape : shape, matrix : Canonical.affine( matrix ) } ) - 1;
+            };
+            switch (f.type) {
+                case "box": {
+                    const a = Canonical.triple( point( f.min, "min" ) ), b = Canonical.triple( point( f.max, "max" ) );
+                    if (!(b[0] > a[0] && b[1] > a[1] && b[2] > a[2])) throw new Error( "Model: a box's max must exceed its min on every axis" );
+                    // (its divisions are read as `evaluate` reads them, so an expression that fails refuses the preview too)
+                    if (f.divs != null) num( f.divs, "divs" );
+                    return leaf( { kind : "box", min : a, max : b } );
+                }
+                case "cylinder": {
+                    const a = Canonical.triple( point( f.from, "from" ) ), b = Canonical.triple( point( f.to, "to" ) );
+                    if (Vec.dist( a, b ) == 0) throw new Error( "Model: a cylinder's ends must differ" );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
+                    return leaf( { kind : "cylinder", from : a, to : b, radius : positive( num( f.radius, "radius" ), "a cylinder's radius" ) } );
+                }
+                case "prism": {
+                    // the outline as `evaluate` reads it, and refused as `evaluate` refuses it, by the same functions
+                    // (`Model.prism`, then the extrusion's own reading of the profile): corners too flat or too sharp
+                    // to round, rounded corners that overlap along a side, an outline that encloses no area. A
+                    // formula is never given numbers the exact part would not be built from.
+                    const prism = Model.prism( f, num );
+                    Extrusion.loops( prism.profile );
+                    return leaf( { kind : "prism", outline : prism.outline, height : prism.height } );
+                }
+                case "primitive": {
+                    if (f.shape != "cone") throw new Unsupported( `the primitive "${f.shape}" has no formula for a preview yet`, id );
+                    // the cone's values as the catalogue reads them: a value left out takes its default, one out of range is refused
+                    const v = Catalog.values( "cone", Model.primitiveValues( f.values, num ) );
+                    const value = (name : string) : number => {
+                        const x = own( v, name );
+                        if (x == null) throw new Error( `Catalog: "cone" has no parameter "${name}"` );
+                        return x;
+                    };
+                    return leaf( { kind : "cone", radius : value( "radius" ), top : value( "top radius" ), height : value( "height" ) } );
+                }
+                case "transform": {
+                    const M = Canonical.affine( Model.matrix( f, num, point ) );
+                    // (leaves are named as `evaluate` names them: the outermost transform first)
+                    const before = leaves.length, inner = walk( f.of, Canonical.compose( matrix, M ), seen.concat( id ) );
+                    leaves.forEach( (l, k) => { if (k >= before) l.name = id + "/" + l.name; } );
+                    return inner;
+                }
+                case "union": case "intersection": case "difference": {
+                    const ids = f.type == "difference" ? [f.from].concat( f.minus ) : f.of;
+                    if (ids.length == 0) throw new Error( `Model: "${id}" has no operands` );
+                    return { op : f.type, of : ids.map( k => walk( k, matrix, seen.concat( id ) ) ) };
+                }
+                case "round": case "shell": case "lattice":
+                    throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
+                default:
+                    throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
+            }
+        };
+        try {
+            const whole = walk( doc.output, Canonical.IDENTITY, [] );
+            for (const l of leaves) {
+                if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
+                names.add( l.name );
+            }
+            return { leaves : leaves, form : whole, parameters : { ...params } };
+        } catch (e) {
+            if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
+            throw e;
+        }
+    }
+
+    // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
+    // the edit changed.
+    public evaluate( given : ModelDocument ) : ModelResult {
+        const { doc, params, chosen, solved, num, point } = this.prepared( given );
+        const features = doc.features;
 
         // hashes, depth first, with cycles caught
         const hashes = new Map<string, string>(), visiting = new Set<string>();
@@ -327,11 +456,7 @@ export class Model {
             try {
                 v = make();
             } catch (e) {
-                const message = e instanceof Error ? e.message : String( e );
-                const where = { feature : id, type : features[id]?.type };
-                const error = e instanceof ModelError && e.feature != null ? e
-                    : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
-                    : new ModelError( `Model: building "${id}" failed: ${message}`, where, e );
+                const error = Model.failure( e, { feature : id, type : features[id]?.type } );
                 this.cache.set( key, new ModelFailure( error ) );
                 built.add( id );
                 throw error;
@@ -881,6 +1006,19 @@ export class Model {
         return { ...doc, features : features };
     }
 
+    /**
+     * The parameters' values and every sketch solved, as `evaluate` reads them, through this model's cache: a sketch whose
+     * document and values have not changed since an earlier call or evaluation is not solved again (#416: a document of
+     * 73 sketches re-solved them all for each list of values the editor asked). The solves returned are the cache's own,
+     * shared with later calls: read them, never change them (copy what is handed on).
+     */
+    public solveAll( parameters : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch } ) : { params : { [name : string] : number }, solved : Map<string, SolvedSketch> } {
+        const solved = new Map<string, SolvedSketch>();
+        const params = Model.parameters( parameters, sketches, solved, this.cache );
+        Model.solveSketches( sketches, params, solved, this.cache );
+        return { params : params, solved : solved };
+    }
+
     /** Solves every sketch of a document not solved yet (into `solved`), at the parameters' values. */
     public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown> ) : void {
         const expression = (v : ModelValue, what : string) : number => {
@@ -959,8 +1097,8 @@ export class Model {
                 // an exact extrusion (`Extrusion`): caps that are planes trimmed by the outline, so any simple polygon
                 // will do and a Boolean does not depend on where a fan's centre falls (#99). (`center`, the point the
                 // caps fanned from before, is no longer read.)
-                const pts = Model.outline( f, num ), h = positive( num( f.height, "height" ), "a prism's height" );
-                return Extrusion.solid( Model.outlineProfile( pts ), h );
+                const prism = Model.prism( f, num );
+                return Extrusion.solid( prism.profile, prism.height );
             }
             case "extrude": {
                 const s = Extrusion.solid( Model.spec( f.profile ), num( f.height, "height" ), f.z == null ? 0 : num( f.z, "z" ),
@@ -1038,6 +1176,25 @@ export class Model {
             at = c.out;
         }
         return { outer : { kind : "path", start : corners[0].out, segments } };
+    }
+
+    // A prism as it is built: its outline resolved, its height (refused unless positive) and its exact profile, with
+    // the refusals of `outlineProfile`. The one reading of a prism, for the exact part (`primitive`) and for its
+    // preview (`previewTree`), so that neither accepts an outline the other refuses.
+    private static prism( f : Extract<ModelFeature, { type : "prism" }>, num : (v : ModelValue, what : string) => number ) : { outline : Array<[number, number, number]>, height : number, profile : ProfileSpec } {
+        const outline = Model.outline( f, num ), height = num( f.height, "height" );
+        if (!(height > 0)) throw new Error( "Model: a prism's height must be positive" );
+        return { outline : outline, height : height, profile : Model.outlineProfile( outline ) };
+    }
+
+    // What a feature's failure is reported as, by `evaluate` and by `previewTree` alike: the error itself when it
+    // names its feature already, the model's own refusal with the feature it is about, and a failure from inside the
+    // kernel as the failure of building that feature, with the kernel's error as its cause.
+    private static failure( e : unknown, where : { feature : string, type? : string } ) : ModelError {
+        const message = e instanceof Error ? e.message : String( e );
+        return e instanceof ModelError && e.feature != null ? e
+            : message.startsWith( "Model:" ) ? new ModelError( message, where, e instanceof Error ? (e as { cause? : unknown }).cause : undefined )
+            : new ModelError( `Model: building "${where.feature}" failed: ${message}`, where, e );
     }
 
     // a prism's outline, resolved: [x, y, r] per point (r 0 for a sharp corner)
@@ -1274,20 +1431,71 @@ export class Model {
         } );
         const groups = new Map<string, Array<number>>();
         base.forEach( (b, k) => { let g = groups.get( b ); if (g == null) groups.set( b, g = [] ); g.push( k ); } );
-        const out = base.slice();
-        for (const [name, g] of groups) {
-            if (g.length < 2) continue;
+        const split = Array.from( groups.entries() ).filter( ([, g]) => {
+            if (g.length < 2) return false;
             // the halves of one side round a circle, each whole, are that one face (#122)
             const leaves = new Set( g.map( k => r.faces[k].solid + ":" + r.faces[k].face ) );
-            if (leaves.size == g.length && g.every( k => r.faces[k].solid >= 0 && half( r.faces[k].solid, r.faces[k].face ) )) continue;
-            const key = (k : number) => [-Model.round( area[k] ), ...centroid[k].map( x => Model.round( area[k] > 0 ? x / area[k] : 0 ) )];
-            g.sort( (p, q) => { const a = key( p ), b = key( q ); for (let i = 0; i < 4; i++) if (a[i] != b[i]) return a[i] - b[i]; return p - q; } );
-            g.forEach( (k, j) => { out[k] = name + "#" + (j + 1); } );
+            return !(leaves.size == g.length && g.every( k => r.faces[k].solid >= 0 && half( r.faces[k].solid, r.faces[k].face ) ));
+        } );
+        // The pieces are told apart first by where they sit among the other faces, then by their geometry (#554, #359),
+        // as V. Capoyleas, X. Chen, C. M. Hoffmann (CAD 28(1), 1996, §3.2: the reduced topological context, then the
+        // geometry) and D. Marcheix ("A persistent naming of shells", 2006, §5.2.1: the neighbours' ancestor faces) do.
+        // Where they sit: colour refinement over the faces' adjacency (B. Weisfeiler, A. Leman, "The reduction of a graph
+        // to canonical form and the algebra which appears therein", NTI 2(9), 1968), starting from the names before
+        // "#k". Each round a face's class becomes its class with the classes of its neighbours, until the pieces of
+        // every split face are told apart or the classes stop splitting. The classes come from names and adjacency
+        // only, so an edit that keeps the faces and their neighbours keeps the order, where areas or positions can
+        // trade places (a spoke turned a few degrees, two equal pieces whose areas differ in their last bits).
+        // Classes are compared as numbers, never as text: a class's number is its place among all the classes, and
+        // a face added elsewhere shifts those places without changing their order, so it does not reorder these pieces.
+        const order = <T>(xs : Array<T>, less : (a : T, b : T) => number) : Map<number, number> => {
+            const sorted = xs.map( (x, k) => ({ x : x, k : k }) ).sort( (a, b) => less( a.x, b.x ) );
+            const out = new Map<number, number>();
+            let c = -1, prev : { x : T } | null = null;
+            sorted.forEach( e => { if (prev == null || less( prev.x, e.x ) != 0) c++; out.set( e.k, c ); prev = e; } );
+            return out;
+        };
+        const byText = (a : string, b : string) : number => a < b ? -1 : a > b ? 1 : 0;
+        const byNumbers = (a : Array<number>, b : Array<number>) : number => {
+            for (let i = 0; i < Math.min( a.length, b.length ); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d != 0) return d; }
+            return a.length - b.length;
+        };
+        let cls = order( base, byText );
+        const classOf = (k : number) : number => cls.get( k ) ?? 0;
+        const apart = () => split.every( ([, g]) => new Set( g.map( classOf ) ).size == g.length );
+        for (let count = new Set( cls.values() ).size; !apart(); ) {
+            // its own class first, so a round only splits classes and never reorders two it has told apart
+            cls = order( adjacent.map( (around, k) => [classOf( k ), ...Array.from( around, classOf ).sort( (a, b) => a - b )] ), byNumbers );
+            const next = new Set( cls.values() ).size;
+            if (next == count) break;
+            count = next;
+        }
+        // each face's area and centroid, by face
+        const shape = new Map<number, Array<number>>();
+        centroid.forEach( (c, k) => { const a = Number( area[k] ); shape.set( k, [-a, ...c.map( x => a > 0 ? x / a : 0 )] ); } );
+        const out = base.slice();
+        for (const [name, g] of split) {
+            // Then, among pieces no class tells apart (mirror images), by decreasing area, then by centroid (x, y, z).
+            // Areas, or centroids along an axis, that agree to PIECE_TIE are tied, so that two equal pieces (equal up to
+            // the mesh and the last bits of a sum) fall to the next key; the centroid's tolerance is relative to the
+            // face's size (the square root of its area).
+            const key = (k : number) : Array<number> => shape.get( k ) ?? [0, 0, 0, 0];
+            const size = Math.sqrt( g.reduce( (s, k) => s - (key( k )[0] ?? 0), 0 ) );
+            g.sort( (p, q) => {
+                if (classOf( p ) != classOf( q )) return classOf( p ) - classOf( q );
+                const a = key( p ), b = key( q );
+                for (let i = 0; i < 4; i++) {
+                    const x = a[i] ?? 0, y = b[i] ?? 0;
+                    if (Math.abs( x - y ) > PIECE_TIE * (i == 0 ? Math.max( Math.abs( x ), Math.abs( y ) ) : size)) return x - y;
+                }
+                return p - q;
+            } );
+            g.forEach( (k, j) => { out[k] = name + "#" + String( j + 1 ); } );
         }
         return out;
     }
 
-    // to 9 significant digits: orders by value, not by the last bits of a sum
+    // to 9 significant digits, for the verdict's details
     private static round( x : number ) : number {
         return x == 0 ? 0 : Number( x.toPrecision( 9 ) );
     }

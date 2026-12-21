@@ -211,7 +211,7 @@ describe("Extrusion of profiles (#85)", function () {
 		});
 	});
 
-	it('builds a worm of a 60-cubic tooth outline turned 1375 degrees, with its print mesh, in seconds (#117)', function () {
+	it('builds a worm of a 60-cubic tooth outline turned 1375 degrees, with its print mesh, in seconds (#117) @slow', function () {
 		var w = wormProfile(), pts = w.pts, segs = w.segs, area = w.area;
 		var t = Date.now();
 		var r = evaluate({ x : { type : 'profile/extrude', in : { profile : { outer : { kind : 'path', start : pts[0].p, segments : segs }, holes : [] }, height : 24, twist : 1375 } } }, { mesh : 'print' });

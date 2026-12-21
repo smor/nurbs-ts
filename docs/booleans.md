@@ -60,7 +60,12 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      interpolation takes the short way across periodic seams.
    * **Run to the edge.** A branch that leaves a face through one of its edges gets an exact end vertex there.
      It is found by Newton's method on that edge's isocurve against the other surface. The branch on the
-     neighbouring face computes the same point from its side, and the two ends are joined.
+     neighbouring face computes the same point from its side, and the two ends are joined. The vertex is the nearest
+     crossing ahead of the end, where the branch runs on, never one behind it (unless it lies within a fiftieth of the
+     search's reach, where it moves the end in place). A branch shorter than about two steps (a slot's rounded end
+     crossing a window's rounded corner on the batten bracket at alpha 144 and 145, 0.8 mm traced in one step of
+     0.9 mm, #284) can have the side it started from nearer its far end than the side it runs out at; put there, its
+     far end folded the branch back onto itself, and the copy cut the slot's face a second time.
      An edge that lies on the other surface (the two faces touch along it) has no crossing for Newton to find: every
      point of it is one, and the system is singular, exactly or to rounding (where Newton can "converge" anywhere
      along the edge: at 2.7 rad on the turned saddle of the test, 0.19 from the right point). This is decided by the
@@ -73,7 +78,7 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
      The ~167 groove's side face and the cone placed at its start are the case: the cutter's slanted side and the
      cone's are one line, so the side face's start edge is a generator of the cone. Without this, the branch's end
      went to the groove's corner, behind its other end, and the solid closed only by luck; with ends behind the branch
-     refused (#436, reverted by #447), the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
+     refused (#436) and nothing else, the branch stopped 0.02 mm short of the edge and the union was open. A branch that is the edge itself (the two faces along it) ends where
      the edge does, as before.
    * **Split at seams.** Wherever a branch crosses the seam of a periodic face, insert an exact vertex there. It is
      found by Newton's method on the isocurve at the seam against the other surface. A segment with an end at a pole
@@ -117,6 +122,15 @@ textbook account is Hoffmann, *Geometric and Solid Modeling* (1989), ch. 4 and 7
    * If both answers agree, the region is not on the boundary of the result, and it is dropped.
    * Otherwise it is kept, facing the side where the expression is false.
 
+   * The regions kept on one face that meet along a cut, facing the same way, are one face of the result
+     (`BrepBoolean.joinKept`, #556). The cut is no edge there: the face goes on across it, on the same surface, and
+     the material is on the same side of the face on both sides of it, so the face that made the cut is not kept along
+     it. 507's wheel (a disc less a ring less six spokes) cut each cap into 19 pieces along the ring's and the spokes'
+     outlines; each cap is now one face with six holes, and its name has no `#k`. The solid is the same (its volume,
+     and closed as before), but the joined face is triangulated as one, so its view mesh changes: the wheel's goes from
+     650 triangles to 574. Pieces of one face that are apart, or meet only facing opposite ways, stay pieces (`#1`,
+     `#2`, ...).
+
    This handles any expression over any number of solids in one pass. `union`, `intersection` and `difference` are
    one-line wrappers, and the mug is `(body || handle) && !cavity`.
 
@@ -145,12 +159,24 @@ matter:
 
 * an operand whose box the group misses is outside; one whose mesh comes nowhere near the group (within both
   meshes' distance from their exact faces) is inside or outside, by its mesh; any other is undecided;
-* the group is kept when some choice of the undecided operands makes L matter, or makes an undecided operand matter.
-  The second case keeps a face that coincides with another operand's (the hub cylinders of windows cut one after
-  another all lie on one cylinder), which the Boolean splits along that operand's edges too;
-* two faces whose boxes of kept triangles miss are not intersected.
+* the group is kept when some choice of the undecided operands makes L matter, or makes an undecided operand after L
+  matter. The second case keeps a face that coincides with a later operand's (the hub cylinders of windows cut one
+  after another all lie on one cylinder): the first of the solids sharing a region keeps it, so the Boolean splits that
+  face along the later operand's edges too. A later operand never keeps a shared region, so no earlier one's edges are
+  needed on its face (#531);
+* a kept triangle that lies on one face of an earlier operand (its corners, two points along each side and its centre
+  on that face) is not the face's own: that operand, or an earlier one, keeps every region there. One face, and points
+  inside: corners on two operands, or around a hole, a notch or the dent of a star-shaped outline, would leave a gap
+  where the face is alone;
+* two faces whose boxes of kept triangles miss are not intersected, and neither are two faces when one of them comes
+  near the other only with triangles that are not its own, unless the other is a face of an operand it lies on (whose
+  edges along it are the branch). Its branch with the other face lies on the earlier operand's branch with that face,
+  which is found, since the earlier operand is split wherever the later one matters.
 
-The expression is read as a truth table, so this runs for up to 16 operands. `report.facePairs` counts the pairs
+Up to 16 operands, the expression is read as a truth table; with more, it is asked for each choice of the undecided
+operands. Until #556, the active zones were dropped past 16 operands, every pair of faces was intersected, and the
+pieces of a face depended on operands far from it: 507's wheel united with 9 boxes far away had its caps in 25
+pieces instead of 19 (six more at the spokes' tips, beyond the ring), and took twice the time. `report.facePairs` counts the pairs
 intersected and skipped. On 507's six windows cut one after another from a disc (#66), the faces of different windows
 are no longer paired:
 
@@ -160,9 +186,37 @@ are no longer paired:
 | 4 | 110 (238) | 4.5 s (7.4 s) |
 | 6 | 219 (531) | 7.9 s (18.2 s) |
 
-The result is unchanged: the same triangles, closed, the same volume, and the same mesh hashes. The pairs still grow
+The result is unchanged: the same triangles, closed, the same volume, and the same mesh hashes. The pairs still grew
 faster than the windows because the hubs coincide: each window's hub cylinder lies on all the others, so their faces
-stay paired. 507's flywheel (fixture A: bored disc, six windows and a pin) builds in 3.3 s.
+stayed paired. 507's flywheel (fixture A: bored disc, six windows and a pin) builds in 3.3 s.
+
+Since #531 a later window's hub, which lies on the first window's, is no longer split along the other windows, nor
+intersected with faces of other operands (the hubs with each other included): the pairs grow with the windows (a fresh
+graph, cloud, 4 cores):
+
+| Windows | pairs intersected (before #531) | time (before #531) |
+|---|---|---|
+| 1 | 14 (14) | 0.9 s (0.8 s) |
+| 2 | 26 (37) | 1.5 s (1.9 s) |
+| 4 | 49 (110) | 2.4 s (4.0 s) |
+| 6 | 73 (219) | 4.2 s (8.5 s) |
+
+`test/test507.cjs` holds the pairs to at most 15 per window (#537) and six windows to at most 1.25 times six times
+one (#531; about 4.5 times, 10 times before). A good part of what is left is the test of the triangles that
+lie on an earlier operand's face (corners, two points along each side, centre, each projected onto that face).
+
+Since #535 a face keeps its kept triangles in up to four groups (the triangles' tree cut at depth 2), each with its box
+and its triangles, and two faces pair only where two of their triangles may come within both operands' margins: the
+separating-axis test of two triangles (Gottschalk, Lin and Manocha, SIGGRAPH 1996), conservative, after their boxes
+meet. The flat sides of two neighbouring windows' sectors are slanted planes whose boxes meet but whose triangles stay
+a window's gap apart: their 4 pairs (60 before #531) gave only curves on the z axis, outside both faces, and are no
+longer intersected. Six windows intersect 50 pairs (73 after #531), about a tenth faster; the meshes are the same byte
+for byte, only the recorded curve counts of five D outputs drop (`test/fixtures/boolean-baseline.json`). The branches that
+were found twice, once from the first hub and again from a later one lying on it, are found once, so the meshes of 8 of
+the 18 Boolean outputs in `test/fixtures/boolean-baseline.json` moved (507's A and D documents): all closed, their
+volumes within 6e-7 of the recorded ones. With them, `export-open/R-lever-on-bored-ring` moved in the engine and wire
+baselines: the same exact volume (5230.07, `Graph.massProperties`), its bore meshed with fewer cuts, so its mesh volume
+moved from 5237.54 to 5239.56.
 
 ## Rolling-ball fillets
 
@@ -611,6 +665,16 @@ parts sharing a face. Three things make them work.
   both samples lie on the same exact line, and only one of them is kept. Test `testBattenBracketBoolean.cjs`, fault 2:
   the bracket's profile less its window and four holes closes at t from 2 to 8, kd = 0.4, rw = 2, L = 50 and 60, with
   its exact volume against the closed form to 1e-6.
+* **A branch just beside a straight edge (#284).** A branch that runs along another one on the same face cuts that
+  face once (two coincident faces crossing a third). "Along" allowed each point 5% of the other's segment, for the arc
+  between its samples. An edge of a solid made from a shell is the image of the straight segment between its samples
+  in its face's parameters, so the arc's way off its chord is known there: the distance from the chord's middle to the
+  image of the parameters' middle, which is nothing on a straight edge. Against such an edge a point now gets only that
+  (plus the snapping distance). On the batten bracket at alpha 137 the slot's rounded end passes the window's corner's
+  tangent line by 1.7e-3 mm: its branches with the corner, 0.13 mm long, lay within 5% of the straight edge between the
+  corner and the window's side on the brace, counted as running along it, and the corner's face was not cut where the
+  slot's faces were. Test `testBattenBracketBoolean.cjs`, fault 3: the profile less its window, slot and end corners
+  closes at alpha 90 to 150, with its exact volume against the closed form to 1e-6.
 * **Short runs along an edge (#120).** Three pockets along an arc, each overlapping the next: where the third one's
   floor meets the first one's side, two corners (the second's and the third's edges crossing that side) lie close
   together, and the branch of the first one's side with the third one's floor has a run of two points between them,
@@ -699,6 +763,16 @@ The result is `proven` only when nothing is unresolved and nothing was missed. C
 have wide cones however small they get, so pairs may be split 8 times by default. A cell already less than half the
 size of the other is not split again; the other one is, until the boxes part.
 
+A cell is computed once (#488). Its box is made with it, its normal cone only when a pair needs it, since most pairs
+part by their boxes alone. Its four children are kept, and the cells of a surface are kept with the surface (a weak
+map keyed by the surface, then by the cell's bounds), so the pairs of faces of one Boolean that share a surface share
+its cells. Splits are halves of the grid's cells, so the counts are exactly those of computing every cell again; on
+the vine column the certificate went from 98 s to 15 s on one machine (the cloud's), with the same counts on every pair
+of the editor's samples and of the reference models below. The cells live as long as the surface object, and a cell
+whose boxes always part keeps its Bézier nets until then (4,296 cells on the vine column). The cache assumes that a
+`NurbsSurfaceData` is never changed in place: one changed after a certificate would get the old boxes and cones back,
+and could be proven wrongly. Make a new surface instead.
+
 With `certify: true`, `BrepBoolean` runs the check on every pair of faces whose boxes meet, and reports
 `report.certificate`: the pairs, how many are proven, and the others with their counts. A model document with
 `certify: true` passes it on, and its verdict notes either that every intersection is proven complete or how many
@@ -776,6 +850,17 @@ parts joined), is [exact-booleans.md](exact-booleans.md).
   `certify: true` (a Boolean option, or a model document's flag) runs `IntersectionCertificate.check` (below) on
   every pair of faces that meet. It is off by default because it costs a fraction of a second per pair. Pairs it
   leaves unresolved, near tangency, are where a missed loop could still hide.
+* **An edge whose chord crosses a face its exact curve misses (#284).** The faces of a solid made from a shell are
+  trimmed by the polyline of their edges' samples in their parameters, and the face's boundary between two samples is
+  the image of that chord. Where another face passes between a curved edge and its chord, the two disagree. On the
+  batten bracket at alpha 144 (the full sample of PR #285, defaults otherwise), the slot's top meets its rounded end
+  along an edge sampled every 0.44 mm, 0.009 mm off its chords, and that edge passes 0.004 mm outside the rim of
+  screw J's countersink top: the chord crosses the top, the exact edge does not. The chord's point, kept where
+  Newton's method on the three faces finds their meeting point outside the top's face, became a corner on the top,
+  and the top was not cut there, so the part opens. Dropping that point instead leaves the stretch of the slot's top
+  between the chord and the exact edge, where the countersink's side crosses it, outside the top's trims, so the
+  part opens all the same. It needs a face's boundary that follows its exact edge, not its chords. 143.5, 143.8,
+  144.2 and 144.5 close, and so does every whole degree from 90 to 150 but 144.
 * **Small loops** are found from collinear normal points. The normal cones that select their candidate cells are
   sampled; the certificate's cones are rigorous, and could replace them.
 * **Every face is trimmed NURBS.** Blends and corner patches are faces like the operands' faces: `cornerUV` gives

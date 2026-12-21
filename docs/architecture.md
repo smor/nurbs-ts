@@ -117,15 +117,31 @@ viewer (`scripts/check-page/scene-viewer.mjs`, which proves that a scene needs n
 oracle (`test/support/editorSplit.cjs`, never shipped). `npm run layers` refuses any other.
 
 Its interface is plain data, both ways: parts as typed arrays (positions, normals, triangles, face names, per-vertex
-colours), looks and materials as values, lines and points, labels, previewed values, a camera as numbers; it answers
+colours), looks and materials as values, lines and points, previewed values, a camera as numbers; it answers
 with plain data too (a pick as a face name, a piece, a previewed value or a triangle and a point; a sphere or a box; a
 picture as RGBA bytes). No three.js object crosses it (`packages/draw-three/test/testDrawNode.cjs` checks the exported
 types), so that another drawing adapter could take the same values. It has two entry points: `createDrawing`, the
-editor's view (the solid with its looks, the shelf, the previews, labels, a render on change), and `createStage`, the
+editor's view (the solid with its looks, the shelf, the previews, a render on change; since #650 the shelf's labels are
+the overlay layer's, below), and `createStage`, the
 viewer's and the playground's (surfaces with the viewer's studio, zebra and isophote shadings or a clear-coated
 material, lines and points, a light that follows the camera or a sun with soft shadows on a floor, a frame drawn every
 frame). Both were moved from the apps as they were: the apps' pictures are main's to the pixel
 (`test/testAppsDraw.cjs` holds each app's real build to a frozen copy of main's drawing).
+
+**Exact curves (#255).** A previewed curve whose value has an exact form (`WireValues.exact`: degree, knots, points,
+weights) is no longer drawn from its polyline. The adapter cuts it into rational Bézier spans
+(`packages/draw-three/src/Spans.ts`, knot insertion after Piegl and Tiller), puts their homogeneous control points in a
+float texture, and draws each segment as an instance of three's wide-line quad whose two ends the vertex shader
+evaluates on the span (`Curves.ts`, de Casteljau); width, caps, colour and the hidden copy stay three's `LineMaterial`.
+Before each render the segments are planned again for the camera: a span's pieces off the screen are left out, and
+each piece takes the number of steps that Zheng and Sederberg's bound (ACM TOG 19(1), 2000) proves within a quarter of
+a device pixel of the projected curve, so a circle stays round at any zoom (`testDrawCurves.cjs`: 1x to 1,000x). The
+pick reads the planned segments, evaluated in double precision. Limits: a function curve, a curve of degree over 11,
+or one whose knots are not clamped is drawn by its polyline as before; the solid's own edges, the viewer's and the
+playground's lines (`createStage`) still draw polylines; WebGL 2 only (no WebGPU path yet). The GPU evaluates in
+single precision about the centre of the curve's control points: past about 10,000x on a curve tens of millimetres
+long, the segments' ends can wander by a fraction of a pixel (the pixel test stops at 1,000x). A piece still too big
+after 24 halvings (in practice one crossing the eye's plane) takes 256 segments and is not held to the quarter pixel.
 
 What each app keeps: its framing (`editor/fit.ts`, `viewer/frame.ts`, `playground/frame.ts`: the camera's numbers are
 the app's choice, computed to the bit as before), the meaning of a hover or a pick (the viewer maps a picked triangle to
@@ -137,6 +153,142 @@ from the origin; picking by a ray against the drawn triangles, on the main threa
 owner's decision of 2026-12-15 on #195: they come after a UI/UX pass on how an app offers them). What moved to #389
 (milestone 5, the exact view): the WebGPU renderer, TSL shaders, batching, eye-relative drawing, and GPU-id or BVH
 picking. Add-ons will plug into this plain-data interface, per #390.
+
+**Exact shading (#256).** A part handed to `createDrawing` with its exact data (#254: each corner's (u, v), each
+triangle's B-rep face and the faces' NURBS surfaces, `DrawPart.exact`) is shaded with its exact normal at every pixel.
+`Patches.ts` cuts each face's surface into rational Bézier patches (every inner knot raised to full multiplicity in one
+pass, Piegl and Tiller A5.6) and packs them into three float textures (control points about the part's centre, faces, knots); the
+fragment shader (`ExactSurface.ts`) finds the patch under the pixel's interpolated (u, v), evaluates it with its first
+and second derivatives, and takes the unit normal of S_u x S_v, turned to the eye, and the mean curvature. The lit
+materials get it after three.js's own normal (and after a look's own change of the shader); the view keeps its exact
+uniforms, its analysis material and the plain material's exact copy for its whole life, so a new part changes only
+the uniforms' values there (a part's looks still get new materials, compiled again, as before #256); `Drawing.shading` also offers reflection lines (`zebra`), the mean
+curvature (`curvature`: red where the part bulges, blue where it is hollow) and three data pictures for tests
+(`normals`, `parameters`, `faces`, read with `toImage`). `testDrawExact.cjs` holds the drawn normal of every pixel inside
+a face to the kernel's within 0.1 degree at 1x and 50x (measured: 0.008 degree, against 8.9 degrees for the mesh normals
+on the G2 fillets), the zebra to the kernel's stripes and the curvature colour to the kernel's sign; it also holds the lit
+picture, with and without a painted band, to the same part meshed far finer (at 1x, 31 pixels off by more than 8
+levels on the G2 box against 368 with the mesh normals); `testPatches.cjs`
+holds the packed patches' point, normal and curvatures to the kernel's on every face.
+
+In the editor, the view scene of the shown part carries the exact part (the quality profile's `meshes.brep`, which the
+editor's view turns on) and the solid is shaded from it once the view mesh arrives; a menu over the 3D view picks
+Studio, Zebra or Curvature (`testEditorShading.cjs`). The analysis mesh drawn before the view mesh has no exact data:
+the zebra then follows its mesh normals, and a chosen curvature is drawn lit until the view mesh arrives (a part with no
+exact surfaces at all, a lattice or an open result, stays lit, with a note saying its curvature is not measured).
+The shelf's pieces stay lit by their mesh normals (no menu there), and the GPU preview draws in its own way (#497).
+
+Known limits: WebGL 2 only (no WebGPU,
+#389); single-precision control points, so the curvature is good to about 0.002 per mm (the curvature view's full colour
+is 0.1 per mm) and the normal to a hundredth of a degree; a face of degree above 7 in either direction, with unclamped
+or decreasing knots or a weight not above 0, keeps its mesh normals (`PATCH_MAX_DEGREE`); so do the pixels at a pole or
+within a thousandth of a collapsed edge, and a patch a thousand times longer than it is wide (`EXACT_POLE_SINE2`,
+`EXACT_POLE_RATIO2` in `Tolerances.ts`), and in the curvature view all these pixels show the white of a flat surface,
+not a measured curvature (the shader has none to show there); the surface is evaluated at the (u, v) interpolated across the mesh's
+triangle, not where the pixel's ray meets it, so the normal drawn is that of a point a little off the pixel (measured
+by `testDrawExact.cjs`: up to 3.7 px at 1x on the tulip lamp's stem, where the interpolation runs along the stem, and
+11 px at 50x on the G2 box, mostly the mesh's own chordal gap), and its rate of change can step at triangle edges (the exact way:
+a few Newton steps of the ray against the patch from the interpolated (u, v)); the silhouette is
+still the mesh's (a pixel or two along it can show the surface from behind, where the normal is turned to the eye); a
+crack of the display mesh narrower than a pixel still shows through the antialiasing, as before.
+
+## View adapters and the overlay layer (#650)
+
+The editor's 3D view is drawn through one interface, `ViewAdapter` (`packages/draw-three/src/ViewAdapter.ts`, types
+only): an adapter draws the view its own way and answers with plain data, its camera (`camera`, `project` a model point
+to the view's pixels, `size`, `onFrame` after each picture), its pick under a pixel (`pick`, `unlight`) and what it can
+draw (`capabilities`: the shadings it offers, what its pick can name, the shelf, the previews). The interface sits in
+the drawing package because the editor, the viewer and the check pages all reach it already, and the adapters that
+draw (main's mesh, the rays next) live there; its file imports no three.js, so a reader of the types pulls no renderer.
+
+The first adapter is main's mesh view: `meshAdapter( createDrawing( … ) )` (`MeshAdapter.ts`) answers from the drawing
+itself, which is unchanged but for two things: it reports `project`, computed as three's CSS2DRenderer computed a
+label's place (the same steps and precision, so the labels keep their subpixel), and it no longer draws the shelf's
+labels. Its pictures stay main's: `testAppsDraw.cjs` and `testDrawThree.cjs` hold them to the frozen copy of main's
+drawing, the shelf's labels included (the same boxes and transform strings as main's), and its pick names the same face,
+piece or value as main's at every pixel of their grids.
+
+The **overlay layer** (`editor/overlay/`) is the HTML laid over the view, independent of any canvas: the shelf's labels
+(`labels.ts`, placed from the active adapter's projection after each of its frames), the hover (`hover.ts`, which asks
+the adapter's pick for the card under the pointer), and the "View" menu (`ViewMenu.tsx`): the ways of drawing the view
+the machine offers (Mesh, and Rays since slice 2; Auto comes with a later slice of #650) and what the active one can draw. The
+shading menu offers the active adapter's shadings only. The labels' layer sits inside `.view3d .viewport`, after the
+adapters' canvases (the check page's pictures of the 3D view include it); the menus, notes, badge and cards sit beside
+it in `.view3d`. `npm run layers` holds the overlay to the interface: a file there imports its own folder, `react`, and
+the drawing package's types alone (docs/packages.md). `testViewAdapter.cjs` drives the overlay through a stub adapter
+and through the mesh adapter (a label's anchor on its point's projection, computed by the spec from the camera's
+numbers, to half a pixel), and `testEditorView.cjs` reads the editor's menu, hover and labels.
+
+**Rays** (#650, slice 2). A part whose operands all have a formula (boxes, cylinders, the catalogue's cone, prisms, and
+their unions, intersections and differences: `Model.previewTree`) is drawn by casting one ray per pixel against the
+formulas, with no mesh (S. D. Roth, "Ray casting for modeling solids", CGIP 18(2), 1982). The kernel writes the program
+and its numbers (`RayPlans.plan` in `src/model/RayPlans.ts`, from the packed numbers `Canonical.insidePacked` and
+`Canonical.hits` read): along a ray, every crossing of every operand's boundary is found by formula (a box's slabs, a
+quadric for a cylinder's or a cone's side, discs for their caps, lines and circles for a prism's sides and rounded
+corners), the crossings are sorted and grouped by one rule: crossings within a hair of the group's first
+(`RAY_HAIR_ABS` + `RAY_HAIR_REL` · t: 0.0021 mm at 100 mm, 0.0201 mm at 1,000 mm) are one when they come from
+different operands (a face two operands share) or from the same face of one operand (a root found twice), and never
+when they are two different faces of one operand (an operand's own plate, however thin, stays); a crossing whose normal
+vanishes (a cone's apex) names the point only when no other of its group can, the point then facing the eye; and the part's Boolean expression is read between crossings,
+never on one; the first crossing where the ray enters the part is its point, named by the operand's face
+(`RayPlan.faces`, the built part's persistent names). `RayPlans.trace`, `inside` and `length` are the same steps in
+TypeScript, read from the plan's float32 numbers but computed in float64: the tests cast their rays without a GPU, and
+the shader, which computes in float32, is held to them ray for ray (`testRayDraw.cjs`: within 0.001 mm off the edges;
+0.00005 mm measured on SwiftShader). A crossing a hair past a face's rim is still taken (`RAY_RIM`), so that a ray
+through the rim between two faces leaves no pinhole, and a round's side is solved from the ray's point nearest its middle
+(Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
+its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
+plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
+where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
+link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
+that changes sizes alone changes uniforms only. `testRayPlans.cjs` holds every crossing of each kind of shape to its
+boundary, the first point kept along 2,000 rays to the built part's first crossing within 0.05 mm on the face the built
+part names there (the wall bracket and the batten bracket at five settings), and the volume by rays to within 0.2 % of
+the exact one; `testRayDraw.cjs` draws the same parts in Chrome and holds the ray picture to the built part's view mesh
+(at most 1 % of the part's pixels differ, all within 2 px of an edge).
+
+The **Rays adapter** (`raysAdapter( drawing, host, options )`, `packages/draw-three/src/RaysAdapter.ts`) is the View
+menu's "Rays". It lays a ray view's canvas over main's mesh drawing, which it keeps: the drawing turns the camera and is
+what the overlay's labels are placed from, and the rays repaint after each of its frames that moved the camera or the
+size. The editor gives it the plan of the part the mesh shows, the last exact result of the one solid that built
+(`editor/rays.ts`, `RaysFeed`: `Graph.previewTree` of the document that result was built from, kept as the result
+arrives, then `RayPlans.plan`), never the values being dragged (a drag keeps the GPU preview, #497); after a failed edit
+both views keep the last part built, and Rays chosen later draws that part, planned before the adapter is made active. The
+mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
+in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
+`WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
+llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
+operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
+drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it (a picture
+being finished when the context goes is never shown, no plan is made or refused while the device's limit is unknown,
+and once the context is restored, after three's own handler, the programs are compiled anew and the canvas is shown only
+with the part drawn), when a
+plan's shader does not compile (the note quotes the driver's first line), and while a new tree's program compiles (the
+rays' canvas stays hidden until its first picture is drawn). A theme change gives the rays its colours
+(`RaysAdapter.colors`). Choosing Rays sets
+the shading to Studio, its one shading. `testRaysAdapter.cjs` reads these on SwiftShader (the screenshot while the shader
+compiles is the mesh's; the rays' pick names the mesh's face at every pixel of a 32 by 24 grid off the outline; a
+context lost at the first picture's fence, with the rays drawn, or while a shader compiles, then restored),
+`testEditorRays.cjs` what the editor gives the adapter (after a failed edit, after the shelf, while the limit is unknown), and
+`testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
+1 s).
+
+Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
+environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
+pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
+thinner than the hair left between two operands (a cut 0.01 mm short of a face, seen from 1,000 mm) is taken as their
+shared face, as float32 cannot tell it from one (the same plate is drawn from 100 mm); a part's numbers must fit
+the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray may
+cross its operands at most 128 times (`RAY_MAX_HITS`); revolutions, extrusions, tubes, polyhedra and sketches come
+with slice 3. Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
+the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
+(no watchdog on the first picture's time yet).
+
+Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,
+and the overlay is the editor's own folder until a second app takes it (it then moves to a package); the GPU preview
+(#497, `editor/gpuPreview.ts`) is still laid over the drawing by the editor, not offered as an adapter (#650, slice 2).
 
 ## Where to start reading
 
@@ -154,6 +306,7 @@ picking. Add-ons will plug into this plain-data interface, per #390.
 | Vertex blends | `src/solid/FilletCorner.ts` |
 | Meshes, fabrication checks | `src/solid/TriMesh.ts`, `src/solid/Makeable.ts` |
 | Mass properties, clearance, mechanism measurements | `src/solid/MassProperties.ts`, `src/solid/Clearance.ts`, [mechanics.md](mechanics.md) |
+| Proven grid density of a rational Bézier patch, half a pixel in object space (#251) | `src/eval/GridDensity.ts`, [research/exact-view.md](research/exact-view.md#grid-density-251) |
 | Point in a face's trims (exact, flat arrays for the GPU) | `src/solid/PointInFace.ts`, [booleans.md](booleans.md#point-in-face) |
 | Display data | `src/view/Inspect.ts` |
 | Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |

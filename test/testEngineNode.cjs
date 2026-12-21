@@ -43,7 +43,7 @@ describe("Node script (examples/engine.mjs)", function () {
 	var tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'engine-node-'));
 	after(function () { fs.rmSync(tmp, { recursive : true, force : true }); });
 
-	it("gives each of the 3 outputs of 507 A the digests, volume, verdict, reasons and looks the editor received", async function () {
+	it("gives each of the 3 outputs of 507 A the digests, volume, verdict, reasons and looks the editor received @slow", async function () {
 		var file = 'test/fixtures/507/A-pin-overhanging-window.graph.json';
 		var got = await records([file]);
 		Object.keys(got).sort().should.eql(['flywheel', 'flywheel-overlap', 'wheel']);
@@ -55,14 +55,14 @@ describe("Node script (examples/engine.mjs)", function () {
 		got.flywheel.view.should.not.equal(got.flywheel.analysis);
 	});
 
-	it("gives the wall bracket (one output) the editor's digests too", async function () {
-		var file = 'editor/samples/wall-bracket.graph.json';
+	it("gives the wall bracket (one output) the editor's digests too @slow", async function () {
+		var file = 'test/fixtures/samples/wall-bracket.graph.json';
 		var got = await records([file]);
 		Object.keys(got).should.eql(['bracket']);
 		sameAsEditor(file, got);
 	});
 
-	it("resolves a component given by path next to the document, as the in-process engine does", async function () {
+	it("resolves a component given by path next to the document, as the in-process engine does @slow", async function () {
 		var file = 'test/fixtures/formats/crank-pair.graph.json';
 		var got = await records([file, '--output', 'flywheel-1']);
 		Object.keys(got).should.eql(['flywheel-1']);
@@ -79,7 +79,7 @@ describe("Node script (examples/engine.mjs)", function () {
 		should.not.exist(got['flywheel-1'].error);
 	});
 
-	it("writes <dir>/<output>.stl with the bytes the in-process engine gives for the same export request", async function () {
+	it("writes <dir>/<output>.stl with the bytes the in-process engine gives for the same export request @slow", async function () {
 		var file = 'test/fixtures/formats/crank.graph.json';
 		var dir = path.join(tmp, 'stl');
 		var got = await records([file, '--output', 'flywheel', '--stl', dir]);

@@ -16,6 +16,21 @@ var ROOT = path.join(__dirname, '..');
 var BRACKET = 'wall-bracket-with-options-switches-a-component';
 var PAGE = '#ffffff';
 
+// a pixel is the part's when its channels spread over CLASS_SPREAD levels (the solid is tinted blue; the page, the grid and
+// the ink lines are neutral grey), else an ink line under CLASS_DARK, else the page
+var CLASS_SPREAD = 6, CLASS_DARK = 128;
+// the names of a drawn part's curved faces: those whose vertex normals are not all one (a flat face's are, to 1e-6)
+var FLAT_NORMALS = 1e-6;
+var curvedFaces = function (spec) {
+	var first = {}, curved = {}, P = spec.part;
+	for (var v = 0; v < P.face.length; v++) {
+		var f = P.face[v], n = [ P.normal[3 * v], P.normal[3 * v + 1], P.normal[3 * v + 2] ];
+		if (first[f] == null) { first[f] = n; continue; }
+		if (Math.abs(n[0] - first[f][0]) > FLAT_NORMALS || Math.abs(n[1] - first[f][1]) > FLAT_NORMALS || Math.abs(n[2] - first[f][2]) > FLAT_NORMALS) curved[f] = true;
+	}
+	return Object.keys(curved).map(function (f) { return P.names[+f]; });
+};
+
 describe('the editor draws as main\'s editor drew (#195)', function () {
 	this.timeout(budget(600000));
 	var dir, png, screens;
@@ -45,7 +60,7 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 		CW.should.equal(W); CH.should.be.within(H - 1, H);
 		(W * H).should.be.above(100 * 100, 'the 3D view has a size');
 
-		var spec = await pages.specOf('editor/samples/wall-bracket.graph.json');
+		var spec = await pages.specOf('test/fixtures/samples/wall-bracket.graph.json');
 		var legacy = pages.bundle('legacy/main.ts', dir, 'legacy', { width : CW, height : CH, background : PAGE });
 		var browser = await chrome.chrome();
 		try {
@@ -54,7 +69,41 @@ describe('the editor draws as main\'s editor drew (#195)', function () {
 			await p.value('window.view.draw(' + JSON.stringify(spec) + ')');
 			var r = await p.send('Page.captureScreenshot', { format : 'png', clip : { x : 0, y : 0, width : CW, height : CH, scale : 1 } });
 			var frozen = png.decode(Buffer.from(r.data, 'base64'));
-			var whole = png.decode(app.png), editor = { width : CW, height : CH, rgba : whole.rgba.subarray(0, 4 * CW * CH) };
+			var whole = png.decode(app.png), editor = { width : CW, height : CH, rgba : Uint8Array.from(whole.rgba.subarray(0, 4 * CW * CH)) };
+			// Since #256 the editor shades its solid from the exact surfaces, which main's drawing did not: on a curved face
+			// (the screw holes) the two differ on purpose, and testDrawExact.cjs holds the exact shading to the kernel. Those
+			// pixels are found by drawing main's picture again with the curved faces painted (a look on their names), and left out
+			// of the rule here (taken as main's), with a margin of one pixel for their antialiased outline; every other pixel
+			// (the flat faces, the grid, the outline, the camera, the lights) must still pass rule (a)
+			var curved = curvedFaces(spec);
+			curved.length.should.equal(2, 'the bracket\'s two screw holes are its curved faces: ' + curved.join(', '));
+			var painted = JSON.parse(JSON.stringify(spec));
+			painted.looks = (painted.looks || []).concat([ { id : 'curved', kind : 'material', values : { color : '#ff00ff', roughness : 1, metalness : 0 }, faces : curved } ]);
+			await p.value('window.view.draw(' + JSON.stringify(painted) + ')');
+			var rp = await p.send('Page.captureScreenshot', { format : 'png', clip : { x : 0, y : 0, width : CW, height : CH, scale : 1 } });
+			var paint = png.decode(Buffer.from(rp.data, 'base64')), masked = 0, on = new Uint8Array(CW * CH);
+			for (var k = 0; k < CW * CH; k++) if (paint.rgba[4 * k] != frozen.rgba[4 * k] || paint.rgba[4 * k + 1] != frozen.rgba[4 * k + 1] || paint.rgba[4 * k + 2] != frozen.rgba[4 * k + 2]) on[k] = 1;
+			// what each pixel shows, read from the real pictures before any is left out: the part (tinted), an ink line or the
+			// page (neutral, dark or light). Inside the curved faces the editor must show what main showed (only the shade of
+			// the part changes there), so a hole drawn at another place or size, or a line lost, still fails
+			var classOf = function (P, k) { var r = P[4 * k], g = P[4 * k + 1], b = P[4 * k + 2], hi = Math.max(r, g, b), lo = Math.min(r, g, b);
+				return hi - lo > CLASS_SPREAD ? 'part' : hi < CLASS_DARK ? 'line' : 'page'; };
+			// (the pixels left out: the curved faces and a margin of one pixel round them, each checked before it is left out)
+			var left = new Uint8Array(CW * CH), coverage = 0;
+			for (var y = 0; y < CH; y++) for (var x = 0; x < CW; x++) {
+				var near = false;
+				for (var dy = -1; dy <= 1 && !near; dy++) for (var dx = -1; dx <= 1 && !near; dx++) { var X = x + dx, Y = y + dy; near = X >= 0 && Y >= 0 && X < CW && Y < CH && on[Y * CW + X] === 1; }
+				if (near) { left[y * CW + x] = 1; if (classOf(editor.rgba, y * CW + x) != classOf(frozen.rgba, y * CW + x)) coverage++; }
+			}
+			coverage.should.equal(0, 'pixels of the curved faces (or one pixel round them) that show the part, a line or the page where main showed another');
+			for (var t = 0; t < CW * CH; t++) {
+				if (left[t] !== 1) continue;
+				var q = 4 * t;
+				for (var c = 0; c < 4; c++) editor.rgba[q + c] = frozen.rgba[q + c];
+				masked++;
+			}
+			masked.should.be.below(0.02 * CW * CH, 'the curved faces cover a small part of the view');
+			console.log('      the editor\'s bracket: ' + masked + ' pixels of its curved faces (exact shading, #256) left out');
 			var rule = png.compareRule(frozen, editor);
 			if (process.env.DRAW_SPEC_OUT) {
 				fs.mkdirSync(process.env.DRAW_SPEC_OUT, { recursive : true });

@@ -1,6 +1,5 @@
 import { ArrayExtensions } from "../core/ArrayExtensions.js";
 import { Binomial } from "../core/Binomial.js";
-import { Constants } from "../core/Constants.js";
 import { Interval, KnotArray, Matrix, NurbsCurveData, NurbsSurfaceData, Point } from "../core/Data.js";
 import { Mat } from "../core/Mat.js";
 import { Vec } from "../core/Vec.js";
@@ -472,6 +471,57 @@ export class Modify {
 
     }
 
+    /**
+     * The rational Bézier patches of a clamped NURBS surface, row u by row u: every interior knot raised to the degree's
+     * multiplicity by knot insertion (Piegl and Tiller, "The NURBS Book", 2nd ed., Springer 1997, section 5.3, Algorithm
+     * A5.5 applied per row, then the patches read off as in Algorithm A5.7's output), so each knot span becomes one
+     * patch of (degreeU + 1) x (degreeV + 1) homogeneous control points that are the surface's own over that span. Knot
+     * insertion is exact in real numbers; in doubles each new point is a convex combination of old ones, so a patch
+     * evaluates to the surface within a few units in the last place. Spans of zero length (repeated knots) give no patch.
+     *
+     * @param surface a surface whose knot vectors are clamped (their first and last degree + 1 knots equal)
+     * @returns the patches, `patches[i][j]` over the i-th u span and the j-th v span
+     */
+    public static decomposeSurfaceIntoBeziers( surface : NurbsSurfaceData ) : Array<Array<NurbsSurfaceData>> {
+        const clamped = ( k : Array<number>, p : number ) => k.slice( 0, p + 1 ).every( x => x == k[0] ) && k.slice( k.length - p - 1 ).every( x => x == k[k.length - 1] );
+        if (!clamped( surface.knotsU, surface.degreeU ) || !clamped( surface.knotsV, surface.degreeV )) throw new Error( "Modify.decomposeSurfaceIntoBeziers: the knot vectors are not clamped" );
+        // the knots to insert so that every interior knot has multiplicity `p`: knots counted equal only when they are
+        // equal (not within a tolerance, as `Analyze.knotMultiplicities` counts them), as the spans below are cut, so that
+        // even a span 1e-11 long gets its own Bézier points
+        const missing = ( k : Array<number>, p : number ) => {
+            const kk = k as Array<number | undefined>, out : Array<number> = [], first = kk[0], last = kk[k.length - 1];
+            for (let i = 0; i < k.length;) {
+                const x = kk[i];
+                let j = i;
+                while (j < k.length && kk[j] === x) j++;
+                if (x !== undefined && x !== first && x !== last) for (let m = j - i; m < p; m++) out.push( x );
+                i = j;
+            }
+            return out;
+        };
+        let s = surface;
+        const mu = missing( s.knotsU, s.degreeU ), mv = missing( s.knotsV, s.degreeV );
+        if (mu.length > 0) s = Modify.surfaceKnotRefine( s, mu, false );
+        if (mv.length > 0) s = Modify.surfaceKnotRefine( s, mv, true );
+        // over the span [k[i], k[i+1]) the nonzero basis functions are N(i - p) ... N(i): once each interior knot has
+        // multiplicity p, those p + 1 points are the span's Bézier points
+        const spans = ( k : Array<number>, p : number ) => {
+            const out : Array<{ i : number, a : number, b : number }> = [];
+            for (let i = p; i < k.length - p - 1; i++) {
+                const kk = k as Array<number | undefined>, a = kk[i], b = kk[i + 1];
+                if (a !== undefined && b !== undefined && a < b) out.push( { i, a, b } );
+            }
+            return out;
+        };
+        const pu = s.degreeU, pv = s.degreeV;
+        return spans( s.knotsU, pu ).map( ( { i, a : u0, b : u1 } ) => spans( s.knotsV, pv ).map( ( { i : j, a : v0, b : v1 } ) => {
+            const ku = [...Vec.rep( pu + 1, u0 ), ...Vec.rep( pu + 1, u1 )];
+            const kv = [...Vec.rep( pv + 1, v0 ), ...Vec.rep( pv + 1, v1 )];
+            const pts = s.controlPoints.slice( i - pu, i + 1 ).map( row => row.slice( j - pv, j + 1 ).map( p => p.slice() ) );
+            return new NurbsSurfaceData( pu, pv, ku, kv, pts );
+        } ) );
+    }
+
     //Insert a collection of knots on a curve
     //
     //Corresponds to Algorithm A5.4 (Piegl & Tiller)
@@ -540,7 +590,10 @@ export class Modify {
                 const ind = k-degree+l;
                 let alfa = knots_post[k+l] - knotsToInsert[j];
 
-                if (Math.abs(alfa) < Constants.EPSILON){
+                // exactly zero only, as Piegl and Tiller's Algorithm A5.4 ("The NURBS Book", 2nd ed., 1997) tests it: a
+                // positive alfa below EPSILON over an equally small denominator is a real weight between knots that
+                // lie close together (#254, a Bézier patch over a span 1e-11 long)
+                if (alfa === 0){
                     controlPoints_post[ind-1] = controlPoints_post[ind];
                 } else {
                     alfa = alfa / (knots_post[k+l] - knots[i-degree+l]);

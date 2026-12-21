@@ -124,7 +124,6 @@ An input value is one of:
 | choice | one of the type's options (`"circular"`) |
 | text | text that is not an expression: edge or face patterns, comma separated (`"box.*\|box.*"`) |
 | function | an expression of the variable `t` (0 to 1) and of number nodes, sampled by the node (`"a + 2 * sin(pi * t)"`); the freeform nodes' radius and coordinates |
-| profile | a half-section, points `"r z; r z; ..."` in millimetres from the base up (`freeform/vessel`); empty for none where the port allows it |
 | points | a closed outline, points `"x, y; x, y, r; ..."` (`freeform/prism`); each value a number or an expression over number nodes, an optional third value rounding that corner |
 | outline | a planar region as JSON, `{ "outer": path, "holes": [path, ...] }` (`profile/extrude`; see Profiles below) |
 | region | a wire from a sketch's closed regions, `"@sk.regions"`: in place of the outline beside it (`profile/extrude`, `profile/revolve`, `profile/sweep`, `freeform/sweep2`; see [Sketches](#sketches)) |
@@ -518,7 +517,8 @@ colours, selects and reports parts by these names, so they are tested on every f
   faces of a result share a name.
 * **What.** The grammar is [docs/model.md, "Persistent names"](model.md): `<feature>.<face>` for a primitive's face,
   behind transforms `<transform>/.../<feature>.<face>`, `round(<face>|<face>)` for a fillet,
-  `corner(<face>|<face>|<face>)` for a corner, and `#1`, `#2`, ... for the pieces of one face a Boolean split.
+  `corner(<face>|<face>|<face>)` for a corner, and `#1`, `#2`, ... for the pieces of one face a Boolean split
+  apart (pieces that meet along a cut are one face, #556).
 * **Through components.** Every feature id of an instance carries the instance's id first ([Components](#components)):
   the connecting rod's bar in `crank2`, moved by `rod2`, is `rod2/crank2/bar/crank2/barShape.+x`. Two instances of one
   component never share a name.

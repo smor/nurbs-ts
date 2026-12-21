@@ -28,7 +28,7 @@ var fs = require('fs');
 var path = require('path');
 
 var ROOT = path.join(__dirname, '..', '..');
-var DIRS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'editor/samples', 'editor/samples/ceramics'];
+var DIRS = ['test/fixtures/507', 'test/fixtures/formats', 'test/fixtures/export-open', 'test/fixtures/samples', 'test/fixtures/samples/ceramics'];
 
 // the one hashing helper: the first 16 hex characters of the SHA-256 of the given byte chunks
 function sha(chunks) {
@@ -146,12 +146,12 @@ async function collect(lib, keys, seen) {
 
 // the records of the shelf fixtures' parts, from one shelf request each: `{ <file> : { replies, parts : { <output> :
 // { analysis, view, verdict, looks } } } }`; `analysis` is the digest of a part, `view` that of its refine part (null when none)
-// `resolve`, when given, is the engine's resolver for components
-async function collectShelf(lib, resolve) {
+// `resolve`, when given, is the engine's resolver for components; `files`, when given, the shelf fixtures to send (all by default)
+async function collectShelf(lib, resolve, files) {
 	var view = lib.EngineClient.local(new lib.Engine({ resolve : resolve })).view(), out = {};
 	for (var i = 0; i < FIXTURES.length; i++) {
 		var f = FIXTURES[i];
-		if (!f.shelf) continue;
+		if (!f.shelf || (files && files.indexOf(f.file) < 0)) continue;
 		var replies = await view.run({ doc : JSON.parse(fs.readFileSync(path.join(ROOT, f.file), 'utf8')), shelf : true });
 		var parts = {};
 		replies.filter(function (r) { return r.kind == 'part'; }).forEach(function (r) {

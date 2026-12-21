@@ -96,6 +96,14 @@ describe("verb.solid.SurfaceIntersect", function(){
 			crossings.length.should.equal(1);
 			Vec.dist(crossings[0].point, R([0.3, 0, 0])).should.be.below(1e-12);
 			Math.abs(crossings[0].t - 0.2 / 0.9).should.be.below(1e-12);
+			// and the branch running into that side ends there, ahead of it (#436 refuses Newton's crossing behind)
+			var ws = [0.19, 0.17, 0.15];
+			var b = { points : ws.map(function (v) { return R([0.3 - v, v, 0]); }), uvA : ws.map(function (v) { return [(0.2 - v) / 0.9, v]; }),
+				uvB : ws.map(function (v) { return [(1.3 - v) / 3, (v + 1) / 3]; }), seamA : [0, 0, 0], seamB : [0, 0, 0], closed : false };
+			var bout = SurfaceIntersect.extendToEdges({ surface : bent }, { surface : plane }, b, 0.3, 1e-10);
+			var m = bout.points.length;
+			Vec.dist(bout.points[m - 1], R([0.3, 0, 0])).should.be.below(1e-12);
+			Math.abs(bout.uvA[m - 1][0] - 0.2 / 0.9).should.be.below(1e-12);
 		});
 	});
 
@@ -277,7 +285,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 		['a counterbore flush with a cylinder\'s end', function(){ return BrepBoolean.difference(C([0,0,0],[0,0,10],5), [C([0,0,5],[0,0,10],2)]); }, P * 25 * 10 - P * 4 * 5],
 		// the meshes' intersection breaks up where both put vertices on the branch: traced again from the pieces
 		['a bore at half a coaxial cap\'s radius', function(){ return BrepBoolean.difference(C([5,5,10],[5,5,15],3), [C([5,5,-1],[5,5,16],1.5)]); }, P * (9 - 2.25) * 5],
-		['a boss and a coaxial bore at half its radius (three solids)', function(){ return BrepBoolean.evaluate([B([0,0,0],[10,10,10]), C([5,5,10],[5,5,15],3), C([5,5,-1],[5,5,16],1.5)], function(f){ return (f[0] || f[1]) && !f[2]; }); }, 1000 + P * 9 * 5 - P * 2.25 * 15],
+		['a boss and a coaxial bore at half its radius (three solids) @slow', function(){ return BrepBoolean.evaluate([B([0,0,0],[10,10,10]), C([5,5,10],[5,5,15],3), C([5,5,-1],[5,5,16],1.5)], function(f){ return (f[0] || f[1]) && !f[2]; }); }, 1000 + P * 9 * 5 - P * 2.25 * 15],
 		// a box's edges lying on a cylinder's caps over a stretch only, where the cylinder pokes out of the box
 		['a cylinder flush with a box\'s top and bottom, wider than it', function(){ return BrepBoolean.union([B([0,0,0],[10,10,10]), C([5,5,0],[5,5,10],6)]); }, 1000 + 10 * (P * 36 - (P * 36 - 4 * 18 * (2 * Math.acos(5 / 6) - Math.sin(2 * Math.acos(5 / 6)))))]
 	];
@@ -310,7 +318,7 @@ describe("verb.solid.BrepBoolean degenerate configurations", function(){
 			res.tangent.forEach(function (c) { c.points.forEach(function (p) { Math.abs(p[0] - R).should.be.below(1e-9); Math.abs(p[1]).should.be.below(side); }); });
 		});
 	});
-	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235)', function(){
+	it('a disc lying on a cylinder, its seam turned every 15° about its centre on the line of contact: no seam crossing placed at the centre, no crossing branch (#235) @slow', function(){
 		// a branch through a disc's centre jumps its angle by half a turn: at the centre (a pole) that angle means
 		// nothing, and no crossing of the disc's seam is placed there (on main, 90° threw and 0° crossed)
 		var R = 12, r = 2.5, cyl = Make.cylindricalSurface([0,0,1], [-1,0,0], [0,0,-5], 10, R);
@@ -763,5 +771,19 @@ describe("verb.recipes.BooleanObjectsRecipe", function(){
 		v.makeable.machine.name.should.be.equal(lib.Makeable.MACHINES.fdm.name);
 		// the wall is the vessel's 3 mm, measured on the mesh
 		v.makeable.wall.p01.should.be.within(2.5, 3.2);
+	});
+});
+
+describe("verb.solid.BrepBoolean coverage of a later face (#531)", function(){
+	it('with certify, every pair of faces that may meet is intersected and certified, even one a later operand alone would skip (#539, review)', function(){
+		// A u (B n C), C far from both: B matters nowhere, so without certify A's pairs with B are skipped; with it,
+		// they are intersected and certified as before #531
+		var A = BrepSolid.box([0, 0, 0], [10, 10, 10], 4), B = BrepSolid.box([5, 5, 5], [15, 15, 15], 4), C = BrepSolid.box([30, 30, 30], [40, 40, 40], 4);
+		var e = function (f) { return f[0] || (f[1] && f[2]); };
+		var r = BrepBoolean.evaluate([A, B, C], e, { certify : true });
+		r.report.facePairs.skipped.should.equal(0);
+		r.report.certificate.pairs.should.equal(r.report.facePairs.intersected);
+		r.report.facePairs.intersected.should.be.above(0);
+		r.report.manifold.closedManifold.should.be.true();
 	});
 });

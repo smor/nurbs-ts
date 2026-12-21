@@ -309,8 +309,7 @@ describe("verb.solid.PointInFace (#253)", function(){
 	});
 
 	it('agrees with the winding number of the exact loops on every face of the trimmed shells of 507\'s fixture Booleans @slow', function(){
-		// (fixture A has four faces whose p-curves are not finite, a defect of ShellBuilder's p-curves at the poles of its
-		// discs, #435: they are refused and listed as skipped, and only they may be)
+		// (a face whose p-curves are not finite is refused and listed as skipped; none may be, below)
 		var dir = path.join(__dirname, 'fixtures', '507');
 		fs.readdirSync(dir).sort().forEach(function(f){
 			checkShell(f.split('.')[0], graphShell(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))));
@@ -322,9 +321,10 @@ describe("verb.solid.PointInFace (#253)", function(){
 			m : { type : 'transform/move', in : { of : '@c', x : 3, y : -2, z : -10 } },
 			d : { type : 'boolean/difference', in : { from : '@b', minus : '@m' } } }, outputs : { s : '@d' } };
 		checkShell('bored block', graphShell(doc, 's'));
-		// exactly the four faces of #435 are skipped: a new refusal fails here
-		rows.filter(function(r){ return r.skipped; }).map(function(r){ return r.fixture + ' ' + r.face; })
-			.should.eql([ 'A-pin-overhanging-window 11', 'A-pin-overhanging-window 12', 'A-pin-overhanging-window 39', 'A-pin-overhanging-window 40' ]);
+		// no face is skipped: a new refusal fails here. Until #556, fixture A's flywheel had four (disc.start cap#12 and
+		// #15, disc.end cap#12 and #16: pieces at the poles of its discs whose p-curves were not finite, #435); its caps
+		// are now one face each (the shell has 31 faces, not 80), and they are checked like every other face
+		rows.filter(function(r){ return r.skipped; }).map(function(r){ return r.fixture + ' ' + r.face; }).should.eql([]);
 	});
 
 	it('splits a rational piece constant in u (or v) nowhere: the quintic side of a square stays one piece', function(){
