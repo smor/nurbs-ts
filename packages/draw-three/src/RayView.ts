@@ -87,8 +87,9 @@ export interface RayView {
      * in each cell at a place drawn from the cell's index (jittered, so that a part's straight edges do not line up with the
      * grid and err the same way all along), each giving how much of it lies in the part (`rayLength`); their sum times a
      * cell's area. A program of its own, compiled once per tree in the background; read back without holding the page (a
-     * fence). Null when the plan has no box, the device cannot draw to float pixels (EXT_color_buffer_float), or a plan of
-     * another tree came before it was measured. (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
+     * fence). Null when the plan has no box, the device cannot draw to float pixels (EXT_color_buffer_float), a plan of
+     * another tree came before it was measured, or a ray met more crossings than its plan's windows hold (its length is not
+     * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
      * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
      */
     volume( n : number ) : Promise<RayVolume | null>;
@@ -198,7 +199,9 @@ void main() {
     hy = ((hy >> ((hy >> 28u) + 4u)) ^ hy) * 277803737u; hy = (hy >> 22u) ^ hy;
     vec2 jitter = vec2( float( hx >> 8u ), float( hy >> 8u ) ) / 16777216.0;
     vec2 xy = mix( uVolMin.xy, uVolMax.xy, (floor( gl_FragCoord.xy ) + jitter) / uVolN );
-    outColor = vec4( rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) ), 0.0, 0.0, 1.0 );
+    // (green: 1 when the ray's crossings outran its plan's windows, its length then unknown)
+    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
+    outColor = vec4( len, gOver ? 1.0 : 0.0, 0.0, 1.0 );
     return;
 #endif
     if (uOutput == 0 && uPick == 0) {
@@ -341,7 +344,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // latest plan given; the float target the grid's lengths are drawn to
     const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 } };
     let volumeProgram : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, ready : Promise<boolean> } | null = null;
-    let latestData : RayData | null = null, volumeTarget : THREE.WebGLRenderTarget | null = null;
+    let latestData : RayData | null = null;
+    // the volume's float targets, by grid size (`volume`)
+    const volumeTargets = new Map<number, THREE.WebGLRenderTarget>();
     const volumeOf = ( data : RayData ) => {
         if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
         volumeProgram?.material.dispose();
@@ -471,9 +476,11 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const now = latestData, b = now.bounds;
             if (b == null) return null;
             setOwn( v.own, now );
-            if (volumeTarget == null || volumeTarget.width != n) {
-                volumeTarget?.dispose();
+            // a target of each size kept (a drag's grid and the exact result's alternate: none is made anew at each switch)
+            let volumeTarget = volumeTargets.get( n );
+            if (volumeTarget == null) {
                 volumeTarget = new THREE.WebGLRenderTarget( n, n, { depthBuffer : false, type : THREE.FloatType, format : THREE.RGBAFormat } );
+                volumeTargets.set( n, volumeTarget );
             }
             box.uVolMin.value.set( b.min[0], b.min[1], b.min[2] );
             box.uVolMax.value.set( b.max[0], b.max[1], b.max[2] );
@@ -490,7 +497,10 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const px = new Float32Array( 4 * n * n );
             await renderer.readRenderTargetPixelsAsync( volumeTarget, 0, 0, n, n, px );
             let sum = 0;
-            for (let i = 0; i < px.length; i += 4) sum += px[i] ?? 0;
+            for (let i = 0; i < px.length; i += 4) {
+                if ((px[i + 1] ?? 0) > 0) return null;
+                sum += px[i] ?? 0;
+            }
             return { volume : sum * ((b.max[0] - b.min[0]) / n) * ((b.max[1] - b.min[1]) / n), n };
         },
         pick( x, y ) {
@@ -528,7 +538,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();
-            volumeTarget?.dispose();
+            for (const t of volumeTargets.values()) t.dispose();
+            volumeTargets.clear();
             pickTarget.dispose();
             renderer.dispose();
             // the context is let go at once, not when the canvas is collected (a browser keeps a few at most)

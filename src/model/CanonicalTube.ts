@@ -240,8 +240,11 @@ function hits( v : ArrayLike<number>, start : number, o : Triple, d : Triple, ou
         const tn = t + Math.max( Math.abs( f.g ) / L, floor ), fn = g( tn );
         if ((fn.g > 0) != (f.g > 0)) {
             // false position, the Illinois way: the end kept twice running has its value halved, so the bracket shrinks
-            // from both sides (each step keeps a change of sign in [a, b])
-            let a = t, b = tn, ga = f.g, gb = fn.g, side = 0, x = (a * gb - b * ga) / (gb - ga);
+            // from both sides (each step keeps a change of sign in [a, b]). The wall lies in the bracket, so neither end is
+            // farther from it than the bracket is long: a value past that (a step's `ahead` bound, up to RAY_UNBOUNDED) is
+            // clamped to it, or the first points would all hug the other end
+            const span = (tn - t) * L, clamp = ( y : number ) => Math.max( -span, Math.min( span, y ) );
+            let a = t, b = tn, ga = clamp( f.g ), gb = clamp( fn.g ), side = 0, x = (a * gb - b * ga) / (gb - ga);
             for (let k = 0; k < TUBE_ILLINOIS; k++) {
                 const gx = g( x ).g;
                 if ((gx > 0) == (ga > 0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }
@@ -390,7 +393,8 @@ for (int k = 0; k < TUBE_STEPS * (TUBE_ILLINOIS + 3); k++) {
     if (phase == 0) { f = gx; phase = 1; }
     else if (phase == 1) {
         fn = gx;
-        if ((fn > 0.0) != (f > 0.0)) { a = t; b = tn; ga = f; gb = fn; side = 0; it = 0; phase = 2; x = (a * gb - b * ga) / (gb - ga); continue; }
+        // (the ends' values clamped to the bracket's length, CanonicalTube.hits)
+        if ((fn > 0.0) != (f > 0.0)) { float span = (tn - t) * L; a = t; b = tn; ga = clamp( f, -span, span ); gb = clamp( fn, -span, span ); side = 0; it = 0; phase = 2; x = (a * gb - b * ga) / (gb - ga); continue; }
         t = tn; f = fn;
     } else if (phase == 2) {
         if ((gx > 0.0) == (ga > 0.0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }

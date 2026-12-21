@@ -417,5 +417,96 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			full.should.equal(0, 'rays whose crossings fill the list (' + plan.hits + ')');
 		});
 	});
+
+	// Review of slice 4 (#650, B1): rays with more crossings than the shader's list keeps (32). A stack of 40 plates, whose
+	// vertical rays cross 80 faces: the volume by rays is theirs, gathered window by window (`RayPlan.windows`), and none
+	// at all (null, never too small) when the plan's windows are cut to one. A plate less a row of 40 slots whose tools
+	// (boxes across the plate) stand above it, seen at a grazing angle: no pixel where the twin meets the plate shows the background.
+	var leafOf = function (sh, i) { return { name : 'l' + i, shape : sh, matrix : lib.Canonical.IDENTITY }; };
+	/** The shader's depth against the twin's at a grazing angle (the slot row's), in mm: twice SHADER_GAP (see the test). */
+	var GRAZING_GAP = 0.002;
+	var PLATES = 40, THICK = 0.5;
+	var stack = function () {
+		var leaves = [];
+		for (var k = 0; k < PLATES; k++) leaves.push({ kind : 'box', min : [-20, -20, k], max : [20, 20, k + THICK] });
+		return lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'union', of : leaves.map(function (_, i) { return i; }) }, parameters : {} }, { maxVectors : vectors - 24 });
+	};
+	it('on a stack of 40 plates (80 crossings a ray), the volume by rays on the GPU is theirs within 0.2 %, and none when the plan has one window @slow', async function () {
+		var plan = stack(), exact = PLATES * 40 * 40 * THICK;
+		plan.windows.should.be.above(2);
+		var r = await page.value('window.rays.volume(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ')');
+		should.exist(r.first, 'the device measured a volume');
+		console.log('      40 plates: ' + r.first.volume.toFixed(1) + ' mm3 by rays, ' + exact + ' exact, ' + (100 * (r.first.volume / exact - 1)).toFixed(4) + ' %');
+		Math.abs(r.first.volume / exact - 1).should.be.below(VOLUME_LIMIT);
+		var one = rawOf(plan);
+		one.key += ' one window';
+		one.glsl = one.glsl.replace(/const int RAY_WINDOWS = \d+;/, 'const int RAY_WINDOWS = 1;');
+		one.glsl.should.containEql('const int RAY_WINDOWS = 1;');
+		var cut = await page.value('window.rays.volume(' + JSON.stringify(one) + ',' + VOLUME_N + ')');
+		should(cut.first).equal(null, 'rays whose crossings outrun the windows give no volume');
+	});
+
+	it('on a plate less a row of 40 slots whose tools stand above it, seen at a grazing angle, no pixel the twin sees the part in shows the background, and the shader\'s point past a full list is the twin\'s @slow', async function () {
+		var leaves = [ { kind : 'box', min : [-100, -10, 0], max : [100, 10, 2] } ];
+		for (var k = 0; k < 40; k++) leaves.push({ kind : 'box', min : [-98 + 5 * k, -12, -1], max : [-97 + 5 * k, 12, 30] });
+		var plan = lib.RayPlans.plan({ leaves : leaves.map(leafOf), form : { op : 'difference', of : [0, { op : 'union', of : leaves.slice(1).map(function (_, i) { return i + 1; }) }] }, parameters : {} }, { maxVectors : vectors - 24 });
+		should(plan.unsupported).equal(undefined);
+		var cam = { position : [-180, 0, 9], target : [60, 0, 0], near : 1, far : 400 };
+		(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+		var leaf = await image('rays', 'leaf'), depth = await image('rays', 'depth'), range = cam.far - cam.near, worst = 0;
+		var sub = function (a, b) { return [ a[0] - b[0], a[1] - b[1], a[2] - b[2] ]; };
+		var dot = function (a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+		var cross = function (a, b) { return [ a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] ]; };
+		var unit = function (a) { var l = Math.sqrt(dot(a, a)); return [ a[0] / l, a[1] / l, a[2] / l ]; };
+		var f = unit(sub(cam.target, cam.position)), r = unit(cross(f, [ 0, 0, 1 ])), u = cross(r, f);
+		var t = Math.tan(FOV_DEGREES * Math.PI / 360), aspect = W / H, all = Object.assign({}, plan, { hits : 1000 });
+		var rayAt = function (x, y) {
+			var nx = (x + 0.5) / W * 2 - 1, ny = 1 - (y + 0.5) / H * 2;
+			var d = unit([0, 1, 2].map(function (c) { return f[c] + nx * t * aspect * r[c] + ny * t * u[c]; }));
+			return { o : [0, 1, 2].map(function (c) { return cam.position[c] + d[c] * cam.near / dot(d, f); }), d : d };
+		};
+		var seen = 0, overflowed = 0, compared = 0, within = 0, background = [];
+		for (var y = 2; y < H - 2; y += 2) for (var x = 2; x < W - 2; x += 6) {
+			var ray = rayAt(x, y), hit = lib.RayPlans.trace(plan, ray.o, ray.d);
+			if (hit == null) continue;
+			// (a pixel by the part's outline may differ by a pixel's width: only those whose 3 x 3 the twin sees the part in)
+			var whole = true;
+			for (var dy = -1; dy <= 1 && whole; dy++) for (var dx = -1; dx <= 1; dx++) { var q = rayAt(x + dx, y + dy); if (lib.RayPlans.trace(plan, q.o, q.d) == null) { whole = false; break; } }
+			if (!whole) continue;
+			seen++;
+			var p = 4 * (y * W + x);
+			if (leaf.data[p + 3] == 0) { background.push([x, y]); continue; }
+			var over = lib.RayPlans.crossings(all, ray.o, ray.d).filter(function (c) { return c.t < hit.t; }).length > plan.hits;
+			if (!over) {
+				var key0 = function (i, j) { var k = 4 * (j * W + i); return leaf.data[k] * 256 + leaf.data[k + 1]; }, flat0 = true;
+				for (var fy = -1; fy <= 1; fy++) for (var fx = -1; fx <= 1; fx++) if (key0(x + fx, y + fy) != key0(x, y)) flat0 = false;
+				if (flat0) {
+					var tw = dot(sub([0, 1, 2].map(function (c) { return ray.o[c] + hit.t * ray.d[c]; }), cam.position), f);
+					var sh = cam.near + range * (depth.data[p] * 65536 + depth.data[p + 1] * 256 + depth.data[p + 2]) / 16777215;
+					within = Math.max(within, Math.abs(sh - tw));
+				}
+				continue;
+			}
+			// past a full list: the shader's point is the twin's (gathered again, not the last group's stand-in), read off the
+			// faces' edges as in the parts above (a 3 x 3 of one face)
+			overflowed++;
+			var key = function (i, j) { var k = 4 * (j * W + i); return leaf.data[k] * 256 + leaf.data[k + 1]; }, flat = true;
+			for (var ey = -1; ey <= 1; ey++) for (var ex = -1; ex <= 1; ex++) if (key(x + ex, y + ey) != key(x, y)) flat = false;
+			if (!flat) continue;
+			compared++;
+			var twin = dot(sub([0, 1, 2].map(function (c) { return ray.o[c] + hit.t * ray.d[c]; }), cam.position), f);
+			var shader = cam.near + range * (depth.data[p] * 65536 + depth.data[p + 1] * 256 + depth.data[p + 2]) / 16777215;
+			worst = Math.max(worst, Math.abs(shader - twin));
+		}
+		console.log('      the slot row: ' + seen + ' pixels where the twin meets the part, ' + overflowed + ' of them past more than ' + plan.hits + ' crossings; ' + background.length + ' show the background; the shader\'s depth past a full list within ' + worst.toFixed(5) + ' mm of the twin\'s at ' + compared + ' of them off the faces\' edges (' + within.toFixed(5) + ' mm at the rays within one list)');
+		overflowed.should.be.above(20, 'rays that overflow the list');
+		compared.should.be.above(10, 'pixels compared past a full list');
+		// at this grazing angle (a slope of about 1 in 27 on the plate's top), the float32 point's error along the plate is
+		// the error across it times 27: the rays within one list differ from the twin by up to 0.0012 mm here (measured), so
+		// past a full list the shader is held to GRAZING_GAP, not to SHADER_GAP (which holds the parts above, seen squarely)
+		worst.should.be.belowOrEqual(GRAZING_GAP);
+		background.length.should.equal(0, 'pixels showing the background (x, y): ' + background.slice(0, 8).join('; '));
+	});
 });
 

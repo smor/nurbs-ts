@@ -17,9 +17,9 @@ order:
   approximate figure while dragging (a 160 grid while dragging, 480 after).
 - The number field's thumb follows the drag (the spike's patch).
 
-## Latency (XV-16), measured by hand on the GPU, not a gate
+## Latency (XV-16), measured by hand on a laptop GPU, not a gate
 
-`tools/exact-view/latency.cjs` drives the real editor at 1280 x 800, device scale 2, on an M5 under Metal, View menu on
+`tools/exact-view/latency.cjs` drives the real editor at 1280 x 800, device scale 2, on a recent laptop GPU, View menu on
 Rays; from a slider's input to the new picture by rays; median of 46 steps (forth and back, the first step left out),
 two passes, the spike's tag (`pages/spike`) and this branch alternated in the same session, 2026-12-21.
 
@@ -54,7 +54,8 @@ All four are within the bar. The way there (same tool, same session conditions):
   JSON, before and after each sketch commit on every sketch document under `editor/samples` and `test/fixtures`: 180 of
   180 identical, both times (the script is not in the repository).
 - `testRayShapes`, `testRaysCoverage`, `testRayPlans`: 184 passing with every number the same as slice 3's for the seven
-  pipes; at 32 crossings, every first point, membership and volume the same, 97 of 97 and 349 of 366.
+  pipes; at 32 crossings, every first point, membership and volume the same, and the coverage unchanged (still every
+  part of the menu and the same outputs of the wider corpus).
 - `testRayDraw`: 29 passing (bent pipe 29 and helix 43 differing pixels, as before; the shader within 0.00004 mm of the
   twin).
 - `testDrawThree -g "same previews again"`: 1 passing; it fails on the code before the fix.
