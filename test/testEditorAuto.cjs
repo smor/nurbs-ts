@@ -141,7 +141,7 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		v.should.equal('mesh', 'slow values from two of three drags: median 90');
 		m.verdict('m').reason.should.match(/drags took 90 ms.*35 ms bar/);
 		for (var j = 0; j < 20; j++) m.sample('m', 10, { drag : 4, measured : true }).kind.should.equal('mesh', 'final');
-		// many short drags judge a part once seven values from two drags or more are in: drags of 2 values each
+		// many short drags judge a part once seven values from three drags or more are in: drags of 2 values each
 		var q = new E.AutoChooser();
 		[38, 39, 40].forEach(function (x) { q.sample('q', x); });
 		q.pending('q').should.equal(true, 'within the band: pending');
