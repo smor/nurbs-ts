@@ -1,0 +1,10 @@
+art-nouveau-vase.graph.json	cold 7144 ms	retouche(h) 6659 ms	verdict unproven
+batten-bracket.graph.json	cold 10892 ms	retouche(L) 10298 ms	verdict unproven
+fern-sprout.graph.json	cold 1117 ms	retouche(a) 1035 ms	verdict unproven
+helix-frames.graph.json	cold 327 ms	retouche(R) 312 ms	verdict buildable
+sketched-plate-chamfer.graph.json	cold 132 ms	retouche(length) 117 ms	verdict buildable
+sketched-plate.graph.json	cold 102 ms	retouche(length) 98 ms	verdict buildable
+support-tv-vivatech.graph.json	cold 13702 ms	retouche(marge_impression) 13190 ms	verdict unproven
+tulip-lamp.graph.json	cold 1715 ms	retouche(h) 1484 ms	verdict unproven
+vine-column.graph.json	cold 3956 ms	retouche(h) 3910 ms	verdict unproven
+wall-bracket.graph.json	cold 1593 ms	retouche(width) 1471 ms	verdict unproven

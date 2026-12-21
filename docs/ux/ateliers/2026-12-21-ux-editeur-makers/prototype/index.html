@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Prototype : fabriquer un objet</title>
+<meta name="claude:search" content="Prototype cliquable d'un éditeur 3D pour débutants : une galerie d'objets à fabriquer, puis un porte-clés à son prénom ou un vase qu'on règle en tirant des poignées. Un verdict dit si l'objet est prêt à imprimer. Maquette de test utilisateur, façon Tinkercad simplifié.">
+<style>
+/* Prototype cliquable des écrans E1 (accueil) et E2 (Jouer) de l'atelier UX du 2026-12-21. Pas de noyau : la géométrie est
+   dessinée en 2D, le calcul exact est simulé par un délai. Sert aux tests au fablab (tâches T1 et T2 du guide). */
+:root{--ink:#1d2433;--mid:#6b7385;--line:#d5d9e2;--bg:#f6f4ef;--card:#fff;--acc:#2a6fdb;--ok:#2e8b57;--okbg:#e3f3ea;--warn:#c2671b;--warnbg:#fbeedd;--clay:#d8b48e;--glaze:#5b8fd8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+button{font:inherit;cursor:pointer}
+.screen{display:none;height:100%;flex-direction:column}.screen.on{display:flex}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px}
+header .sp{flex:1}
+.btn{border:1.5px solid var(--ink);background:#fff;border-radius:999px;padding:9px 16px;font-weight:600;color:var(--ink)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.big{font-size:20px;padding:14px 32px}
+h1{margin:6px 22px 4px;font-size:clamp(24px,3.4vw,34px)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 22px}
+.chip{border:1.5px solid var(--ink);background:#fff;border-radius:999px;padding:8px 16px;font-weight:600}
+.chip.on{background:var(--ink);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;padding:12px 22px 28px;overflow:auto}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:12px;text-align:left;transition:transform .15s}
+.card:active{transform:scale(.97)}
+.card .img{height:150px;border-radius:12px;background:#efeae0;display:flex;align-items:center;justify-content:center}
+.card b{display:block;margin-top:10px;font-size:17px}.card small{color:var(--mid)}
+.card.soon{opacity:.5}
+.stage{flex:1;position:relative;min-height:0;touch-action:none}
+.stage svg{position:absolute;inset:0;width:100%;height:100%}
+.dock{display:flex;flex-wrap:wrap;gap:18px 28px;align-items:center;background:#fff;border-top:1.5px solid var(--line);padding:16px 22px}
+.dock label{font-weight:600;display:block;margin-bottom:6px}
+.dock input[type=text]{font-size:20px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;width:220px}
+.dock input[type=range]{width:200px;accent-color:var(--acc)}
+.sw{display:flex;gap:8px}.sw button{width:36px;height:36px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line)}
+.sw button.on{box-shadow:0 0 0 3px var(--ink)}
+.verdict{flex:1;min-width:220px}
+.pill{display:inline-block;border-radius:999px;padding:7px 14px;font-weight:700}
+.pill.ok{background:var(--okbg);color:var(--ok)}.pill.warn{background:var(--warnbg);color:var(--warn)}.pill.wait{background:#eee;color:var(--mid)}
+.verdict small{display:block;color:var(--mid);margin-top:4px}
+.tag{position:absolute;pointer-events:none;background:#fff;border:1.5px solid var(--acc);color:var(--acc);font-weight:700;font-size:14px;border-radius:8px;padding:2px 8px;white-space:nowrap;transform:translate(-50%,-50%)}
+.tag.snap{background:var(--acc);color:#fff}
+.state{position:absolute;left:18px;top:8px;font-weight:700;font-size:13px;letter-spacing:.04em;color:var(--mid)}
+.drawer{position:absolute;right:12px;top:8px;bottom:12px;width:min(340px,90%);background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:16px;display:none;overflow:auto;box-shadow:0 8px 28px rgb(0 0 0/.12)}
+.drawer.on{display:block}
+.step{padding:9px 6px;border-bottom:1px solid #eee}.step span{color:var(--mid)}
+.overlay{position:fixed;inset:0;background:rgb(20 24 34/.55);display:none;align-items:center;justify-content:center}
+.overlay.on{display:flex}
+.overlay .box{background:#fff;border-radius:20px;padding:28px;max-width:420px;text-align:center}
+.confetti{font-size:46px}
+.hint{color:var(--mid);font-size:14px;margin:0 22px}
+#log{position:fixed;left:8px;bottom:8px;background:#000c;color:#fff;font:12px ui-monospace,monospace;padding:8px;border-radius:8px;max-height:40vh;overflow:auto;display:none;max-width:60vw}
+</style></head><body>
+
+<!-- E1 Accueil -->
+<section class="screen on" id="home">
+ <header><b style="font-size:18px" id="logo">Atelier 3D</b><span class="sp"></span><span class="hint">Prototype de test, sans vrai calcul</span></header>
+ <h1>Qu'est-ce que tu veux fabriquer aujourd'hui ?</h1>
+ <div class="chips" id="chips"><button class="chip on" data-k="tout">Tout</button><button class="chip" data-k="offrir">Offrir</button><button class="chip" data-k="ranger">Ranger</button><button class="chip" data-k="reparer">Réparer</button><button class="chip" data-k="decorer">Décorer</button></div>
+ <div class="grid" id="grid">
+  <button class="card" data-go="key" data-k="offrir decorer"><div class="img"><svg width="130" height="70"><rect x="5" y="10" width="120" height="50" rx="25" fill="#c9b79c"/><circle cx="28" cy="35" r="9" fill="#efeae0"/><text x="78" y="43" font-size="20" font-weight="700" text-anchor="middle" fill="#8d7a5f">LÉA</text></svg></div><b>Porte-clés à ton prénom</b><small>2 min · prêt à imprimer</small></button>
+  <button class="card" data-go="vase" data-k="offrir decorer ranger"><div class="img"><svg width="90" height="130"><path d="M30 10h30l-4 16c22 10 26 50 12 100H22C8 76 12 36 34 26z" fill="#c9b79c"/></svg></div><b>Vase ou pot à crayons</b><small>5 min · tu tires sa forme</small></button>
+  <button class="card soon" data-k="ranger"><div class="img"><svg width="110" height="90"><rect x="15" y="25" width="80" height="55" rx="6" fill="#c9b79c"/><rect x="10" y="14" width="90" height="14" rx="4" fill="#b8a27f"/></svg></div><b>Boîte à couvercle</b><small>bientôt</small></button>
+  <button class="card soon" data-k="reparer"><div class="img"><svg width="90" height="90"><circle cx="45" cy="45" r="36" fill="#c9b79c"/><circle cx="45" cy="45" r="10" fill="#efeae0"/></svg></div><b>Rondelle ou cale sur mesure</b><small>bientôt</small></button>
+ </div>
+</section>
+
+<!-- E2 Jouer : porte-clés -->
+<section class="screen" id="key">
+ <header><button class="btn" data-back>← Galerie</button><span class="sp"></span><button class="btn" data-undo="key">Annuler</button><button class="btn" data-inside="key">Regarder dedans</button></header>
+ <div class="stage" id="keyStage"><span class="state" id="keyState">ÉMAIL · VÉRIFIÉ</span><svg id="keySvg"></svg>
+  <div class="drawer" id="keyDrawer"><b>La recette</b><div class="step">1. Une plaque arrondie <span>· longueur, épaisseur</span></div><div class="step">2. Le prénom en relief <span>· 1 mm</span></div><div class="step">3. Percer le trou <span>· diamètre</span></div><p style="color:#6b7385;font-size:14px">Chaque étape est un nœud du graphe. Un maker peut ouvrir le graphe complet ici.</p><button class="btn">Ouvrir le graphe</button></div></div>
+ <div class="dock">
+  <div><label for="name">Ton prénom</label><input id="name" type="text" value="Léa" maxlength="14" autocomplete="off"></div>
+  <div><label>Épaisseur <span id="thkV">4 mm</span></label><input id="thk" type="range" min="0.6" max="8" step="0.2" value="4"></div>
+  <div><label>Couleur</label><div class="sw" id="sw"></div></div>
+  <div class="verdict" id="keyVerdict"></div>
+  <button class="btn pri big" data-print="key">Imprimer</button>
+ </div>
+</section>
+
+<!-- E2 Jouer : vase -->
+<section class="screen" id="vase">
+ <header><button class="btn" data-back>← Galerie</button><span class="sp"></span><button class="btn" data-undo="vase">Annuler</button><button class="btn" data-inside="vase">Regarder dedans</button></header>
+ <div class="stage" id="vaseStage"><span class="state" id="vaseState">ÉMAIL · VÉRIFIÉ</span><svg id="vaseSvg"></svg>
+  <div class="drawer" id="vaseDrawer"><b>La recette</b><div class="step">1. Dessiner le profil <span>· pied, ventre, col</span></div><div class="step">2. Tourner le profil <span>· un tour complet</span></div><div class="step">3. Évider <span>· paroi</span></div><p style="color:#6b7385;font-size:14px">Les poignées règlent les valeurs du profil, au bout des fils du graphe.</p><button class="btn">Ouvrir le graphe</button></div></div>
+ <div class="dock">
+  <div><label>Paroi <span id="wallV">2,4 mm</span></label><input id="wall" type="range" min="0.6" max="5" step="0.2" value="2.4"></div>
+  <div><label>Couleur</label><div class="sw" id="sw2"></div></div>
+  <div class="verdict" id="vaseVerdict"></div>
+  <button class="btn pri big" data-print="vase">Imprimer</button>
+ </div>
+</section>
+
+<div class="overlay" id="done"><div class="box"><div class="confetti">🎉</div><h2 id="doneT">Envoyé à l'imprimante du fablab !</h2><p id="doneP"></p><button class="btn pri" id="doneOk">Super</button></div></div>
+<div id="log"></div>
+
+<script>
+// Journal de test : chaque geste est horodaté ; un appui long sur « Atelier 3D » montre le journal, avec un bouton pour le copier.
+const t0 = Date.now(), events = [];
+const log = (what, detail = '') => { events.push({ t: ((Date.now() - t0) / 1000).toFixed(1), what, detail }); };
+let lp; document.getElementById('logo').addEventListener('pointerdown', () => { lp = setTimeout(() => {
+  const el = document.getElementById('log'); el.style.display = 'block'; el.textContent = events.map(e => `${e.t}s ${e.what} ${e.detail}`).join('\n');
+  const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Copier le journal'; b.style.display = 'block'; b.style.marginTop = '8px';
+  b.addEventListener('click', () => navigator.clipboard.writeText(JSON.stringify(events, null, 1)).then(() => b.textContent = 'Copié', () => b.textContent = 'Copie refusée')); el.appendChild(b); }, 1200); });
+document.getElementById('logo').addEventListener('pointerup', () => clearTimeout(lp));
+
+const show = id => { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); log('écran', id); if (id === 'key') drawKey(); if (id === 'vase') drawVase(); };
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
+document.querySelectorAll('.card.soon').forEach(b => b.addEventListener('click', () => log('carte bientôt', b.querySelector('b').textContent)));
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => show('home')));
+document.querySelectorAll('#chips .chip').forEach(c => c.addEventListener('click', () => {
+  document.querySelectorAll('#chips .chip').forEach(x => x.classList.toggle('on', x === c)); log('envie', c.dataset.k);
+  document.querySelectorAll('#grid .card').forEach(card => card.style.display = c.dataset.k === 'tout' || card.dataset.k.includes(c.dataset.k) ? '' : 'none'); }));
+document.querySelectorAll('[data-inside]').forEach(b => b.addEventListener('click', () => { const d = document.getElementById(b.dataset.inside + 'Drawer'); d.classList.toggle('on'); log('regarder dedans', b.dataset.inside); }));
+
+const COLOURS = ['#e85d4a', '#3d8fe0', '#3cbf74', '#f2c230', '#9b6ad6', '#f4f1ea'];
+const swatches = (id, st, redraw) => { const el = document.getElementById(id); COLOURS.forEach(c => { const b = document.createElement('button'); b.style.background = c; b.setAttribute('aria-label', 'couleur ' + c);
+  b.addEventListener('click', () => { st.colour = c; el.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); log('couleur', c); redraw(); }); el.appendChild(b); }); [...el.children].forEach((b, i) => b.classList.toggle('on', COLOURS[i] === st.colour)); };
+
+// L'argile pendant l'aperçu, l'émail quand le calcul « exact » (simulé, 700 ms) est arrivé.
+const exact = (st, stateId, redraw) => { st.glazed = false; document.getElementById(stateId).textContent = 'ARGILE · APERÇU'; clearTimeout(st.timer);
+  st.timer = setTimeout(() => { st.glazed = true; document.getElementById(stateId).textContent = 'ÉMAIL · VÉRIFIÉ'; redraw(); }, 700); };
+const fr = (x, d = 1) => (+x.toFixed(d)).toString().replace('.', ',');
+const snap = (v, step, fine) => fine ? Math.round(v * 10) / 10 : Math.round(v / step) * step;
+const SVGNS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs, parent) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+const tag = (stage, x, y, text, snapped) => { const t = document.createElement('div'); t.className = 'tag' + (snapped ? ' snap' : ''); t.style.left = x + 'px'; t.style.top = y + 'px'; t.textContent = text; stage.appendChild(t); };
+const handle = (svg, x, y, onDrag, st, name) => { const h = el('circle', { cx: x, cy: y, r: 16, fill: '#fff', stroke: '#2a6fdb', 'stroke-width': 4, style: 'cursor:grab' }, svg);
+  h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); st.drag = name; st.history.push(JSON.stringify(st.v)); log('poignée', name); });
+  h.addEventListener('pointermove', e => { if (st.drag !== name) return; const r = svg.getBoundingClientRect(); onDrag(e.clientX - r.left, e.clientY - r.top, e.shiftKey || e.pointerType === 'touch' && e.width > 40); });
+  h.addEventListener('pointerup', () => { st.drag = null; log('relâché', name + ' ' + JSON.stringify(st.v)); }); };
+const undo = (st, redraw, after) => { if (!st.history.length) return; st.v = JSON.parse(st.history.pop()); log('annuler'); after && after(); redraw(); };
+
+// ---------- Porte-clés ----------
+const K = { v: { L: 62, hole: 6, thk: 4 }, colour: COLOURS[1], glazed: true, history: [], drag: null };
+const nameEl = document.getElementById('name'), thkEl = document.getElementById('thk');
+nameEl.addEventListener('input', () => { log('prénom', nameEl.value); exact(K, 'keyState', drawKey); drawKey(); });
+thkEl.addEventListener('input', () => { K.v.thk = +thkEl.value; exact(K, 'keyState', drawKey); drawKey(); });
+thkEl.addEventListener('change', () => log('épaisseur', thkEl.value));
+swatches('sw', K, () => drawKey());
+document.querySelector('[data-undo=key]').addEventListener('click', () => undo(K, drawKey, () => { thkEl.value = K.v.thk; }));
+const keyProblems = () => { const p = [], H = 24, text = nameEl.value.trim(); const textLen = text.length * 0.62 * 11;
+  if (K.v.thk < 1.2) p.push(['La plaque fait ' + fr(K.v.thk) + ' mm', 'L\'imprimante du fablab demande 1,2 mm au moins.']);
+  if (K.v.hole < 4) p.push(['Le trou fait ' + K.v.hole + ' mm', 'Un anneau de porte-clés demande 4 mm au moins.']);
+  if (textLen > K.v.L - K.v.hole - 12) p.push(['Le prénom dépasse', 'Allonge le porte-clés vers la droite.']);
+  if (!text) p.push(['Il manque ton prénom', 'Écris-le en bas.']); return p; };
+const textLenOver = () => nameEl.value.trim().length * 0.62 * 11 > K.v.L - K.v.hole - 12;
+function drawKey() { const stage = document.getElementById('keyStage'), svg = document.getElementById('keySvg'); svg.innerHTML = ''; stage.querySelectorAll('.tag').forEach(t => t.remove());
+  const W = stage.clientWidth, Hs = stage.clientHeight, s = Math.min(W / 110, Hs / 60), cx = W / 2, cy = Hs * 0.48; const L = K.v.L * s, H = 24 * s, x0 = cx - L / 2, y0 = cy - H / 2;
+  const probs = keyProblems(), fill = K.glazed ? K.colour : '#d8b48e';
+  el('ellipse', { cx, cy: cy + H * 0.95, rx: L * 0.55, ry: H * 0.18, fill: '#0000000f' }, svg);
+  el('rect', { x: x0, y: y0 + Math.min(10, K.v.thk * 1.5), width: L, height: H, rx: H / 2, fill: '#00000022' }, svg);
+  el('rect', { x: x0, y: y0, width: L, height: H, rx: H / 2, fill, stroke: '#0003', 'stroke-width': 2 }, svg);
+  const hx = x0 + H / 2, hr = K.v.hole / 2 * s; el('circle', { cx: hx, cy, r: hr, fill: 'var(--bg)', stroke: K.v.hole < 4 ? '#c2671b' : '#0003', 'stroke-width': K.v.hole < 4 ? 5 : 2 }, svg);
+  const tx = (hx + hr + x0 + L) / 2; const t = el('text', { x: tx, y: cy + 4 * s, 'font-size': 11 * s, 'font-weight': 800, 'text-anchor': 'middle', fill: textLenOver() ? '#c2671bcc' : '#00000055', 'font-family': 'system-ui' }, svg); t.textContent = nameEl.value.toUpperCase();
+  if (K.v.thk < 1.2) el('rect', { x: x0 - 4, y: y0 - 4, width: L + 8, height: H + 8, rx: H / 2 + 4, fill: 'none', stroke: '#c2671b', 'stroke-width': 4, 'stroke-dasharray': '10 8' }, svg);
+  handle(svg, x0 + L, cy, (x, y, fine) => { const raw = (x - x0) / s; const v = Math.max(36, Math.min(100, snap(raw, 1, fine))); K.v.L = v; exact(K, 'keyState', drawKey); drawKey(); }, K, 'longueur');
+  handle(svg, hx, cy + hr, (x, y, fine) => { const raw = 2 * (y - cy) / s; K.v.hole = Math.max(2, Math.min(12, snap(raw, 1, fine))); exact(K, 'keyState', drawKey); drawKey(); }, K, 'trou');
+  tag(stage, x0 + L + 100, cy, 'longueur ' + K.v.L + ' mm', K.drag === 'longueur'); tag(stage, hx, cy + hr + 40, 'trou ⌀ ' + K.v.hole + ' mm', K.drag === 'trou');
+  document.getElementById('thkV').textContent = fr(K.v.thk) + ' mm';
+  verdict('keyVerdict', probs, K.glazed, 'Prusa du fablab · ' + Math.round(8 + K.v.L * K.v.thk * 0.08) + ' min');
+}
+
+// ---------- Vase ----------
+const V = { v: { foot: 28, belly: 42, bellyY: 55, neck: 12, height: 150 }, colour: COLOURS[2], glazed: true, history: [], drag: null };
+const wallEl = document.getElementById('wall'); V.v.wall = 2.4;
+wallEl.addEventListener('input', () => { V.v.wall = +wallEl.value; exact(V, 'vaseState', drawVase); drawVase(); });
+wallEl.addEventListener('change', () => log('paroi', wallEl.value));
+swatches('sw2', V, () => drawVase());
+document.querySelector('[data-undo=vase]').addEventListener('click', () => undo(V, drawVase, () => { wallEl.value = V.v.wall; }));
+const vaseProblems = () => { const p = []; if (V.v.wall < 1.2) p.push(['La paroi fait ' + fr(V.v.wall) + ' mm', 'L\'imprimante du fablab demande 1,2 mm au moins.']);
+  if (V.v.belly / V.v.foot > 2.6) p.push(['Le ventre déborde beaucoup', 'Il faudra des supports : élargis le pied.']); return p; };
+function drawVase() { const stage = document.getElementById('vaseStage'), svg = document.getElementById('vaseSvg'); svg.innerHTML = ''; stage.querySelectorAll('.tag').forEach(t => t.remove());
+  const W = stage.clientWidth, Hs = stage.clientHeight, s = Math.min(W / 150, Hs / 180), cx = W / 2, base = Hs * 0.9; const v = V.v;
+  const X = r => r * s, Y = h => base - h * s; const inner = v.neck - v.wall;
+  const right = `M${cx + X(v.foot)} ${Y(0)} C${cx + X(v.foot + 8)} ${Y(v.bellyY * 0.4)} ${cx + X(v.belly)} ${Y(v.bellyY * 0.7)} ${cx + X(v.belly)} ${Y(v.bellyY)} C${cx + X(v.belly)} ${Y(v.bellyY + (v.height - v.bellyY) * 0.45)} ${cx + X(v.neck)} ${Y(v.height * 0.82)} ${cx + X(v.neck)} ${Y(v.height)}`;
+  const left = `L${cx - X(v.neck)} ${Y(v.height)} C${cx - X(v.neck)} ${Y(v.height * 0.82)} ${cx - X(v.belly)} ${Y(v.bellyY + (v.height - v.bellyY) * 0.45)} ${cx - X(v.belly)} ${Y(v.bellyY)} C${cx - X(v.belly)} ${Y(v.bellyY * 0.7)} ${cx - X(v.foot + 8)} ${Y(v.bellyY * 0.4)} ${cx - X(v.foot)} ${Y(0)} Z`;
+  el('ellipse', { cx, cy: base + 6, rx: X(v.belly) * 1.1, ry: 12, fill: '#0000000f' }, svg);
+  const grad = el('linearGradient', { id: 'g', x1: 0, x2: 1 }, el('defs', {}, svg)); const c = V.glazed ? V.colour : '#d8b48e';
+  el('stop', { offset: 0, 'stop-color': c, 'stop-opacity': .75 }, grad); el('stop', { offset: .45, 'stop-color': c }, grad); el('stop', { offset: 1, 'stop-color': c, 'stop-opacity': .7 }, grad);
+  el('path', { d: right + left, fill: 'url(#g)', stroke: '#0003', 'stroke-width': 2 }, svg);
+  el('ellipse', { cx, cy: Y(v.height), rx: X(v.neck), ry: X(v.neck) * 0.28, fill: '#0002' }, svg); el('ellipse', { cx, cy: Y(v.height), rx: Math.max(1, X(inner)), ry: Math.max(1, X(inner) * 0.28), fill: '#0005' }, svg);
+  if (v.wall < 1.2) el('path', { d: right, fill: 'none', stroke: '#c2671b', 'stroke-width': 6, 'stroke-dasharray': '10 8' }, svg);
+  const pencil = Math.abs(2 * inner - 8) < 0.01;
+  handle(svg, cx + X(v.neck), Y(v.height), (x, y, fine) => { let r = (x - cx) / s; let n = snap(r, 0.5, fine); const target = 4 + v.wall; if (Math.abs(n - target) < 1.2) n = target; v.neck = Math.max(5, Math.min(40, n)); v.height = Math.max(60, Math.min(200, snap((base - y) / s, 5, fine))); exact(V, 'vaseState', drawVase); drawVase(); }, V, 'col');
+  handle(svg, cx + X(v.belly), Y(v.bellyY), (x, y, fine) => { v.belly = Math.max(v.neck + 4, Math.min(70, snap((x - cx) / s, 1, fine))); v.bellyY = Math.max(15, Math.min(v.height - 25, snap((base - y) / s, 1, fine))); exact(V, 'vaseState', drawVase); drawVase(); }, V, 'ventre');
+  handle(svg, cx + X(v.foot), Y(0), (x, y, fine) => { v.foot = Math.max(10, Math.min(60, snap((x - cx) / s, 1, fine))); exact(V, 'vaseState', drawVase); drawVase(); }, V, 'pied');
+  tag(stage, cx + X(v.neck) + 140, Y(v.height) - 4, pencil ? '✎ un crayon tient debout' : 'col ⌀ ' + fr(2 * inner) + ' mm · haut ' + v.height + ' mm', pencil);
+  tag(stage, cx + X(v.belly) + 100, Y(v.bellyY), 'ventre ⌀ ' + 2 * v.belly + ' mm', V.drag === 'ventre'); tag(stage, cx + X(v.foot) + 90, Y(0) - 6, 'pied ⌀ ' + 2 * v.foot + ' mm', V.drag === 'pied');
+  document.getElementById('wallV').textContent = fr(v.wall) + ' mm';
+  verdict('vaseVerdict', vaseProblems(), V.glazed, 'Prusa du fablab · ' + Math.round(v.height * v.belly * v.wall / 400) + ' min');
+}
+
+function verdict(id, probs, glazed, info) { const elv = document.getElementById(id);
+  if (!glazed) { elv.innerHTML = '<span class="pill wait">Vérification…</span><small>l\'aperçu suit ton geste</small>'; return; }
+  elv.innerHTML = probs.length ? `<span class="pill warn">Presque : ${probs[0][0]}</span><small>${probs[0][1]}</small>` : `<span class="pill ok">✓ Prêt à imprimer</span><small>${info}</small>`; }
+document.querySelectorAll('[data-print]').forEach(b => b.addEventListener('click', () => { const which = b.dataset.print; const probs = which === 'key' ? keyProblems() : vaseProblems();
+  log('imprimer', which + (probs.length ? ' refusé: ' + probs[0][0] : ' ok'));
+  document.getElementById('doneT').textContent = probs.length ? 'Presque !' : 'Envoyé à l\'imprimante du fablab !';
+  document.getElementById('doneP').textContent = probs.length ? probs[0][0] + '. ' + probs[0][1] : 'Dans le prototype, rien ne part vraiment. Montre ton écran à l\'animateur.';
+  document.querySelector('#done .confetti').textContent = probs.length ? '🔧' : '🎉'; document.getElementById('done').classList.add('on'); }));
+document.getElementById('doneOk').addEventListener('click', () => document.getElementById('done').classList.remove('on'));
+addEventListener('resize', () => { drawKey(); drawVase(); });
+</script></body></html>

@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vingt autres idées animées</title>
+<meta name="claude:search" content="Seconde planche de vingt micro-animations d'idées d'interface pour un éditeur 3D destiné aux makers et aux enfants : test d'emboîtement, coupe glissante, crash-test du centre de masse, recette rejouée à une autre taille, étape en pause, filet de sécurité, notice de montage, loupe à recette, poids et prix, recette en cartes, avant/après, devine la recette, échelle 1, exploser par machine, explication d'échec, pose longue, partition, crans aimantés, cotes, thermomètre d'épaisseur.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap">
+<style>
+/* Vingt idées animées (atelier du 2026-12-21) : moteur isométrique en SVG, sans WebGL. */
+:root{color-scheme:light dark;--bg:light-dark(#fbf8f2,#14132e);--card:light-dark(#fff,#1f1d45);--ink:light-dark(#1d1b3a,#f1effa);--mut:light-dark(#55526e,#b9b5d6);--line:light-dark(#e6e1d6,#34316a);--band:#24215e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#fff;padding:28px 20px 22px}
+.w{max-width:1240px;margin:0 auto;padding:0 16px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;font-weight:900}
+header p{margin:0;max-width:70ch;color:#dcd9ff}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+.tg{display:inline-flex;background:#ffffff1f;border-radius:999px;padding:4px}
+.tg button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:10px 18px;min-height:44px;background:transparent;color:#fff;cursor:pointer}
+.tg button[aria-pressed=true]{background:#ffc43d;color:#24215e}
+.pp{font:inherit;font-weight:800;border:2px solid #ffffff66;border-radius:999px;padding:9px 16px;min-height:44px;background:transparent;color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid #ffc43d;outline-offset:2px}
+.fam{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px;font-size:14px;color:#dcd9ff}
+.fam span{display:inline-flex;align-items:center;gap:6px}.fam i{width:14px;height:14px;border-radius:4px;display:inline-block}
+main .w{padding-top:22px;padding-bottom:30px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px}
+.card svg.sc{width:100%;height:auto;display:block;border-radius:12px;background:light-dark(#f3efe6,#2a2760)}
+.hd{display:flex;align-items:center;gap:10px}
+.ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.ic svg{width:26px;height:26px}
+.nm{font-weight:900;font-size:19px;line-height:1.1}
+.tech{font-size:13px;color:var(--mut)}
+.ds{font-size:14.5px;line-height:1.4;margin:0}
+.hint{font-size:13px;color:var(--mut)}
+.k,.a{display:none}
+body[data-mode=atelier] .a,body[data-mode=enfant] .k{display:inline}
+.lock{display:none;font-size:12.5px;font-weight:800;color:#7a4b00;background:#ffe39a;border-radius:999px;padding:2px 9px;align-self:flex-start}
+body[data-mode=enfant] .card.later .lock{display:inline-block}
+body[data-mode=enfant] .card.later{opacity:.72}
+h2{font-size:30px;line-height:1.1;margin:34px 0 12px;font-weight:900}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.box h3{margin:0 0 6px;font-size:20px}
+.box ul{margin:0;padding-left:20px}.box li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:start;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:800}
+td .ic{width:30px;height:30px;border-radius:9px}td .ic svg{width:20px;height:20px}
+.same{color:var(--mut)}
+.scroll{overflow-x:auto}
+.note{font-size:13px;color:var(--mut);margin-top:10px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+.num{font-size:12.5px;font-weight:800;color:var(--mut)}.kern{font-size:13px;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px;margin-top:auto}.surp{display:inline-block;white-space:nowrap;background:#ffe39a;color:#7a4b00;border-radius:999px;padding:1px 8px;font-size:12px;font-weight:800;margin-left:6px}</style>
+</head>
+<body data-mode="atelier">
+<header><div class="w">
+<h1>Vingt autres idées</h1>
+<p>Vingt idées nouvelles, sur les axes que l'évaluateur a trouvés les plus neufs (contact, équilibre, coupe, recette) et sur des parties du noyau pas encore utilisées : le solveur de croquis, les décalages de profil, les champs de distance, les surfaces. Sous chaque carte : ce que le noyau donne déjà, ou ce qui lui manque.</p>
+<div class="bar"><button class="pp" id="pp">Pause</button></div>
+<div class="fam"><span><i style="background:#ffc43d"></i>Taille et mesure</span><span><i style="background:#1fb5a8"></i>Recette</span><span><i style="background:#ff6b5b"></i>Matière et limites</span><span><i style="background:#9b7bff"></i>Bords</span><span><i style="background:#3a7bff"></i>Assembler</span><span><i style="background:#ff9a3d"></i>Machines et surprises</span></div>
+</div></header>
+<main><div class="w">
+<div class="grid" id="grid"></div>
+<p class="note">Wireframes animés, dessinés à la main en perspective isométrique, pas avec le noyau. Ces vingt-là ne sont pas encore notées par l'évaluateur. Le document de l'atelier les liste à la suite des 60 premières.</p>
+</div></main>
+<script>
+{
+const C30 = Math.cos(Math.PI / 6);
+const FAM = { taille: '#ffc43d', plus: '#1fb5a8', moins: '#ff6b5b', doux: '#9b7bff', asm: '#3a7bff', tour: '#ff9a3d', poser: '#cfc8ff' };
+const IC = {
+  etirer: '<rect x="3" y="8" width="10" height="8" rx="1.5"/><path d="M13 12h8M18 9l3 3-3 3"/>',
+  agrandir: '<rect x="4" y="10" width="8" height="8" rx="1.5"/><path d="M10 6h8v8M14 10l4-4"/>',
+  reduire: '<rect x="4" y="4" width="14" height="14" rx="2" stroke-dasharray="2 3"/><rect x="4" y="11" width="7" height="7" rx="1.5"/>',
+  cloner: '<rect x="3" y="7" width="9" height="9" rx="1.5"/><rect x="12" y="7" width="9" height="9" rx="1.5" stroke-dasharray="2 2.5"/>',
+  scier: '<path d="M4 20L18 6"/><path d="M8 20l2-2 1 2 2-2 1 2 2-2"/><rect x="15" y="3" width="6" height="5" rx="1.5" transform="rotate(45 18 5.5)"/>',
+  pousser: '<path d="M3 18h18"/><rect x="8" y="10" width="8" height="8"/><path d="M12 9V3M9 6l3-3 3 3"/>',
+  arrondir: '<path d="M4 20V12a8 8 0 0 1 8-8h8"/><path d="M8 20v-6"/>',
+  chanfrein: '<path d="M4 20V10l6-6h10"/><path d="M4 10h6V4" stroke-dasharray="2 2"/>',
+  percer: '<path d="M12 3v10"/><path d="M9 3h6"/><path d="M10 13l2 4 2-4"/><ellipse cx="12" cy="20" rx="6" ry="2"/>',
+  assembler: '<rect x="3" y="15" width="18" height="5" rx="1"/><rect x="9" y="4" width="6" height="9" rx="1"/><path d="M12 13v2"/>',
+  tour: '<path d="M12 2v20" stroke-dasharray="2 2.5"/><path d="M12 20h5c-1-4 3-6 2-10-1-3-3-4-2-7h-5"/><path d="M5 9a7 3 0 0 0 4 3"/>',
+  symetrie: '<path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M10 6H4l2 12h4z"/><path d="M14 6h6l-2 12h-4z" opacity=".55"/>',
+  evider: '<path d="M4 8v11h16V8"/><path d="M7 8v8h10V8"/><path d="M4 8h3M17 8h3"/>'
+};
+IC.plaque = '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>';
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const shade = (h, k) => { const [r, g, b] = hex(h); const f = (c) => Math.max(0, Math.min(255, Math.round(k > 1 ? c + (255 - c) * (k - 1) : c * k))); return `rgb(${f(r)},${f(g)},${f(b)})`; };
+const ease = (x) => x < 0 ? 0 : x > 1 ? 1 : x < .5 ? 2 * x * x : 1 - ((-2 * x + 2) ** 2) / 2;
+const cl = (x) => x < 0 ? 0 : x > 1 ? 1 : x;
+
+const view = { s: 2.15, cx: 150, cy: 118 };
+const P = (p) => [view.cx + (p[0] - p[1]) * C30 * view.s, view.cy + (p[0] + p[1]) * .5 * view.s - p[2] * view.s];
+const pts = (a) => a.map((p) => P(p).map((v) => v.toFixed(1)).join(',')).join(' ');
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (v) => { const l = Math.hypot(...v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+
+// Une face : liste de points 3D, couleur ; normale calculée, ombrage selon la normale
+const face = (p, col, o = {}) => {
+  const n = norm(cross(sub(p[1], p[0]), sub(p[2], p[0])));
+  const c = p.reduce((s, q) => [s[0] + q[0], s[1] + q[1], s[2] + q[2]], [0, 0, 0]).map((v) => v / p.length);
+  return { p, col, n, d: c[0] + c[1] + c[2] * 1.0, ...o };
+};
+const lit = (f) => {
+  const vis = f.n[0] + f.n[1] + f.n[2];
+  let k = .72 + .2 * f.n[1] + .08 * f.n[0] + .3 * f.n[2];
+  if (vis < 0) k = .45;
+  return shade(f.col, k);
+};
+// Prisme : polygone 2D (sens trigo vu du dessus), entre z0 et z1
+const prism = (poly, z0, z1, col, o = {}) => {
+  let a = 0; for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  const pl = a < 0 ? poly.slice().reverse() : poly;
+  const F = [face(pl.map((p) => [p[0], p[1], z1]), col, o)];
+  for (let i = 0; i < pl.length; i++) {
+    const p = pl[i], q = pl[(i + 1) % pl.length];
+    const f = face([[p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]], col, o);
+    if (f.n[0] + f.n[1] + f.n[2] > 0.001) F.push(f);
+  }
+  return F;
+};
+const rect = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const box = (x0, y0, z0, x1, y1, z1, col, o) => prism(rect(x0, y0, x1, y1), z0, z1, col, o);
+const rrect = (x0, y0, x1, y1, r, n = 6, cham = false) => {
+  if (r < .01) return rect(x0, y0, x1, y1);
+  const c = [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]];
+  const out = [];
+  for (const [cx, cy, a0] of c) { const m = cham ? 1 : n; for (let i = 0; i <= m; i++) { const a = a0 + (Math.PI / 2) * (i / m); out.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+  return out;
+};
+const ell = (cx, cy, z, r, n = 28, a0 = 0, a1 = Math.PI * 2) => { const o = []; for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([cx + r * Math.cos(a), cy + r * Math.sin(a), z]); } return o; };
+
+// Tapis de découpe sous chaque scène
+const mat = () => {
+  let s = `<polygon points="${pts([[-25, -22, 0], [85, -22, 0], [85, 55, 0], [-25, 55, 0]])}" fill="#2f6b4f"/>`;
+  for (let x = -20; x <= 80; x += 10) s += `<polyline points="${pts([[x, -22, 0], [x, 55, 0]])}" stroke="#bfe3cf" stroke-width="${x % 50 === 0 ? 1.4 : .6}" opacity=".7" fill="none"/>`;
+  for (let y = -20; y <= 50; y += 10) s += `<polyline points="${pts([[-25, y, 0], [85, y, 0]])}" stroke="#bfe3cf" stroke-width="${y % 50 === 0 ? 1.4 : .6}" opacity=".7" fill="none"/>`;
+  return s;
+};
+const finger = (p, on) => { const [x, y] = P(p); return `<circle cx="${x}" cy="${y + 2}" r="11" fill="#0003"/><circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="#24215e" stroke-width="2.5"/>${on ? `<circle cx="${x}" cy="${y}" r="16" fill="none" stroke="#fff" stroke-width="2" opacity=".8"/>` : ''}`; };
+const handle = (p, col) => { const [x, y] = P(p); return `<circle cx="${x}" cy="${y}" r="7" fill="${col}" stroke="#fff" stroke-width="2.5"/>`; };
+const pill = (x, y, txt, col = '#24215e') => { const w = txt.length * 7.2 + 16; return `<rect x="${x - w / 2}" y="${y - 12}" width="${w}" height="24" rx="12" fill="${col}"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="13" font-weight="800" fill="#fff" font-family="Nunito, sans-serif">${txt}</text>`; };
+const ghost = (x0, y0, z0, x1, y1, z1) => {
+  const e = [[[x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [x0, y0, z1], [x0, y1, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y0, z0]], [[x0, y1, z0], [x0, y1, z1]], [[x1, y1, z0], [x1, y1, z1]], [[x1, y0, z0], [x1, y0, z1]]];
+  return e.map((l) => `<polyline points="${pts(l)}" fill="none" stroke="#24215e" stroke-width="1.6" stroke-dasharray="4 4" opacity=".55"/>`).join('');
+};
+
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const seg = (t, a, b) => cl((t - a) / (b - a));
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const txt = (x, y, t, o = {}) => `<text x="${x}" y="${y}" font-family="Nunito, sans-serif" font-size="${o.fs || 13}" font-weight="${o.fw || 800}" fill="${o.fill || '#1d1b3a'}" text-anchor="${o.a || 'start'}"${o.op != null ? ` opacity="${o.op}"` : ''}>${esc(t)}</text>`;
+const icon = (id, x, y, sz, stroke = '#24215e') => `<svg x="${x - sz / 2}" y="${y - sz / 2}" width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${IC[id]}</svg>`;
+const fxy = (x, y, on) => `<circle cx="${x}" cy="${y + 2}" r="11" fill="#0003"/><circle cx="${x}" cy="${y}" r="10" fill="#fff" stroke="#24215e" stroke-width="2.5"/>${on ? `<circle cx="${x}" cy="${y}" r="16" fill="none" stroke="#24215e" stroke-width="2" opacity=".45"/>` : ''}`;
+const matR = (x0, y0, x1, y1, st = 10) => {
+  let s = `<polygon points="${pts([[x0, y0, 0], [x1, y0, 0], [x1, y1, 0], [x0, y1, 0]])}" fill="#2f6b4f"/>`;
+  for (let x = Math.ceil(x0 / st) * st; x <= x1; x += st) s += `<polyline points="${pts([[x, y0, 0], [x, y1, 0]])}" stroke="#bfe3cf" stroke-width="${x % 50 === 0 ? 1.3 : .6}" opacity=".7" fill="none"/>`;
+  for (let y = Math.ceil(y0 / st) * st; y <= y1; y += st) s += `<polyline points="${pts([[x0, y, 0], [x1, y, 0]])}" stroke="#bfe3cf" stroke-width="${y % 50 === 0 ? 1.3 : .6}" opacity=".7" fill="none"/>`;
+  return s;
+};
+const paint = (F, o = {}) => F.slice().sort((a, b) => a.d - b.d).map((q) => `<polygon points="${pts(q.p)}" fill="${o.fill || lit(q)}" stroke="${o.stroke || (q.st ? lit(q) : '#24215e')}" stroke-width="${o.sw || (q.st ? .6 : 1.2)}" stroke-linejoin="round"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}${o.op != null ? ` fill-opacity="${o.op.toFixed(2)}"` : ''}/>`).join('');
+const poly = (P3, fill, o = {}) => `<polygon points="${pts(P3)}" fill="${fill}"${o.st ? ` stroke="${o.st}" stroke-width="${o.sw || 1.2}"` : ''}${o.op != null ? ` opacity="${o.op}"` : ''}${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}/>`;
+const line3 = (a, b, col = '#24215e', w = 1.5, dash = '') => `<polyline points="${pts([a, b])}" stroke="${col}" stroke-width="${w}" fill="none"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`;
+const circ2 = (cx, cy, r, n = 24) => Array.from({ length: n }, (_, i) => [cx + r * Math.cos(Math.PI * 2 * i / n), cy + r * Math.sin(Math.PI * 2 * i / n)]);
+// Boîte entière (6 faces), puis transformée et triée
+const boxAll = (x0, y0, z0, x1, y1, z1, col) => [
+  [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y0, z0], [x0, y0, z0]],
+  [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [[x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [x0, y0, z0]],
+  [[x1, y1, z0], [x0, y1, z0], [x0, y1, z1], [x1, y1, z1]], [[x1, y0, z1], [x0, y0, z1], [x0, y0, z0], [x1, y0, z0]],
+].map((p) => ({ p, col }));
+const xf = (F, fn) => F.map((f) => face(f.p.map(fn), f.col)).filter((f) => f.n[0] + f.n[1] + f.n[2] > 0.001);
+const rotY = (px, pz, a) => ([x, y, z]) => [px + (x - px) * Math.cos(a) + (z - pz) * Math.sin(a), y, pz - (x - px) * Math.sin(a) + (z - pz) * Math.cos(a)];
+const rotX = (py, pz, a) => ([x, y, z]) => [x, py + (y - py) * Math.cos(a) + (z - pz) * Math.sin(a), pz - (y - py) * Math.sin(a) + (z - pz) * Math.cos(a)];
+const cylZ = (cx, cy, r, z0, z1, col) => prism(circ2(cx, cy, r), z0, z1, col);
+const cylY = (cx, cz, r, y0, y1, col, n = 20) => {
+  const F = [];
+  for (let i = 0; i < n; i++) {
+    const a0 = Math.PI * 2 * i / n, a1 = Math.PI * 2 * (i + 1) / n;
+    const q = [[cx + r * Math.cos(a0), y0, cz + r * Math.sin(a0)], [cx + r * Math.cos(a1), y0, cz + r * Math.sin(a1)], [cx + r * Math.cos(a1), y1, cz + r * Math.sin(a1)], [cx + r * Math.cos(a0), y1, cz + r * Math.sin(a0)]];
+    let f = face(q, col); const am = (a0 + a1) / 2;
+    if (f.n[0] * Math.cos(am) + f.n[2] * Math.sin(am) < 0) f = face(q.slice().reverse(), col);
+    if (f.n[0] + f.n[1] + f.n[2] > 0) F.push(f);
+  }
+  let cap = face(Array.from({ length: n }, (_, i) => [cx + r * Math.cos(Math.PI * 2 * i / n), y1, cz + r * Math.sin(Math.PI * 2 * i / n)]), col);
+  if (cap.n[1] < 0) cap = face(cap.p.slice().reverse(), col);
+  F.push({ ...cap, d: cap.d + 50 });
+  return F;
+};
+// Profil (y,z) extrudé selon x
+const prismX = (pr, x0, x1, col) => {
+  let a = 0; for (let i = 0; i < pr.length; i++) { const p = pr[i], q = pr[(i + 1) % pr.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  const pl = a < 0 ? pr.slice().reverse() : pr;
+  const F = [face(pl.map(([y, z]) => [x1, y, z]), col)];
+  for (let i = 0; i < pl.length; i++) { const p = pl[i], q = pl[(i + 1) % pl.length]; const f = face([[x0, p[0], p[1]], [x1, p[0], p[1]], [x1, q[0], q[1]], [x0, q[0], q[1]]], col); if (f.n[0] + f.n[1] + f.n[2] > 0.001) F.push(f); }
+  return F;
+};
+// Le porte-clés, facteurs explicites
+const COL = '#ffc43d', REL = '#1fb5a8';
+const kr = (o = {}) => {
+  const L = o.L ?? 60, r = o.r ?? 6, z = o.z ?? 4, hole = o.hole ?? 1, rel = o.rel ?? 1, ch = o.ch ?? 1, rx0 = o.rx0 ?? 18, rx1 = o.rx1 ?? (L - 6);
+  if (z <= 0) return '';
+  let s = paint(prism(rrect(0, 0, L, 30, r), 0, z, o.col || COL));
+  if (hole > 0) s += poly(ell(8, 15, z, 2.5 * hole), '#1d1b3a');
+  if (rel > 0) s += paint(prism(rrect(rx0, 8, rx1, 22, 3 * ch, 1, true), z, z + 3 * rel, o.relCol || REL));
+  return s;
+};
+const krP = (p, o = {}) => kr({ ...o, z: 4 * ease(cl(p)), r: 6 * ease(cl(p - 1)), hole: ease(cl(p - 2)), rel: ease(cl(p - 3)), ch: ease(cl(p - 4)) });
+const RECIPE = [['plaque', 'poser', 'Plaque'], ['arrondir', 'doux', 'Arrondir'], ['percer', 'moins', 'Percer'], ['pousser', 'plus', 'Relief'], ['chanfrein', 'moins', 'Chanfrein']];
+const chip = (x, y, id, fam, on = true, sz = 30) => `<rect x="${x - sz / 2}" y="${y - sz / 2}" width="${sz}" height="${sz}" rx="${sz * .3}" fill="${on ? FAM[fam] : '#d8d4ea'}" stroke="#fff" stroke-width="2"/>${icon(id, x, y, sz * .64, on ? '#24215e' : '#9a96b8')}`;
+const okb = (x, y) => `<circle cx="${x}" cy="${y}" r="9" fill="#2bb673" stroke="#fff" stroke-width="2"/><path d="M${x - 4} ${y} l3 3 l5 -6" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+const V = (s, cx, cy) => { view.s = s; view.cx = cx; view.cy = cy; };
+
+const revolve = (pr, cx, cy, th, col, N = 36) => { const F = []; const n = Math.max(1, Math.ceil(N * th / (Math.PI * 2))); const at = (r, z, a) => [cx + r * Math.cos(a + Math.PI * .25), cy + r * Math.sin(a + Math.PI * .25), z];
+  for (let j = 0; j < n; j++) { const a0 = th * j / n, a1 = th * (j + 1) / n; for (let i = 0; i < pr.length - 1; i++) { const [r0, z0] = pr[i], [r1, z1] = pr[i + 1]; if (r0 === 0 && r1 === 0) continue; F.push(face([at(r0, z0, a0), at(r0, z0, a1), at(r1, z1, a1), at(r1, z1, a0)], col, { st: 1 })); } } return F; };
+const VASE = [[0, 0], [15, 0], [17, 5], [13, 15], [9, 23], [11, 31], [0, 31]];
+const rAt = (z) => { for (let i = 0; i < VASE.length - 2; i++) { const [r0, z0] = VASE[i], [r1, z1] = VASE[i + 1]; if (z >= z0 && z <= z1 && z1 > z0) return r0 + (r1 - r0) * (z - z0) / (z1 - z0); } return 11; };
+const SC = {
+  croquis(t) {
+    const k = 1 - seg(t, .15, .75); const n = (i, a) => Math.sin(t * 40 + i * 2.1 + a) * 7 * k;
+    const base = [[70, 60], [230, 60], [230, 150], [70, 150]]; const pp = base.map(([x, y], i) => [x + n(i, 0), y + n(i, 1.3)]);
+    const done = t > .75; let s = `<rect width="300" height="210" fill="#f3efe6"/>`;
+    s += `<polygon points="${pp.map((p) => p.join(',')).join(' ')}" fill="${done ? '#1fb5a8' : '#ffffff'}" fill-opacity="${done ? .35 : .6}" stroke="#24215e" stroke-width="2.5"/>`;
+    pp.forEach(([x, y]) => { s += `<circle cx="${x}" cy="${y}" r="6" fill="${done ? '#1fb5a8' : '#ff9a3d'}" stroke="#24215e" stroke-width="2"/>`; });
+    const C = [['horizontal', .3], ['160 mm', .45], ['90 mm', .6], ['angle droit', .72]]; C.forEach(([l, a], i) => { if (t > a) s += pill(48 + i * 68, 188, l, '#24215e'); });
+    s += pill(240, 24, done ? 'tout est fixé' : (() => { const n = Math.max(0, 4 - C.filter(([, a]) => t > a).length); return `${n} libert${n > 1 ? 'és' : 'é'}`; })(), done ? '#1d7a4b' : '#b8560f');
+    return { s };
+  },
+  encoche(t) {
+    const want = 3.25, slot = t < .35 ? 3.0 : lerp(3.0, want, ease(seg(t, .35, .5))); const ok = slot >= want - .01; const k = 26;
+    const cx = 150; const yb = 140; let s = `<rect width="300" height="210" fill="#f3efe6"/>`;
+    s += `<rect x="40" y="${yb}" width="${cx - slot * k / 2 - 40}" height="40" fill="#e9c38a" stroke="#24215e" stroke-width="2"/><rect x="${cx + slot * k / 2}" y="${yb}" width="${260 - cx - slot * k / 2}" height="40" fill="#e9c38a" stroke="#24215e" stroke-width="2"/>`;
+    const down = ok ? 40 * ease(seg(t, .55, .8)) : 6 * ease(seg(t, .1, .25)) - (t > .25 ? 6 * ease(seg(t, .25, .35)) : 0);
+    s += `<rect x="${cx - want * k / 2}" y="${yb - 110 + down}" width="${want * k}" height="110" fill="#f3d4a0" stroke="#24215e" stroke-width="2"/>`;
+    if (!ok && t > .2) s += `<circle cx="${cx}" cy="${yb}" r="14" fill="none" stroke="#c0271b" stroke-width="3"/>`;
+    s += pill(100, 24, 'contreplaqué : 3,25 mm', '#8a5a14') + pill(232, 60, `encoche ${slot.toFixed(2).replace('.', ',')}`, ok ? '#1d7a4b' : '#c0271b');
+    return { s };
+  },
+  couvercle(t) {
+    V(2.5, 140, 104); const stop = Math.asin(4 / 30); const open = 1.6 * (1 - ease(seg(t, .1, .55))); const ang = Math.max(stop, open) * (t > .85 ? 1 + 6 * ease(seg(t, .85, 1)) : 1); const hit = open <= stop && t < .85;
+    let s = matR(-12, -12, 55, 45) + paint(box(0, 0, 0, 40, 30, 16, '#ffd27a')) + paint(box(16, 26, 16, 24, 30, 20, FAM.asm));
+    s += paint(xf(boxAll(0, 0, 16, 40, 30, 18, '#ff8f84'), rotX(0, 16, -Math.min(ang, 1.6))));
+    if (hit) { const [x, y] = P([20, 27, 20]); s += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="#c0271b" stroke-width="3"/>` + pill(226, 24, `bute à ${Math.round(stop * 180 / Math.PI)}°`, '#c0271b'); }
+    return { s };
+  },
+  peau(t) {
+    V(2.5, 140, 100); const w = 6 * ease(seg(t, .15, .7)) * (t > .88 ? 1 - ease(seg(t, .88, 1)) : 1);
+    let s = matR(-14, -14, 55, 45) + paint(prism(rrect(4, 4, 36, 26, 8), 0, 20, '#9b7bff'));
+    for (const f of [.33, .66, 1]) { const d = w * f; if (d < .3) continue; s += paint(prism(rrect(4 - d, 4 - d, 36 + d, 26 + d, 8 + d), 0, 20 + d, '#c9b8ff'), { op: .18, stroke: '#6b4fd1', sw: 1 }); }
+    if (w > .5) s += pill(236, 24, `+ ${w.toFixed(1).replace('.', ',')} mm`);
+    return { s };
+  },
+  moule(t) {
+    V(1.9, 130, 92); const o = ease(seg(t, .25, .55)) * (t > .85 ? 1 - ease(seg(t, .85, 1)) : 1);
+    let s = matR(-12, -12, 76, 46) + paint(box(-6, -6, 0, 66, 36, 4, '#cfd6e6'));
+    s += poly(rrect(0, 0, 60, 30, 6).map(([x, y]) => [x, y, 4]), '#7d8aa8');
+    if (o > 0) s += `<g transform="translate(0 ${-30 * o})">${kr({ z: 4 })}</g>`;
+    s += paint(xf(boxAll(-6, -6, 4, 66, 36, 12, '#e3e8f2'), (p) => { const q = rotX(-6, 12, -1.2 * o)(p); return [q[0], q[1], q[2] + 0]; }), { op: .9 });
+    if (o > .5) s += pill(236, 24, 'moule en deux');
+    return { s };
+  },
+  plateau(t) {
+    V(.42, 150, 40); let s = matR(0, 0, 360, 360, 30); const n = Math.floor(lerp(0, 12, seg(t, .05, .8)));
+    for (let i = 0; i < n + 1 && i < 12; i++) { const c = i % 3, r = Math.floor(i / 3); const x = 30 + c * 105, y = 30 + r * 80; const drop = i === n ? 60 * (1 - ease((lerp(0, 12, seg(t, .05, .8)) - n))) : 0; s += paint(prism(rrect(x, y, x + 60, y + 30, 6), drop, drop + 4 * 3, '#ffc43d'), { sw: .8 }); }
+    s += pill(220, 24, `${Math.min(12, n)} porte-clés`, '#24215e') + pill(232, 190, 'Prusa XL 360 mm', '#24215e');
+    return { s };
+  },
+  surplomb(t) {
+    V(2.4, 140, 92); const a = Math.PI * ease(seg(t, .45, .7)) * (t > .9 ? 1 - ease(seg(t, .9, 1)) : 1); const R = rotX(15, 13, a); const flip = a > Math.PI * .99;
+    let s = matR(-12, -12, 55, 45); const lift = Math.sin(a) * 10; const up = (p) => { const q = R(p); return [q[0], q[1], q[2] + lift]; };
+    if (a < .05) for (let x = 3; x <= 37; x += 5) for (const y of [3, 27]) s += `<g>${line3([x, y, 0], [x, y, 20], '#ff9a3d', 2.5)}</g>`;
+    s += paint(xf([...boxAll(12, 8, 0, 28, 22, 20, '#ffd27a'), ...boxAll(0, 0, 20, 40, 30, 26, a < .05 ? '#ff9a3d' : '#ffd27a')], up));
+    s += pill(226, 24, a < .05 ? 'supports : 14' : flip ? 'sans supports' : 'on retourne', a < .05 ? '#b8560f' : '#1d7a4b');
+    return { s };
+  },
+  ombre(t) {
+    V(2.4, 140, 104); const x = 30 * Math.sin(t * Math.PI * 2) + 6, z = 18 * (1 - ease(seg(t, .55, .8))) * (t > .9 ? 1 : 1) + (t > .9 ? 18 * ease(seg(t, .9, 1)) : 0) + 4;
+    let s = matR(-14, -14, 60, 45) + paint(box(26, 6, 0, 42, 22, 4, '#1fb5a8'));
+    const xx = t > .55 ? lerp(x, 26, ease(seg(t, .5, .6))) : x;
+    s += poly([[xx, 6, z > 4.05 ? 4.05 : 4.05], [xx + 16, 6, 4.05], [xx + 16, 22, 4.05], [xx, 22, 4.05]], '#000', { op: .3 });
+    s += line3([xx + 8, 14, 4], [xx + 8, 14, z], '#24215e', 1.5, '3 3') + paint(box(xx, 6, z, xx + 16, 22, z + 16, '#ffc43d'));
+    s += pill(226, 24, z > 4.2 ? `${Math.round(z - 4)} mm au-dessus` : 'posé dessus', z > 4.2 ? '#24215e' : '#1d7a4b');
+    return { s, h: [xx + 16, 22, z + 16], fin: true };
+  },
+  remplir(t) {
+    V(2.5, 140, 92); const w = 2.5, lv = 2.5 + 18 * ease(seg(t, .15, .75)) * (t > .9 ? 1 - ease(seg(t, .9, 1)) : 1);
+    let s = matR(-12, -10, 55, 45) + paint(box(0, 0, 0, 40, 30, 22, '#ffb46b'));
+    const op = [[w, w, 22], [40 - w, w, 22], [40 - w, 30 - w, 22], [w, 30 - w, 22]];
+    s += `<clipPath id="clr"><polygon points="${pts(op)}"/></clipPath><g clip-path="url(#clr)">${poly(op, '#5c3a14')}${poly([[w, w, 2.5], [w, 30 - w, 2.5], [w, 30 - w, 22], [w, w, 22]], '#7a4e1e')}${poly([[w, w, 2.5], [w, w, 22], [40 - w, w, 22], [40 - w, w, 2.5]], '#6b4419')}${poly([[w, w, lv], [40 - w, w, lv], [40 - w, 30 - w, lv], [w, 30 - w, lv]], '#3aa0ff', { op: .85 })}</g>`;
+    const ml = (35 * 25 * (lv - 2.5)) / 1000; s += pill(236, 24, `${ml.toFixed(1).replace('.', ',')} ml`, '#1f6fd1');
+    return { s };
+  },
+  ficelle(t) {
+    V(3.0, 150, 104); const z = 2 + 27 * (0.5 - 0.5 * Math.cos(t * Math.PI * 2)); const r = rAt(z);
+    let s = matR(-6, -12, 40, 42) + paint(revolve(VASE, 15, 15, Math.PI * 2, '#ffb46b'));
+    s += poly(ell(15, 15, z, r + .4, 40), 'none', { st: '#c0271b', sw: 3 });
+    s += pill(236, 24, `tour : ${Math.round(2 * Math.PI * r)} mm`, '#c0271b');
+    return { s };
+  },
+  aimant(t) {
+    V(2.4, 140, 100); const gap = 22 * (1 - ease(seg(t, .1, .55))); const near = gap < 3 && t < .9;
+    let s = matR(-12, -12, 70, 40) + paint(box(0, 4, 0, 20, 24, 20, '#ffd27a'));
+    if (near) s += poly([[20.05, 4, 0], [20.05, 24, 0], [20.05, 24, 20], [20.05, 4, 20]], '#ffe14d', { op: .9 });
+    s += paint(box(20 + gap, 4, 0, 40 + gap, 24, 20, '#9cc0ff'));
+    s += pill(220, 24, gap < .05 ? 'collées à plat' : `écart ${gap.toFixed(1).replace('.', ',')} mm`, near ? '#1d7a4b' : '#24215e');
+    return { s, h: [40 + gap, 24, 10], fin: t < .55 };
+  },
+  compagnon(t) {
+    V(3.2, 150, 96); const zc = 3 + 26 * (1 - ease(seg(t, .15, .55))); const ok = t > .55 && t < .92;
+    let s = matR(-8, -8, 44, 30) + paint(box(-4, -2, 0, 38, 26, 3, '#e9c38a')) + poly([[1, 2, 3.01], [32.4, 2, 3.01], [32.4, 23.4, 3.01], [1, 23.4, 3.01]], '#5c3a14');
+    s += paint(box(1.2, 2.2, Math.max(0, zc - 3) + 0, 32.2, 23.2, zc, '#3a7bff'), { op: .55, stroke: '#1d3f8a' });
+    if (ok) s += poly([[0, 1, 3.05], [33.4, 1, 3.05], [33.4, 24.4, 3.05], [0, 24.4, 3.05]], 'none', { st: '#2bb673', sw: 3 });
+    s += pill(100, 24, 'cartouche 31 × 21 × 3', '#1d3f8a'); if (ok) s += pill(236, 190, 'jeu 0,2 mm', '#1d7a4b');
+    return { s };
+  },
+  surface(t) {
+    V(2.4, 150, 120); const H = (x, y) => 18 * Math.exp(-((x - 20) ** 2 + (y - 15) ** 2) / 260);
+    let s = matR(-10, -10, 50, 40); const nu = Math.floor(lerp(0, 9, seg(t, .05, .45))), nv = Math.floor(lerp(0, 9, seg(t, .45, .85)));
+    for (let i = 0; i <= 8; i++) { const y = i * 30 / 8; if (i > nu) break; const L = []; for (let j = 0; j <= 20; j++) { const x = j * 2; L.push([x, y, H(x, y)]); } s += `<polyline points="${pts(L)}" fill="none" stroke="#ff9a3d" stroke-width="2"/>`; }
+    for (let i = 0; i <= 8; i++) { const x = i * 40 / 8; if (i > nv) break; const L = []; for (let j = 0; j <= 15; j++) { const y = j * 2; L.push([x, y, H(x, y)]); } s += `<polyline points="${pts(L)}" fill="none" stroke="#9b7bff" stroke-width="2"/>`; }
+    s += pill(226, 24, nv > 0 ? 'u et v : le tissu' : 'les fils u', '#24215e');
+    return { s };
+  },
+  zebre(t) {
+    V(2.4, 140, 92); let s = `<defs><pattern id="zb" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(30) translate(${(t * 40).toFixed(1)} 0)"><rect width="10" height="10" fill="#fff"/><rect width="5" height="10" fill="#24215e"/></pattern></defs>` + matR(-12, -10, 55, 45);
+    s += paint(prism(rrect(0, 0, 40, 30, 9), 0, 18, '#fff'), { fill: 'url(#zb)', stroke: '#24215e' });
+    s += pill(226, 24, 'reflets continus', '#1d7a4b');
+    return { s };
+  },
+  disparait(t) {
+    V(2.4, 140, 100); const gone = t > .6; const pulse = .35 + .25 * Math.sin(t * 30);
+    let s = matR(-12, -10, 55, 45) + paint(box(0, 0, 0, 40, 30, 16, '#ffd27a'));
+    if (gone) s += poly(ell(20, 15, 16, 7), '#1d1b3a');
+    else s += paint(cylZ(20, 15, 7, -4 + 0, 26, '#ff6b5b'), { op: pulse, stroke: '#a31f12', dash: '3 2' });
+    s += pill(226, 24, gone ? 'trou fait' : 'ce qui va partir', gone ? '#1d7a4b' : '#c0271b');
+    return { s, xy: gone ? null : [150, 186], on: t > .5 && t < .6 };
+  },
+  pausefil(t) {
+    V(2.5, 140, 100); const zt = 22 * seg(t, .05, .9); const B = [[0, 8, '#ffc43d'], [8, 15, '#1fb5a8'], [15, 22, '#ff6b5b']];
+    let s = matR(-12, -10, 55, 45);
+    for (const [a, b, c] of B) if (zt > a) s += paint(prism(rrect(4, 4, 36, 26, 6), a, Math.min(b, zt), c));
+    const ps = B.find(([a]) => Math.abs(zt - a) < .9 && a > 0); if (ps) s += pill(150, 24, `pause à ${ps[0]} mm : change de fil`, '#24215e');
+    return { s };
+  },
+  autour(t) {
+    V(2.4, 150, 100); const n = 1 + Math.floor(7 * seg(t, .15, .7) + .001); const sp = ease(seg(t, .15, .7));
+    let s = matR(-22, -22, 42, 42) + paint(cylZ(10, 10, 4, 0, 6, '#ffc43d'));
+    const F = []; for (let i = 0; i < 8; i++) { if (i >= n) break; const a = (Math.PI * 2 * i / 8) * (i === n - 1 ? 1 : 1); const pet = rrect(6, -3, 24, 3, 3).map(([x, y]) => [10 + x * Math.cos(a) - y * Math.sin(a), 10 + x * Math.sin(a) + y * Math.cos(a)]); F.push(...prism(pet, 0, 3, '#ff8f84')); }
+    s += paint(F) + pill(236, 24, `× ${n} autour`);
+    return { s };
+  },
+  crochet(t) {
+    const w = ease(seg(t, .4, .6)) * (t > .9 ? 1 - ease(seg(t, .9, 1)) : 1); const mL = 60 * 30 * 4, mW = 1800 * w;
+    const vx = (22 * mL + 42 * mW) / (mL + mW), vy = (0 * mL + 13 * mW) / (mL + mW);
+    const sw = t > .4 && t < .9 ? 10 * Math.exp(-6 * seg(t, .55, .9)) * Math.sin(t * 60) * seg(t, .5, .55) : 0;
+    const deg = 90 - Math.atan2(vy, vx) * 180 / Math.PI + sw; const k = 2.3, px = 150, py = 46;
+    let s = `<rect width="300" height="210" fill="#f3efe6"/><line x1="${px - 50}" y1="${py - 22}" x2="${px + 50}" y2="${py - 22}" stroke="#24215e" stroke-width="4"/><line x1="${px}" y1="${py - 22}" x2="${px}" y2="${py}" stroke="#24215e" stroke-width="3"/>`;
+    s += `<g transform="rotate(${deg.toFixed(1)} ${px} ${py})"><rect x="${px - 8 * k}" y="${py - 15 * k}" width="${60 * k}" height="${30 * k}" rx="${6 * k}" fill="#ffc43d" stroke="#24215e" stroke-width="2"/><rect x="${px + 10 * k}" y="${py - 7 * k}" width="${36 * k}" height="${14 * k}" rx="${3 * k}" fill="#1fb5a8" stroke="#24215e" stroke-width="1.5"/>${w > .02 ? `<circle cx="${px + 42 * k}" cy="${py + 13 * k}" r="${(3 + 6 * w) * k * .6}" fill="#3a7bff" stroke="#24215e" stroke-width="2"/>` : ''}<circle cx="${px + vx * k}" cy="${py + vy * k}" r="5" fill="#fff" stroke="#24215e" stroke-width="2.5"/></g>`;
+    s += `<line x1="${px}" y1="${py}" x2="${px}" y2="205" stroke="#24215e" stroke-width="1.5" stroke-dasharray="4 4"/><circle cx="${px}" cy="${py}" r="${2.5 * k}" fill="#1d1b3a"/>`;
+    const tilt = Math.round(Math.atan2(vy, vx) * 180 / Math.PI);
+    s += pill(232, 24, w > .05 ? `penche de ${tilt}°` : 'pend droit', w > .05 ? '#b8560f' : '#1d7a4b');
+    return { s };
+  },
+  tranches(t) {
+    V(3.0, 150, 112); const n = Math.floor(lerp(0, 11, seg(t, .05, .85))); let s = matR(-6, -12, 40, 42); const F = [];
+    for (let i = 0; i < n; i++) { const z0 = i * 2.8, r = rAt(z0 + 1.4); s += paint(cylZ(15, 15, r, z0, z0 + 2.6, i % 2 ? '#e9c38a' : '#ddb47a'), { sw: .7 }); }
+    s += pill(226, 24, `${n} plaques de 3 mm`, '#8a5a14');
+    return { s };
+  },
+  ecart(t) {
+    V(2.2, 108, 56); const d = 14 * ease(seg(t, .15, .6)) * (t > .88 ? 1 - ease(seg(t, .88, 1)) : 1);
+    let s = matR(-8, -6, 92, 40) + `<g opacity=".5">${ghost(0, 0, 0, 60, 30, 4)}</g>` + kr({ L: 60 + d, rx0: 18, rx1: 54 + d });
+    if (d > .5) { s += poly([[60, 0, 4.05], [60 + d, 0, 4.05], [60 + d, 30, 4.05], [60, 30, 4.05]], '#9b7bff', { op: .55 }); s += pill(196, 196, `+ ${d.toFixed(0)} mm ici seulement`, '#6b4fd1'); }
+    return { s };
+  },
+};
+const CARDS = [
+  ['croquis', 61, 'plus', 'Croquis qui gigote', 'Tant qu’un croquis n’est pas fixé, ses points tremblent. Chaque contrainte posée les calme ; tout fixé, la forme devient pleine.', 'Le noyau : le solveur de contraintes diagnostique les libertés (packages/constraints, Diagnose).'],
+  ['encoche', 62, 'tour', 'Encoche à la bonne épaisseur', 'La planche ne rentre pas dans l’encoche de 3,0 mm. L’encoche s’ajuste à l’épaisseur mesurée du contreplaqué, et la planche glisse.', 'Le noyau : ProfileOffset décale les profils ; l’épaisseur vient de la calibration (#692).'],
+  ['couvercle', 63, 'asm', 'Couvercle qui bute', 'Le couvercle se referme sur sa charnière et s’arrête net sur le loquet. Le point de contact s’allume, avec l’angle.', 'Le noyau : Clearance suit le plus proche rapprochement de deux corps en mouvement (ClosestApproach).'],
+  ['peau', 64, 'doux', 'Peau qui gonfle', 'La pièce se couvre de couches de plus en plus larges, comme un oignon : une doublure, un jeu, une coque autour.', 'Le noyau : Implicit fait grossir un solide d’une distance donnée.'],
+  ['moule', 65, 'moins', 'Moule en deux', 'Un bloc enveloppe le porte-clés, s’ouvre comme un livre et laisse l’empreinte. Pour couler du plâtre ou du silicone au fablab.', 'Le noyau : un bloc moins la pièce, coupé en deux : des booléens.'],
+  ['plateau', 66, 'taille', 'Plateau rempli', 'Les porte-clés tombent un par un sur le plateau de 360 mm de la Prusa XL, jusqu’à ce qu’il soit plein. On sait combien en imprimer d’un coup.', 'Le noyau : des boîtes englobantes suffisent ; le rangement fin reste à faire.'],
+  ['surplomb', 67, 'moins', 'Surplombs à retourner', 'Le champignon imprimé à l’endroit demande des supports, en orange. Retourné, il n’en demande plus.', 'Le noyau : Makeable donne le sens de construction et les surplombs, sur maillage.'],
+  ['ombre', 68, 'taille', 'Ombre au sol', 'La pièce qui flotte a son ombre sur le tapis. Quand l’ombre recouvre l’autre pièce, on sait qu’on est juste au-dessus.', 'Le noyau : une projection verticale ; c’est l’aide à la profondeur pour les enfants.'],
+  ['remplir', 69, 'plus', 'Le pot se remplit', 'L’eau monte dans le pot et le compteur dit combien il contient. Pour le pot au tour et la boîte.', 'Le noyau : MassProperties donne le volume du creux, exact.'],
+  ['ficelle', 70, 'tour', 'La ficelle', 'Une ficelle rouge monte le long du vase et dit le tour à chaque hauteur. Pour un bracelet, un manche, une bague.', 'Le noyau : la longueur exacte d’une coupe.'],
+  ['aimant', 71, 'asm', 'Faces qui s’aimantent', 'On approche une pièce : sous un millimètre, les faces en face s’allument, puis se collent à plat.', 'Le noyau : Clearance trouve les faces proches. Collées à plat, elles fusionnent (#622).'],
+  ['compagnon', 72, 'asm', 'Objets compagnons', 'La cartouche de jeu (31 × 21 × 3 mm) sort de la vitrine en fantôme et descend dans sa place. Le jeu s’allume en vert.', 'Le noyau : Clearance ; l’objet vient de la vitrine (#689).'],
+  ['surface', 73, 'doux', 'Le tissu de la surface', 'Les fils de la surface se tissent : d’abord dans un sens, puis dans l’autre. On voit qu’une forme lisse est faite de courbes.', 'Le noyau : les courbes iso des surfaces NURBS, exactes.'],
+  ['zebre', 74, 'doux', 'Reflets zébrés', 'Des rayures glissent sur la pièce comme des reflets. Si elles coulent sans casser, le bord est vraiment lisse.', 'Le noyau : la courbure des surfaces, exacte ; à brancher sur l’affichage.'],
+  ['disparait', 75, 'moins', 'Ce qui va partir', 'Avant de valider un trou, la matière qui va partir palpite en rouge. On valide, elle disparaît.', 'Le noyau : les régions d’un booléen (BooleanRegions).'],
+  ['pausefil', 76, 'tour', 'Pause pour changer de fil', 'La pièce monte couche par couche. À chaque bande de couleur, une pause : on change de fil sur une imprimante à une tête.', 'Le noyau : les bandes peintes (look/band) donnent les hauteurs.'],
+  ['autour', 77, 'plus', 'Répéter autour', 'Un pétale se répète autour du centre : deux, quatre, huit. Une fleur, un engrenage, une roue.', 'Le noyau : des copies tournées ; un nœud de réseau circulaire.'],
+  ['crochet', 78, 'taille', 'Pendu au crochet', 'Le porte-clés pend à son anneau. On ajoute une breloque sur un coin : il penche, jusqu’à ce que son centre de masse passe sous le trou.', 'Le noyau : MassProperties donne le centre de masse.'],
+  ['tranches', 79, 'tour', 'Tranches empilées', 'Le vase se construit en plaques de contreplaqué de 3 mm, découpées à la laser et empilées.', 'Le noyau : des coupes exactes à chaque hauteur, puis un export laser (#329).'],
+  ['ecart', 80, 'doux', 'Ce qui a bougé', 'Deux versions superposées : seule la partie qui a changé s’allume, avec la distance.', 'Le noyau : Clearance mesure l’écart entre deux versions.'],
+];
+
+const grid = document.getElementById('grid');
+grid.innerHTML = CARDS.map(([id, n, fam, nm, ds, k], i) => `<article class="card" id="c-${id}">
+<svg class="sc" viewBox="0 0 300 210" role="img" aria-label="${nm} : ${ds.replace(/"/g, '&quot;')}"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#ffd0cb"/><line x1="0" y1="0" x2="0" y2="5" stroke="#c0271b" stroke-width="1.6"/></pattern></defs><g></g></svg>
+<div class="hd"><span class="ic" style="background:${FAM[fam]}"><b style="font-size:17px;color:#24215e">${i + 1}</b></span>
+<div><div class="nm">${nm}</div><div class="num">idée ${n}</div></div></div>
+<p class="ds">${ds}</p><div class="kern">${k}</div></article>`).join('');
+const live = CARDS.map(([id], i) => ({ id, el: document.querySelector(`#c-${id} svg.sc > g`), off: (i * .173) % 1, on: true }));
+const io = new IntersectionObserver((es) => es.forEach((e) => { const c = live.find((k) => `c-${k.id}` === e.target.id); if (c) c.on = e.isIntersecting; }));
+live.forEach((c) => io.observe(document.getElementById(`c-${c.id}`)));
+const draw = (c, t) => {
+  const r = SC[c.id](t); let s = r.s;
+  if (r.h) { const [x, y] = P(r.h); s += fxy(x, y, !!r.fin); }
+  else if (r.xy && !r.hideF) s += fxy(r.xy[0], r.xy[1], !!r.on);
+  c.el.innerHTML = s;
+};
+const mq = matchMedia('(prefers-reduced-motion: reduce)');
+let playing = !mq.matches, t0 = performance.now(); const D = 5200;
+const STILL = {}; const stillT = (id) => STILL[id] ?? .7;
+const still = () => live.forEach((c) => draw(c, stillT(c.id)));
+const loop = (now) => { if (playing) { const T = (now - t0) / D; live.forEach((c) => { if (c.on) draw(c, (T + c.off) % 1); }); } requestAnimationFrame(loop); };
+still(); requestAnimationFrame(loop);
+const pp = document.getElementById('pp');
+const setPlay = (v) => { playing = v; pp.textContent = v ? 'Pause' : 'Lecture'; if (!v) still(); else t0 = performance.now(); };
+setPlay(playing); pp.addEventListener('click', () => setPlay(!playing)); mq.addEventListener('change', () => setPlay(!mq.matches));
+window.__ids = CARDS.map((c) => c[0]);
+window.__at = (id, t) => { playing = false; draw(live.find((c) => c.id === id), t); };
+
+}
+</script>
+</body>
+</html>

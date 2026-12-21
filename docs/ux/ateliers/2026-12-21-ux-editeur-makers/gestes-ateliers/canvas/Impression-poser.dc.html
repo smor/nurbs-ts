@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Atelier 3D : poser, orienter, supports</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.rk{background-color:#efe9df;background-image:radial-gradient(#cbbfae 1.6px,transparent 1.7px);background-size:16px 16px;border-radius:16px;padding:12px 10px;display:flex;flex-direction:column;gap:8px}
+.tl{background:#fff;border:1.5px solid #c9c9c9;border-radius:12px;padding:8px 10px;display:flex;gap:9px;align-items:center;font-size:13.5px;font-weight:600}
+.tl i{width:30px;height:30px;border-radius:8px;background:#f0f0ee;display:block;flex:none}
+.tl.on{border-color:#2a6fdb;background:#eef4fe}
+.oc{flex:1;background:#fff;border:1.5px solid #c9c9c9;border-radius:14px;padding:10px;display:flex;gap:10px;align-items:center;font-size:13px;line-height:1.35}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #eee}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column">
+<div style="height: 60px; background: #fff; border-bottom: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 14px; padding: 0 20px">
+<b style="font-size: 17px">Toupie</b>
+<div style="display: flex; background: #f0f0ee; border-radius: 999px; padding: 4px">
+<span style="padding: 6px 16px; font-weight: 600; font-size: 14px; color: #555">Imaginer</span>
+<span style="background: #2e8b57; color: #fff; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px">Fabriquer</span>
+</div>
+<span style="color: #555; font-size: 14px">Atelier laser</span>
+<span style="background: #e8f0fd; color: #1f5fc4; border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 14px">Atelier 3D</span>
+</div>
+<div style="flex: 1; display: flex; gap: 14px; padding: 14px 20px">
+<div class="rk" style="width: 190px; background-color: #e6ecf4; background-image: radial-gradient(#b7c3d4 1.6px, transparent 1.7px)">
+<div style="font-size: 12px; font-weight: 700; color: #3f5573">Le rack de l'imprimante</div>
+<div class="tl on"><i style="background: #e8f0fd"></i>Poser à plat</div>
+<div class="tl"><i></i>Orienter</div>
+<div class="tl"><i></i>Supports</div>
+<div class="tl"><i></i>Peindre</div>
+<div class="tl"><i></i>Séparer par couleur</div>
+<div class="tl"><i></i>Voir les tranches</div>
+<div class="tl"><i></i>Plusieurs sur le plateau</div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px">
+<div class="oc"><svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><path d="M6 14 h42 L27 48z" fill="#fbe4e1" stroke="#c0392b" stroke-width="2"></path><path d="M27 14V4" stroke="#444" stroke-width="4"></path></svg><div><b>Pointe en bas</b><br>supports : 14 g<br>1 h 40</div></div>
+<div class="oc" style="border: 2px solid #2e8b57"><svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><path d="M6 40 h42 L27 6z" fill="#e3f3ea" stroke="#2e8b57" stroke-width="2"></path><path d="M27 40v10" stroke="#444" stroke-width="4"></path></svg><div><b style="color: #1f6b41">À l'envers · conseillé</b><br>aucun support<br>1 h 05</div></div>
+<div class="oc"><svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true"><path d="M10 6 v42 L46 27z" fill="#fbeedd" stroke="#d9822b" stroke-width="2"></path></svg><div><b>Couchée</b><br>supports : 3 g<br>un côté rayé</div></div>
+</div>
+<div style="flex: 1; position: relative; background: #fff; border: 1.5px solid #c9c9c9; border-radius: 16px; overflow: hidden">
+<div style="position: absolute; left: 16px; top: 10px; font-size: 13px; color: #555">Plateau 360 × 360 mm · clique une face : elle se pose sur le plateau</div>
+<svg width="640" height="400" viewBox="0 0 640 400" role="img" aria-label="Le plateau de l'imprimante en perspective, la toupie posée à l'envers sur son disque, un anneau de rotation autour, et en fantôme la version pointe en bas avec ses zones en surplomb en rouge" style="position: absolute; left: 10px; top: 34px">
+<path d="M60 280 L320 180 L600 280 L340 390Z" fill="#f4f6fa" stroke="#9aa8bd" stroke-width="2"></path>
+<path d="M125 255 L405 365 M190 230 L470 340 M255 205 L535 315 M195 330 L455 230 M130 305 L390 205 M260 355 L520 255" stroke="#dde3ec" stroke-width="1.2"></path>
+<ellipse cx="330" cy="285" rx="160" ry="34" fill="none" stroke="#2a6fdb" stroke-width="2" stroke-dasharray="6 5"></ellipse>
+<circle cx="490" cy="285" r="10" fill="#fff" stroke="#2a6fdb" stroke-width="3"></circle>
+<ellipse cx="330" cy="270" rx="95" ry="22" fill="#e3f3ea" stroke="#2e8b57" stroke-width="2.5"></ellipse>
+<path d="M235 270 L330 110 L425 270" fill="#f1f1f1" stroke="#444" stroke-width="2.5"></path>
+<path d="M330 292 V320" stroke="#444" stroke-width="10" stroke-linecap="round"></path>
+<path d="M80 110 h110 L135 190z" fill="#fbe4e1" stroke="#c0392b" stroke-width="2" opacity=".8"></path>
+<path d="M80 110 h110" stroke="#c0392b" stroke-width="6" opacity=".6"></path>
+<path d="M95 125 v60 M115 125 v60 M155 125 v60 M175 125 v60" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="3 3"></path>
+<text x="56" y="90" font-size="13" fill="#c0392b" font-weight="700">pointe en bas : surplombs en rouge</text>
+<text x="500" y="250" font-size="12" fill="#1f5fc4">tourner : crans de 90°</text>
+</svg>
+<div class="nt" style="position: absolute; right: 16px; bottom: 14px; width: 230px">Le noyau calcule les surplombs sur les surfaces exactes, pas sur un maillage : le rouge suit l'angle réel de chaque face (limite 45°).</div>
+</div>
+</div>
+<div style="width: 250px; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 12px 14px">
+<b style="font-size: 15px">Prusa XL · 5 têtes</b>
+<div class="kv"><span>Volume</span><b>360 × 360 × 360</b></div>
+<div class="kv"><span>Buse</span><b>0,4 mm</b></div>
+<div class="kv"><span>Filament</span><b>PLA</b></div>
+<div class="kv" style="border-bottom: 0"><span>Surplomb sans support</span><b>45°</b></div>
+</div>
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; padding: 12px 14px; font-size: 13px; line-height: 1.4">
+<b style="font-size: 15px">Supports</b><br>Aucun ici. Quand il en faut, ils se montrent en arbre gris clair ; peindre une zone en bleu en interdit, en orange en force.
+</div>
+<div class="nt">Les trois cartes du haut sont les poses calculées : temps, matière, supports, côté abîmé. Un clic les essaie.</div>
+</div>
+</div>
+<div style="height: 64px; background: #fff; border-top: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 16px; padding: 0 20px">
+<span style="background: #e3f3ea; color: #1f6b41; border-radius: 999px; padding: 8px 14px; font-weight: 700">Prêt à imprimer</span>
+<span style="font-size: 14px">1 h 05 · 9 g de PLA · aucun support</span>
+<span style="flex: 1"></span>
+<span style="border: 1.5px solid #222; border-radius: 999px; padding: 9px 16px; font-weight: 600">Exporter en 3MF</span>
+<span style="background: #2a6fdb; color: #fff; border-radius: 999px; padding: 10px 18px; font-weight: 700">Envoyer à la file du fablab</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

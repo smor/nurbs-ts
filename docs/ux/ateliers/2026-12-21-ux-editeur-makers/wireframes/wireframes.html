@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Wireframes : éditeur NURBS-TS pour makers</title>
+<style>
+/* Wireframes basse fidélité de l'atelier UX du 2026-12-21 : gris, une seule couleur d'accent pour l'action principale. */
+:root{--ink:#222;--mid:#777;--line:#bbb;--fill:#eee;--bg:#fafafa;--acc:#2a6fdb;--ok:#2e8b57;--warn:#d9822b;--bad:#c0392b}
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#ddd;font:15px/1.35 system-ui,sans-serif;color:var(--ink)}
+.f{position:relative;width:1180px;height:780px;background:var(--bg);border:2px solid var(--ink);border-radius:18px;margin:0 0 32px;overflow:hidden}
+.f.phone{width:390px;height:780px;border-radius:36px}
+.lbl{position:absolute;top:-2px;left:24px;background:var(--ink);color:#fff;font:600 13px system-ui;padding:3px 10px;border-radius:0 0 8px 8px}
+.box{position:absolute;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.btn{display:inline-block;border:1.5px solid var(--ink);border-radius:999px;padding:8px 16px;font-weight:600;background:#fff}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.pill{display:inline-block;border-radius:999px;padding:6px 12px;font-weight:600;font-size:14px}
+.ok{background:#e3f3ea;color:var(--ok)}.warn{background:#fbeedd;color:var(--warn)}
+.card{position:absolute;width:250px;height:250px;border:1.5px solid var(--line);border-radius:16px;background:#fff;padding:12px}
+.card .img{height:160px;background:var(--fill);border-radius:10px;display:flex;align-items:center;justify-content:center}
+.card b{display:block;margin-top:10px}.card small{color:var(--mid)}
+.h1{position:absolute;font:700 30px system-ui}
+.note{position:absolute;font:13px system-ui;color:var(--acc);border-left:3px solid var(--acc);padding-left:8px;max-width:230px}
+.handle{position:absolute;width:30px;height:30px;border-radius:50%;background:#fff;border:3px solid var(--acc)}
+.dim{position:absolute;font:600 14px system-ui;background:#fff;border:1.5px solid var(--acc);color:var(--acc);border-radius:8px;padding:2px 8px}
+.tool{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;margin:10px 0}
+.tool i{width:44px;height:44px;border-radius:12px;background:var(--fill);border:1.5px solid var(--line);display:block}
+.tool.on i{border-color:var(--acc);background:#e6efff}
+.step{padding:8px 10px;border-bottom:1px solid var(--fill);font-size:14px}.step span{color:var(--mid)}
+.node{position:absolute;border:1.5px solid var(--mid);border-radius:8px;background:rgba(255,255,255,.75);padding:4px 8px;font:12px system-ui}
+.node.hot{border-color:var(--acc);color:var(--acc);font-weight:600}
+.slider{height:6px;background:var(--fill);border-radius:3px;position:relative;margin:14px 0 6px}.slider::after{content:"";position:absolute;left:45%;top:-8px;width:22px;height:22px;border-radius:50%;background:var(--acc)}
+</style></head><body>
+
+<!-- E1 Accueil -->
+<section class="f" id="e1"><div class="lbl">E1 · Accueil : qu'est-ce que tu veux fabriquer ?</div>
+<div class="h1" style="left:48px;top:48px">Qu'est-ce que tu veux fabriquer aujourd'hui ?</div>
+<div style="position:absolute;left:48px;top:104px;display:flex;gap:10px">
+ <span class="btn pri">Offrir</span><span class="btn">Ranger</span><span class="btn">Réparer</span><span class="btn">Décorer</span><span class="btn">Jouer</span></div>
+<div class="card" style="left:48px;top:170px"><div class="img"><svg width="120" height="120"><rect x="10" y="40" width="100" height="44" rx="22" fill="#ccc"/><circle cx="30" cy="62" r="8" fill="#fafafa"/><text x="70" y="68" font-size="16" text-anchor="middle" fill="#666">LÉA</text></svg></div><b>Porte-clés à ton prénom</b><small>2 min · prêt à imprimer</small></div>
+<div class="card" style="left:318px;top:170px"><div class="img"><svg width="120" height="120"><path d="M40 20h40l-6 20c22 10 26 40 14 70H32C20 80 24 50 46 40z" fill="#ccc"/></svg></div><b>Vase qui tourne</b><small>5 min · au tour de potier</small></div>
+<div class="card" style="left:588px;top:170px"><div class="img"><svg width="120" height="120"><rect x="20" y="40" width="80" height="60" rx="6" fill="#ccc"/><rect x="16" y="30" width="88" height="14" rx="4" fill="#bbb"/></svg></div><b>Boîte à couvercle</b><small>5 min · se ferme toute seule</small></div>
+<div class="card" style="left:858px;top:170px;border-style:dashed"><div class="img" style="flex-direction:column;gap:6px"><b style="margin:0">Défi du jour</b><small>Retrouve la forme fantôme</small></div><b>Le fantôme</b><small>3 niveaux · à deux</small></div>
+<div style="position:absolute;left:48px;top:460px;right:48px;display:flex;gap:16px">
+ <div class="box" style="position:static;flex:1;padding:16px"><b>Remixer un objet du fablab</b><br><small style="color:#777">les objets vraiment imprimés ici, en photo</small><div style="display:flex;gap:10px;margin-top:12px"><i style="width:80px;height:80px;background:#eee;border-radius:8px"></i><i style="width:80px;height:80px;background:#eee;border-radius:8px"></i><i style="width:80px;height:80px;background:#eee;border-radius:8px"></i><i style="width:80px;height:80px;background:#eee;border-radius:8px"></i></div></div>
+ <div class="box" style="position:static;width:260px;padding:16px"><b>Scanner une carte</b><br><small style="color:#777">les cartes papier de l'atelier</small><div style="width:80px;height:80px;margin-top:12px;border:3px dashed #bbb;border-radius:8px"></div></div>
+ <div class="box" style="position:static;width:260px;padding:16px"><b>Partir de zéro</b><br><small style="color:#777">une forme simple, puis à toi</small><div style="margin-top:12px"><span class="btn">Ouvrir le graphe</span></div></div></div>
+<div class="note" style="left:860px;top:110px">Graines classées par envie, pas par technique (32). Toutes se recalculent en moins de 0,5 s (19).</div>
+</section>
+
+<!-- E2 Jouer -->
+<section class="f" id="e2"><div class="lbl">E2 · Jouer : la pièce et 3 poignées</div>
+<div style="position:absolute;left:24px;top:40px"><span class="btn">← Galerie</span></div>
+<div style="position:absolute;right:24px;top:40px;display:flex;gap:8px"><span class="btn">Annuler</span><span class="btn">Regarder dedans ▾</span></div>
+<svg style="position:absolute;left:300px;top:110px" width="560" height="420"><ellipse cx="280" cy="360" rx="240" ry="40" fill="#eee"/><rect x="80" y="150" width="400" height="120" rx="60" fill="#d9d9d9" stroke="#999" stroke-width="2"/><circle cx="150" cy="210" r="22" fill="#fafafa" stroke="#999" stroke-width="2"/><text x="320" y="228" font-size="56" font-weight="700" text-anchor="middle" fill="#aaa">LÉA</text></svg>
+<div class="handle" style="left:765px;top:305px"></div><div class="dim" style="left:800px;top:308px">longueur 62 mm</div>
+<div class="handle" style="left:565px;top:245px"></div><div class="dim" style="left:600px;top:226px">épaisseur 4 mm</div>
+<div class="handle" style="left:436px;top:305px"></div><div class="dim" style="left:330px;top:350px">trou ⌀ 6 mm</div>
+<div class="box" style="left:24px;right:24px;bottom:24px;height:150px;padding:18px;display:flex;gap:32px;align-items:center">
+ <div style="width:280px"><b>Ton prénom</b><div style="border:1.5px solid #bbb;border-radius:8px;padding:8px;margin-top:8px;font-size:18px">Léa</div></div>
+ <div><b>Couleur</b><div style="display:flex;gap:8px;margin-top:8px"><i style="width:34px;height:34px;border-radius:50%;background:#e74c3c;display:block"></i><i style="width:34px;height:34px;border-radius:50%;background:#3498db;display:block;outline:3px solid #222"></i><i style="width:34px;height:34px;border-radius:50%;background:#2ecc71;display:block"></i><i style="width:34px;height:34px;border-radius:50%;background:#f1c40f;display:block"></i></div></div>
+ <div style="flex:1"><span class="pill ok">✓ Prêt à imprimer</span><br><small style="color:#777">Prusa du fablab · 25 min · 6 g</small></div>
+ <span class="btn pri" style="font-size:20px;padding:14px 30px">Imprimer</span></div>
+<div class="note" style="left:40px;top:120px">On tire les poignées : la valeur exacte change au bout du fil (46). Les cotes s'aimantent aux mesures rondes (48).</div>
+<div class="note" style="left:40px;top:250px">6 commandes visibles en tout. Le texte en relief n'existe pas encore dans le noyau (103).</div>
+</section>
+
+<!-- E3 Fabriquer -->
+<section class="f" id="e3"><div class="lbl">E3 · Fabriquer : outils du maker, recette, cotes</div>
+<div class="box" style="left:24px;top:60px;width:92px;bottom:24px;padding:4px">
+ <div class="tool"><i></i>Forme</div><div class="tool on"><i></i>Percer</div><div class="tool"><i></i>Creuser</div><div class="tool"><i></i>Arrondir</div><div class="tool"><i></i>Tourner</div><div class="tool"><i></i>Texte</div><div class="tool"><i></i>Mesurer</div></div>
+<svg style="position:absolute;left:220px;top:100px" width="560" height="480"><ellipse cx="280" cy="430" rx="230" ry="36" fill="#eee"/><path d="M200 60h160l-20 70c90 40 100 160 50 290H170C120 290 130 170 220 130z" fill="#d9d9d9" stroke="#999" stroke-width="2"/><ellipse cx="280" cy="62" rx="80" ry="16" fill="#c4d6f5" stroke="#2a6fdb" stroke-width="3"/></svg>
+<div class="dim" style="left:440px;top:120px">⌀ intérieur 32 mm ▸ tape une cote</div>
+<div class="pill" style="position:absolute;left:600px;top:200px;background:#e6efff;color:#2a6fdb">aimanté : un crayon tient debout (8 mm)</div>
+<div class="box" style="right:24px;top:60px;width:300px;bottom:24px;overflow:hidden"><div style="padding:12px;font-weight:700">Recette</div>
+ <div class="step">1. Tourner un profil <span>· vase</span></div><div class="step">2. Arrondir le bord <span>· 2 mm</span></div><div class="step" style="background:#e6efff">3. Percer le haut <span>· ⌀ 32 mm</span></div><div class="step">4. Évider <span>· paroi 2,4 mm</span></div>
+ <div style="padding:12px;color:#777;font-size:13px">Chaque étape rejoue la pièce jusqu'ici. Survoler une étape la montre sur la pièce.</div>
+ <div style="position:absolute;bottom:16px;left:12px;right:12px"><span class="pill ok">✓ Prêt à imprimer</span><div style="margin-top:10px"><span class="btn pri">Imprimer</span> <span class="btn">Partager</span></div></div></div>
+<div class="note" style="left:140px;top:640px;max-width:520px">Les outils changent selon la sélection (3), en mots du maker ; « Percer · hole » en petit au survol (77). La recette est la vue lisible du graphe (9).</div>
+</section>
+
+<!-- E4 Programmer -->
+<section class="f" id="e4"><div class="lbl">E4 · Programmer : le graphe en calque sur la pièce</div>
+<svg style="position:absolute;left:360px;top:80px;opacity:.55" width="520" height="560"><path d="M180 60h160l-20 70c90 40 100 160 50 290H150C100 290 110 170 200 130z" fill="#d9d9d9" stroke="#999" stroke-width="2"/><path d="M200 130c-60 40-70 150-30 290" fill="none" stroke="#2a6fdb" stroke-width="6"/></svg>
+<div class="node" style="left:80px;top:120px">Hauteur · 120</div><div class="node" style="left:80px;top:170px">Ventre · 26</div><div class="node hot" style="left:80px;top:220px">Col · 9</div>
+<div class="node" style="left:260px;top:150px">Profil</div><div class="node" style="left:420px;top:150px">Tourner</div><div class="node hot" style="left:580px;top:240px">Évider · paroi 2,4</div><div class="node" style="left:760px;top:300px">Arrondir · 2</div><div class="node" style="left:900px;top:380px">Sortie : vase</div>
+<svg style="position:absolute;left:0;top:0;pointer-events:none" width="1180" height="780"><g fill="none" stroke="#999" stroke-width="1.5"><path d="M175 128C220 128 220 158 260 158"/><path d="M165 178C220 178 220 158 260 158"/><path d="M155 228C220 228 220 158 260 158" stroke="#2a6fdb"/><path d="M310 158H420"/><path d="M490 158C540 158 540 248 580 248"/><path d="M710 248C740 248 740 308 760 308"/><path d="M850 308C880 308 880 388 900 388"/></g></svg>
+<div style="position:absolute;right:24px;top:40px;display:flex;gap:8px"><span class="btn">Calque : fantôme ▾</span><span class="btn">+ Nœud</span><span class="btn pri">Publier un configurateur</span></div>
+<div class="box" style="right:24px;bottom:24px;width:340px;padding:16px"><b>Publier</b><div style="font-size:14px;color:#555;margin-top:6px">Ce que verront les autres : 3 curseurs</div><div style="margin-top:10px">☑ Hauteur 80 à 200 mm<br>☑ Col 6 à 14 mm<br>☐ Paroi (garde-fou : 1,2 mm minimum)</div></div>
+<div class="note" style="left:80px;top:560px;max-width:520px">Le graphe flotte sur la pièce (5, #553). Survoler « Col » éclaire la face qu'il règle (84, #549). Publier ouvre l'étage Jouer pour les autres (105).</div>
+</section>
+
+<!-- E5 Verdict presque -->
+<section class="f" id="e5"><div class="lbl">E5 · Presque prêt : le problème sur la pièce</div>
+<svg style="position:absolute;left:320px;top:90px" width="520" height="520"><path d="M180 60h160l-20 70c90 40 100 160 50 290H150C100 290 110 170 200 130z" fill="#e8d9c8" stroke="#b99" stroke-width="2"/><path d="M320 140c70 40 80 120 60 180" fill="none" stroke="#c0392b" stroke-width="10" stroke-linecap="round"/></svg>
+<div class="box" style="left:780px;top:220px;width:340px;padding:16px"><span class="pill warn">Presque : une paroi trop fine</span><p style="margin:10px 0 6px">Ici la paroi fait <b>0,8 mm</b>. L'imprimante du fablab en demande <b>1,2 mm</b>.</p><span class="btn">Montre-moi le réglage</span></div>
+<div class="box" style="left:40px;top:220px;width:250px;padding:16px"><b>Argile ou émail ?</b><p style="font-size:14px;color:#555">La pièce a l'air d'<b>argile</b> pendant l'aperçu, et devient <b>émaillée</b> quand le calcul exact l'a vérifiée.</p></div>
+<div class="note" style="left:40px;top:470px;max-width:300px">Le verdict montre où et pourquoi, en mots simples (62, 63). Pas de « répare pour moi » automatique : il pourrait changer l'objet sans le dire (objection de l'évaluateur).</div>
+</section>
+
+<!-- E6 Téléphone -->
+<section class="f phone" id="e6"><div class="lbl">E6 · Téléphone</div>
+<svg style="position:absolute;left:65px;top:70px" width="260" height="340"><path d="M90 30h80l-10 36c46 20 52 82 26 150H76C50 148 56 86 100 66z" fill="#d9d9d9" stroke="#999" stroke-width="2"/></svg>
+<div class="handle" style="left:250px;top:150px"></div>
+<div class="box" style="left:12px;right:12px;bottom:12px;height:300px;padding:18px"><div style="display:flex;justify-content:space-between"><b>Hauteur</b><span>120 mm</span></div><div class="slider"></div><div style="display:flex;gap:6px;margin-top:18px;overflow:hidden"><span class="btn pri">Hauteur</span><span class="btn">Ventre</span><span class="btn">Col</span><span class="btn">Couleur</span></div><div style="margin-top:22px"><span class="pill ok">✓ Prêt à imprimer</span></div><div style="margin-top:14px"><span class="btn pri" style="width:100%;text-align:center">Imprimer</span></div></div>
+</section>
+</body></html>

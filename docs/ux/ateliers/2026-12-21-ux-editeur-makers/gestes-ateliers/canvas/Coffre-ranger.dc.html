@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Mettre une pièce en vitrine</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.tl{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:#333}
+.tl i{width:46px;height:46px;border-radius:12px;background:#f0f0ee;border:1.5px solid #c9c9c9;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+.ch{display:inline-block;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;border:1.5px solid #c9c9c9}
+.ch.on{background:#2f6b4f;border-color:#2f6b4f;color:#fff}
+.cd{background:#fff;border:1.5px solid #c9c9c9;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.38}
+.cd h3{margin:0;font-size:17px}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; padding: 30px 40px; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.05">Mettre sa pièce en vitrine : les avancés fabriquent pour les débutants</h1>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex-grow: 1">
+<div class="cd"><h3>1 · Sélectionner</h3><div style="height: 130px; background: #f3f3f1; border-radius: 10px; display: flex; align-items: center; justify-content: center"><svg width="96" height="96" viewBox="0 0 48 48" aria-hidden="true"><rect x="8" y="10" width="32" height="30" fill="#fff6ea" stroke="#a85d14" stroke-width="2"></rect><path d="M12 18h24M12 24h24M12 30h24" stroke="#a85d14" stroke-width="2"></path></svg></div><div>Clic droit sur la pièce, ou sur un groupe : « Mettre en vitrine ».</div></div>
+<div class="cd"><h3>2 · L'étiquette</h3>
+<div style="background: #fffdf5; border: 1px solid #c9bfa6; border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 6px"><div><span style="font-size: 12px; color: #555">Nom</span><br><b>Range-cartouches</b></div><div><span style="font-size: 12px; color: #555">Étagère</span><br><b>Ranger ▾</b></div><div><span style="font-size: 12px; color: #555">Machine</span><br><b>Laser, bois 3 mm</b></div></div>
+<div>La vignette se fait seule, sous le meilleur angle. Les cotes s'écrivent seules.</div></div>
+<div class="cd"><h3>3 · Ce qu'on peut régler</h3>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; background: #e8f0fd; border-radius: 6px; padding: 6px 8px"><span>Nombre de cartes</span><b>4 à 24</b></div>
+<div style="display: flex; justify-content: space-between; background: #e8f0fd; border-radius: 6px; padding: 6px 8px"><span>Nom gravé</span><b>texte</b></div>
+<div style="display: flex; justify-content: space-between; background: #f3f3f1; border-radius: 6px; padding: 6px 8px; color: #555"><span>Jeu des encoches</span><b>caché</b></div>
+<div style="display: flex; justify-content: space-between; background: #f3f3f1; border-radius: 6px; padding: 6px 8px; color: #555"><span>Épaisseur de paroi</span><b>caché</b></div>
+</div>
+<div>L'auteur coche les poignées qu'il ouvre et leurs limites. Le reste est verrouillé (#638).</div></div>
+<div class="cd"><h3>4 · Pour qui</h3>
+<div style="display: flex; flex-direction: column; gap: 6px"><span class="ch">Moi seulement</span><span class="ch on">Le fablab</span><span class="ch">Tout le monde (lien)</span></div>
+<div>Dans la vitrine du fablab, la pièce porte le nom de son auteur. On voit combien de fois elle a été posée et remixée.</div>
+<div style="color: #a85d14; font-weight: 600">Une nouvelle version ne change pas les projets des autres : ils choisissent de la prendre.</div></div>
+</div>
+<div style="display: flex; gap: 14px">
+<div class="nt" style="flex: 1">Chaque pièce en vitrine est une recette complète : la poser dans un projet ajoute une étape « Range-cartouches (Stéphane), 12 cartes » qu'on peut ouvrir avec « Regarder dedans ».</div>
+<div class="nt" style="flex: 1">Pour Sam, l'animateur·rice : une étagère « Atelier du mercredi » préparée à l'avance, visible seulement pendant la séance.</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

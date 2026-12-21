@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Partir de zéro : la première forme</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.tl{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:#333}
+.tl i{width:46px;height:46px;border-radius:12px;background:#f0f0ee;border:1.5px solid #c9c9c9;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+.ch{display:inline-block;border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;background:#fff;border:1.5px solid #c9c9c9}
+.ch.on{background:#2f6b4f;border-color:#2f6b4f;color:#fff}
+.cd{background:#fff;border:1.5px solid #c9c9c9;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-size:13px;line-height:1.38}
+.cd h3{margin:0;font-size:17px}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column">
+<div style="height: 60px; background: #fff; border-bottom: 1.5px solid #c9c9c9; display: flex; align-items: center; gap: 14px; padding: 0 20px">
+<b style="font-size: 17px">Nouvelle pièce</b>
+<div style="display: flex; background: #f0f0ee; border-radius: 999px; padding: 4px">
+<span style="background: #2a6fdb; color: #fff; border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px">Imaginer</span>
+<span style="padding: 6px 16px; font-weight: 600; font-size: 14px; color: #555">Fabriquer</span>
+</div>
+<div style="flex: 1"></div>
+<span class="ch">Regarder dedans</span>
+<span class="ch" style="color: #555; border-style: dashed">Emmener à l'atelier</span>
+</div>
+<div style="flex: 1; display: flex; gap: 14px; padding: 14px 20px">
+<div style="width: 84px; background: #fff; border: 1.5px solid #c9c9c9; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 0">
+<div class="tl"><i style="border-color: #2a6fdb; background: #e8f0fd"><svg width="24" height="24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="#444" stroke-width="2"></rect></svg></i>Cube</div>
+<div class="tl"><i><svg width="24" height="24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3" fill="none" stroke="#444" stroke-width="2"></ellipse><path d="M4 6v12c0 4 16 4 16 0V6" fill="none" stroke="#444" stroke-width="2"></path></svg></i>Cylindre</div>
+<div class="tl"><i><svg width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#444" stroke-width="2"></circle></svg></i>Boule</div>
+<div class="tl"><i>Aa</i>Texte</div>
+<div class="tl"><i><svg width="24" height="24" aria-hidden="true"><path d="M3 20 L7 4 h10 l4 8 v8z" fill="none" stroke="#444" stroke-width="2"></path></svg></i>Dessiner</div>
+<div class="tl"><i><svg width="24" height="24" aria-hidden="true"><path d="M12 2v20" stroke="#444" stroke-width="1.5" stroke-dasharray="3 3"></path><path d="M12 20h6c-1-5 3-8 2-12-1-3-4-4-3-6h-5" fill="none" stroke="#444" stroke-width="2"></path></svg></i>Tour</div>
+<div class="tl" style="margin-top: auto; color: #1f5fc4">+ formes</div>
+</div>
+<div style="flex: 1; position: relative; background: #fbfbfa; border: 1.5px solid #c9c9c9; border-radius: 16px; overflow: hidden">
+<div style="position: absolute; left: 16px; top: 12px; display: flex; gap: 8px; align-items: center"><span style="font-size: 13px; color: #555">Tapis</span><span class="ch on">200 × 200 mm ▾</span><span style="font-size: 13px; color: #555">le cube vient d'être lâché</span></div>
+<svg width="760" height="520" viewBox="0 0 760 520" role="img" aria-label="Un cube posé sur le tapis vert ; ses côtés sont surlignés en jaune sur les deux règles du tapis, ses cotes de 40 millimètres sont écrites sur le tapis et sa hauteur de 30 millimètres dans une bulle" style="position: absolute; left: 0; top: 50px">
+<path d="M31.7,455.8 L524.5,455.8 L746.3,160.2 L253.5,160.2 Z" fill="#2f6b4f" stroke="#1f4a36" stroke-width="2"></path>
+<path d="M31.7,455.8 L524.5,455.8 L524.5,461.8 L31.7,461.8 Z" fill="#1f4a36"></path>
+<path d="M70.0,440.0 L268.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M81.0,440.0 L279.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M92.0,440.0 L290.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M103.0,440.0 L301.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M114.0,440.0 L312.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M125.0,440.0 L323.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M136.0,440.0 L334.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M147.0,440.0 L345.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M158.0,440.0 L356.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M169.0,440.0 L367.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M180.0,440.0 L378.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M191.0,440.0 L389.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M202.0,440.0 L400.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M213.0,440.0 L411.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M224.0,440.0 L422.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M235.0,440.0 L433.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M246.0,440.0 L444.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M257.0,440.0 L455.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M268.0,440.0 L466.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M279.0,440.0 L477.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M290.0,440.0 L488.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M301.0,440.0 L499.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M312.0,440.0 L510.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M323.0,440.0 L521.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M334.0,440.0 L532.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M345.0,440.0 L543.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M356.0,440.0 L554.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M367.0,440.0 L565.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M378.0,440.0 L576.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M389.0,440.0 L587.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M400.0,440.0 L598.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M411.0,440.0 L609.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M422.0,440.0 L620.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M433.0,440.0 L631.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M444.0,440.0 L642.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M455.0,440.0 L653.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M466.0,440.0 L664.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M477.0,440.0 L675.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M488.0,440.0 L686.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M499.0,440.0 L697.0,176.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M510.0,440.0 L708.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M70.0,440.0 L510.0,440.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M75.0,433.4 L515.0,433.4" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M79.9,426.8 L519.9,426.8" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M84.8,420.2 L524.9,420.2" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M89.8,413.6 L529.8,413.6" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M94.8,407.0 L534.8,407.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M99.7,400.4 L539.7,400.4" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M104.7,393.8 L544.7,393.8" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M109.6,387.2 L549.6,387.2" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M114.6,380.6 L554.6,380.6" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M119.5,374.0 L559.5,374.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M124.5,367.4 L564.5,367.4" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M129.4,360.8 L569.4,360.8" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M134.4,354.2 L574.4,354.2" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M139.3,347.6 L579.3,347.6" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M144.2,341.0 L584.2,341.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M149.2,334.4 L589.2,334.4" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M154.2,327.8 L594.2,327.8" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M159.1,321.2 L599.1,321.2" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M164.1,314.6 L604.1,314.6" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M169.0,308.0 L609.0,308.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M173.9,301.4 L614.0,301.4" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M178.9,294.8 L618.9,294.8" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M183.9,288.2 L623.9,288.2" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M188.8,281.6 L628.8,281.6" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M193.8,275.0 L633.8,275.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M198.7,268.4 L638.7,268.4" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M203.7,261.8 L643.7,261.8" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M208.6,255.2 L648.6,255.2" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M213.6,248.6 L653.6,248.6" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M218.5,242.0 L658.5,242.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M223.5,235.4 L663.5,235.4" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M228.4,228.8 L668.4,228.8" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M233.4,222.2 L673.4,222.2" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M238.3,215.6 L678.3,215.6" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M243.2,209.0 L683.2,209.0" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M248.2,202.4 L688.2,202.4" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M253.2,195.8 L693.2,195.8" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M258.1,189.2 L698.1,189.2" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M263.1,182.6 L703.1,182.6" stroke="#bfe3cf" stroke-width="0.6" opacity=".4"></path>
+<path d="M268.0,176.0 L708.0,176.0" stroke="#bfe3cf" stroke-width="1.6" opacity=".9"></path>
+<path d="M70.0,440.0 L708.0,176.0" stroke="#bfe3cf" stroke-width="1" stroke-dasharray="6 6" opacity=".5"></path>
+<text x="62.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">0</text>
+<text x="106.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">20</text>
+<text x="150.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">40</text>
+<text x="194.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">60</text>
+<text x="238.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">80</text>
+<text x="282.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">100</text>
+<text x="326.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">120</text>
+<text x="370.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">140</text>
+<text x="414.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">160</text>
+<text x="458.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">180</text>
+<text x="502.6" y="453.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">200</text>
+<text x="75.3" y="417.6" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">20</text>
+<text x="95.1" y="391.2" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">40</text>
+<text x="114.9" y="364.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">60</text>
+<text x="134.7" y="338.4" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">80</text>
+<text x="154.5" y="312.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">100</text>
+<text x="174.3" y="285.6" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">120</text>
+<text x="194.1" y="259.2" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">140</text>
+<text x="213.9" y="232.8" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">160</text>
+<text x="233.7" y="206.4" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">180</text>
+<text x="253.5" y="180.0" font-size="13" font-weight="700" fill="#fff" text-anchor="middle" font-family="Inter, sans-serif">200</text><path d="M251.5,374.0 L339.5,374.0 L379.1,321.2 L291.1,321.2 Z" fill="rgba(0,0,0,.25)" stroke="none" stroke-width="0"></path><path d="M251.5,374.0 L339.5,374.0 L339.5,308.0 L251.5,308.0 Z" fill="#e9eef7" stroke="#2a6fdb" stroke-width="2.5"></path><path d="M339.5,374.0 L379.1,321.2 L379.1,255.2 L339.5,308.0 Z" fill="#d5deec" stroke="#2a6fdb" stroke-width="2.5"></path><path d="M251.5,308.0 L339.5,308.0 L379.1,255.2 L291.1,255.2 Z" fill="#f4f7fc" stroke="#2a6fdb" stroke-width="2.5"></path><path d="M199.5,443.3 L287.5,443.3" stroke="#ffb400" stroke-width="7" stroke-linecap="round"></path><path d="M114.0,374.0 L153.6,321.2" stroke="#ffb400" stroke-width="7" stroke-linecap="round"></path><path d="M243.6,384.6 L331.6,384.6" stroke="#fff" stroke-width="2"></path><rect x="256.6" y="382.6" width="62" height="24" rx="6" fill="#fff"></rect><text x="287.6" y="399.6" font-size="14" font-weight="800" fill="#1f5fc4" text-anchor="middle" font-family="Inter, sans-serif">40 mm</text><path d="M357.1,374.0 L396.7,321.2" stroke="#fff" stroke-width="2"></path><rect x="372.9" y="335.6" width="62" height="24" rx="6" fill="#fff"></rect><text x="403.9" y="352.6" font-size="14" font-weight="800" fill="#1f5fc4" text-anchor="middle" font-family="Inter, sans-serif">40 mm</text><path d="M94.8,407.0 L226.8,407.0" stroke="#ffe08a" stroke-width="2" stroke-dasharray="5 4"></path><text x="160.8" y="401.0" font-size="13" font-weight="700" fill="#ffe08a" text-anchor="middle" font-family="Inter, sans-serif">60 mm du bord</text><path d="M315.3,281.6 V241.60000000000002" stroke="#2a6fdb" stroke-width="2.5"></path><circle cx="315.3" cy="233.60000000000002" r="13" fill="#2a6fdb" stroke="#fff" stroke-width="3"></circle><rect x="337.3" y="217.60000000000002" width="150" height="30" rx="8" fill="#fff" stroke="#2a6fdb" stroke-width="2"></rect><text x="349.3" y="238.60000000000002" font-size="15" font-weight="800" fill="#1f5fc4" font-family="Inter, sans-serif">Hauteur 30 mm</text>
+</svg>
+</div>
+<div style="width: 250px; display: flex; flex-direction: column; gap: 12px">
+<div class="cd"><h3>Recette</h3><div style="font-weight: 600; color: #1f6b41">1. Cube 40 × 40 × 30 mm</div></div>
+<div class="nt">Comme sur un tapis de découpe : la place de la forme est surlignée en jaune sur les deux règles. On lit sa position sans rien ouvrir.</div>
+<div class="nt">Les cotes sont écrites sur le tapis, à plat, en gros. Un clic sur « 40 mm » permet de taper la valeur.</div>
+<div class="nt">Pendant le glisser, la forme s'aimante au millimètre près, et aux lignes de 10 mm quand on va vite.</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
