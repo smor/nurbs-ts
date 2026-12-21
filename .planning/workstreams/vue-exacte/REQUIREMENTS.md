@@ -89,11 +89,22 @@ a geometric property and read the real output (AGENTS.md).
 
 - [ ] **XV-24**: "Auto" is the default: rays when the GPU can trace them, generic counting for a part with no formula
   (once slice 8 lands; the mesh until then), the mesh on a software GPU; the "View" menu shows Auto, Rays and Mesh. Test:
-  the editor spec that opens every sample under "Auto" finds 176 or more of 178 drawn by rays.
+  Auto picks rays for every part that meets the 35 ms bar (the count of 96 or more of the 97 menu outputs moved to
+  slice 7b, the owner's decision of 2026-12-21 on #650).
 - [ ] **XV-25**: A mesh is made only for export, printing and the verdict, per part (#640); STL export and the print
   verdict work as on main. Test: the export and verdict specs pass under "Auto", and no view mesh is asked for at rest.
 - [ ] **XV-26**: The spike's test waivers are gone: no `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`, the
   membership tolerance stated as the form's own. Test: `grep` finds none; the specs pass on a software GPU.
+
+### Slice 7b: Fast Booleans
+
+- [ ] **XV-32**: Under Auto, 96 or more of the 97 menu outputs are drawn by rays on a recent laptop GPU. Test:
+  `tools/exact-view/auto.cjs`, by hand (10 of 97 when slice 7 landed).
+- [ ] **XV-33**: A Boolean of several operands is drawn within the 35 ms bar: its GPU frame at the drag's ratio, the
+  lever 07-SUMMARY's breakdown points to (the frame is 41 to 123 ms of the misses; tree, round trip and plan under 2 ms).
+  No part is slower. Test: `latency.cjs` before and after alternated on the TV stand, the 507 flywheel and six windows.
+- [ ] **XV-34**: Auto judges a part on its warm latency, not on the page's opening: a part that meets the bar warm is
+  drawn by rays. Test: a spec in testEditorAuto where the first probes are slow and the later ones fast.
 
 ### Slice 8: generic counting
 
@@ -128,6 +139,7 @@ a geometric property and read the real output (AGENTS.md).
 | XV-17 to XV-19 | Phase 5 | Pending |
 | XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
 | XV-24 to XV-26 | Phase 7 | Built (`claude/650-auto`; the editor count by hand on a real GPU, 07-SUMMARY.md) |
+| XV-32 to XV-34 | Phase 7b | Pending |
 | XV-27, XV-28 | Phase 8 | Pending |
 | XV-29, XV-30 | every phase | Pending |
 

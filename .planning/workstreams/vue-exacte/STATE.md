@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 merged (#654, #655 at 707bf42b); phase 3 built in four stacked branches (03-01, 03-02, 03-02b, 03-03 pipes), not pushed
-stopped_at: phase 3, 03-01 on claude/650-all-shapes (on main), 03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes; next, the review again and the PRs to main, 03-01 first
-last_updated: "2026-12-20T12:00:00.000Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 3 built; the rays draw 92 of the menu's 97 sample parts, all but the pipes
+status: phase 6 is PR #698; phase 7 (Auto by default) built on claude/650-auto, awaiting its review, then the gate and its PR (base main, after #698)
+stopped_at: phase 7 built and measured on a real GPU (10 of 97 menu outputs by rays under Auto); phase 7b (Fast Booleans) added by the owner's decision of 2026-12-21; next, the fresh review of slice 7
+last_updated: "2026-12-21T20:00:00.000Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 7 built; Auto keeps the 35 ms bar; the 96-of-97 count moves to phase 7b
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 0
   total_plans: 5
   completed_plans: 5
-current_phase: 3
-current_phase_name: Every shape of the spike
+current_phase: 7
+current_phase_name: Auto by default
 ---
 
 # Workstream State: vue-exacte
@@ -25,6 +25,14 @@ See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
 **Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653, both built
 (`claude/650-first-rays`, `claude/650-rays-adapter`; `phases/02-first-rays/02-SUMMARY.md`). Next: review, then phase 3.
+
+## Phase 7 and 7b (2026-12-21)
+
+Phase 7 (Auto by default) is built on `claude/650-auto` (`phases/07-auto/07-SUMMARY.md`), merged with slice 6's final tip
+(PR #698). Under Auto, 10 of the menu's 97 outputs are drawn by rays on a recent laptop GPU; the Booleans of several
+operands miss the 35 ms bar on their GPU frame (41 to 123 ms). **The owner's decision, 2026-12-21** (#650): keep the bar,
+land Auto as built, and add phase 7b, Fast Booleans, before the milestone closes; the 96-of-97 count moves there; a
+problem to solve, not a limit to accept. Next: the fresh review of slice 7, then its gate and PR (base main, #698 first).
 
 ## Current Position
 
