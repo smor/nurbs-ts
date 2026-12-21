@@ -27,14 +27,31 @@ const GOLDEN = (Math.sqrt( 5 ) - 1) / 2;
  * points, then the bracket round each sample larger than its neighbours refined by golden-section search to
  * `SUPPORT_T_TOL` of the span (J. Kiefer, "Sequential minimax search for a maximum", Proceedings of the AMS 4(3), 1953).
  * The knots' own values are samples, so a maximum at a joint or an end is read there exactly.
+ *
+ * With `hull`, a convex function that is at least f at every point of the curve (f itself when f is convex in the point),
+ * a span is skipped when hull's largest value over its control points is no more than the best found so far: a span lies
+ * in its control points' convex hull (positive weights), where a convex function is largest at a corner (branch and bound;
+ * the spans are taken in order of that bound, largest first). `floor` is a value already reached (another piece's).
  */
-function curveMax( curve : NurbsCurveData, f : ( u : number ) => number ) : number {
+function curveMax( curve : NurbsCurveData, f : ( u : number ) => number, hull? : ( p : Triple ) => number, floor = -Infinity ) : number {
     const k = curve.knots, p = curve.degree;
     const a = at( k, p ), b = at( k, k.length - 1 - p );
-    let best = -Infinity;
+    let best = floor;
+    const spans : Array<{ s : number, bound : number }> = [];
     for (let s = p; s < k.length - 1 - p; s++) {
         const u0 = at( k, s ), u1 = at( k, s + 1 );
         if (!(u1 > u0) || u1 <= a || u0 >= b) continue;
+        let bound = Infinity;
+        if (hull != null) {
+            bound = -Infinity;
+            for (let i = s - p; i <= s; i++) bound = Math.max( bound, hull( controlPoint( curve, i ) ) );
+        }
+        spans.push( { s, bound } );
+    }
+    spans.sort( ( x, y ) => y.bound - x.bound );
+    for (const { s, bound } of spans) {
+        if (bound <= best) break;
+        const u0 = at( k, s ), u1 = at( k, s + 1 );
         const us : Array<number> = [], fs : Array<number> = [];
         for (let i = 0; i <= SUPPORT_SAMPLES; i++) { const u = u0 + (u1 - u0) * i / SUPPORT_SAMPLES; us.push( u ); fs.push( f( u ) ); }
         for (let i = 0; i <= SUPPORT_SAMPLES; i++) {
@@ -55,6 +72,11 @@ function curveMax( curve : NurbsCurveData, f : ( u : number ) => number ) : numb
     return best;
 }
 
+// a curve's control point, divided by its weight (z 0 for a plane curve)
+const controlPoint = ( c : NurbsCurveData, i : number ) : Triple => {
+    const hp = at( c.controlPoints, i ), w = at( hp, hp.length - 1 );
+    return hp.length == 4 ? [at( hp, 0 ) / w, at( hp, 1 ) / w, at( hp, 2 ) / w] : [at( hp, 0 ) / w, at( hp, 1 ) / w, 0];
+};
 // a curve's point, divided by its weight
 const pointOf = ( c : NurbsCurveData, u : number ) : Triple => {
     const q = Eval.rationalCurvePoint( c, u );
@@ -105,12 +127,18 @@ function support( s : CanonicalShape, v : Triple ) : number {
             return h + Math.max( 0, v[2] * s.height );
         }
         case "extrusion": {
-            const xy = Math.max( ...s.pieces.map( q => curveMax( q.curve, u => { const p = pointOf( q.curve, u ); return v[0] * p[0] + v[1] * p[1]; } ) ) );
+            // (linear in the point: its own hull bound)
+            let xy = -Infinity;
+            for (const q of s.pieces) xy = curveMax( q.curve, u => { const p = pointOf( q.curve, u ); return v[0] * p[0] + v[1] * p[1]; }, p => v[0] * p[0] + v[1] * p[1], xy );
             return xy + Math.max( v[2] * s.z0, v[2] * s.z1 );
         }
         case "revolution": {
             const rho = Fdlibm.hypot( v[0], v[1] );
-            return Math.max( ...s.pieces.map( q => curveMax( q.curve, u => { const p = pointOf( q.curve, u ); return Math.abs( p[0] ) * rho + v[2] * p[1]; } ) ) );
+            // (|x| rho + v_z y is convex in the point: its own hull bound)
+            const g = ( p : Triple ) : number => Math.abs( p[0] ) * rho + v[2] * p[1];
+            let h = -Infinity;
+            for (const q of s.pieces) h = curveMax( q.curve, u => g( pointOf( q.curve, u ) ), g, h );
+            return h;
         }
         case "tube": {
             const vv = dot( v, v );
@@ -118,7 +146,7 @@ function support( s : CanonicalShape, v : Triple ) : number {
                 const d = Eval.rationalCurveDerivatives( s.rail, u, 1 ), c = at( d, 0 ), t = at( d, 1 ), tl = Fdlibm.hypot( at( t, 0 ), at( t, 1 ), at( t, 2 ) );
                 const along = tl > 0 ? dot( v, t ) / tl : 0;
                 return dot( v, c ) + s.radius * Math.sqrt( Math.max( 0, vv - along * along ) );
-            } );
+            }, c => dot( v, c ) + s.radius * Math.sqrt( vv ) );
         }
         case "polyhedron": return Math.max( ...s.faces.flatMap( f => f.points.map( p => dot( v, p ) ) ) );
     }

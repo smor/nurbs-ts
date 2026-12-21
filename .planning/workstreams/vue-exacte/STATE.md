@@ -63,6 +63,12 @@ review, the PRs.
 
 Progress: 4 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
 
+Phase 6 (`phases/06-shelf/`, 06-01..06-03 and `06-SUMMARY.md`) is built on `claude/650-shelf`, on slice 5's local tip
+caf5a63e (slice 5's newer tip to be merged in with `--no-ff` when the coordinator says): the shelf by rays, every output
+in one plan in islands, its numbers in a data texture, exact boxes, a volume per pot. The shelf's trees after an edit:
+median 14.4 ms in the editor's worker (bar 16). Open: the 73-pot coverage on a real GPU, and whether the helix's slow
+latency mode comes more often on the branch (9 pairs, not settled).
+
 ## Accumulated Context
 
 ### Decisions

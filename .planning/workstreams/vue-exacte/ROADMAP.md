@@ -23,7 +23,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 - [ ] **Phase 3: Every shape of the spike** - extrusions, revolutions, tubes, polyhedra, sketches: 176 of 178 sample outputs by rays
 - [ ] **Phase 4: Instant drag** - the preview while the build runs, the volume by rays, sketches solved in the worker
 - [ ] **Phase 5: Looks by rays** - materials, motifs and SVG in the exact view's environment; zebra and curvature by rays
-- [ ] **Phase 6: Shelf by rays** - every output in one tree, exact boxes, a volume per part
+- [ ] **Phase 6: Shelf by rays** (built, awaiting review) - every output in one tree, exact boxes, a volume per part
 - [ ] **Phase 7: Auto by default** - a mesh only for export, printing and the verdict; the spike's waivers removed
 - [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
 

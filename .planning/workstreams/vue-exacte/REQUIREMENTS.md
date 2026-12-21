@@ -77,12 +77,12 @@ a geometric property and read the real output (AGENTS.md).
 
 ### Slice 6: shelf by rays
 
-- [ ] **XV-20**: The shelf draws every output in one tree, each ray tracing only the islands it enters, its numbers in a
+- [x] **XV-20**: The shelf draws every output in one tree, each ray tracing only the islands it enters, its numbers in a
   data texture. Test: the pottery shelf (73 revolutions) under "Rays", coverage as XV-07 per piece.
-- [ ] **XV-21**: Each piece's box is exact (not from its control points), so the shelf's layout matches the meshes'.
+- [x] **XV-21**: Each piece's box is exact (not from its control points), so the shelf's layout matches the meshes'.
   Test: every piece's box within 0.05 mm of the built part's.
-- [ ] **XV-22**: A volume per part on the shelf. Test: each within 0.2 % of its exact volume.
-- [ ] **XV-23**: Shelf trees after an edit in 16 ms or less (the spike's bar). Test: timed with slice 4's tool from
+- [x] **XV-22**: A volume per part on the shelf. Test: each within 0.2 % of its exact volume.
+- [x] **XV-23**: Shelf trees after an edit in 16 ms or less (the spike's bar). Test: timed with slice 4's tool from
   `tools/exact-view/`, before and after alternated.
 
 ### Slice 7: Auto by default
@@ -126,7 +126,7 @@ a geometric property and read the real output (AGENTS.md).
 | XV-10 to XV-12 | Phase 3 | Pending |
 | XV-13 to XV-16 | Phase 4 | Pending |
 | XV-17 to XV-19 | Phase 5 | Pending |
-| XV-20 to XV-23 | Phase 6 | Pending |
+| XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
 | XV-24 to XV-26 | Phase 7 | Pending |
 | XV-27, XV-28 | Phase 8 | Pending |
 | XV-29, XV-30 | every phase | Pending |

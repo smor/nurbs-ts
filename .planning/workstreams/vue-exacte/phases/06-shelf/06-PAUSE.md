@@ -1,4 +1,4 @@
-# Phase 6: where it stopped (paused by the owner, 2026-12-21)
+# Phase 6: where it stopped (paused by the owner, 2026-12-21; resumed and built 2026-12-22, see 06-SUMMARY.md)
 
 Base: `claude/650-looks` at caf5a63ede4c53aa61184c833179ca10988acc10 (slice 5's local tip when this phase started).
 
