@@ -13,8 +13,9 @@ import type { DrawImage } from "./Types.js";
 /**
  * A part to draw by rays, as nurbs-ts `RayPlans.plan` gives it: `key` names the program (while it stays the same, an update
  * is new numbers alone), `glsl` declares the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4 that `rows` and
- * `values` fill) and `void rayTrace( vec3 o, vec3 d )`, which leaves the nearest point of the part on the ray in `gT`,
- * `gN`, `gLeaf` and `gFace`; `faces` names each leaf's faces, by `gFace`.
+ * `values` fill), `const float RAY_UNBOUNDED` (the t of a miss) and `void rayTrace( vec3 o, vec3 d )`, which leaves the
+ * nearest point of the part on the ray in `gT` (`RAY_UNBOUNDED` when it misses), `gN`, `gLeaf` and `gFace`; `faces` names
+ * each leaf's faces, by `gFace`. The view reads a miss through the plan's own `RAY_UNBOUNDED`, so the two never differ.
  */
 export interface RayData { key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>> }
 
@@ -131,15 +132,17 @@ void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     o = a.xyz / a.w;
     d = normalize( b.xyz / b.w - o );
 }
+// a t at or past this is a miss: the plan's RAY_UNBOUNDED (declared by its glsl above), with a margin for float32
+const float RAY_MISS = 0.1 * RAY_UNBOUNDED;
 // the camera's trace: a hit past the far plane (its depth along the view's axis beyond uRange.y) is a miss, in every
 // picture and in the pick, as the mesh view clips it there (the near plane needs no test: the rays start on it)
 void viewTrace( vec3 o, vec3 d ) {
     rayTrace( o, d );
-    if (gT < 1e29 && dot( o + gT * d - uEye, uForward ) > uRange.y) { gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 ); }
+    if (gT < RAY_MISS && dot( o + gT * d - uEye, uForward ) > uRange.y) { gT = RAY_UNBOUNDED; gLeaf = -1; gFace = -1; gN = vec3( 0.0 ); }
 }
 // the colour of the last trace's hit, lit from the eye, the face under the pointer lit up; the background when it missed
 vec4 shadeHit( vec3 d ) {
-    if (gT >= 1e29) return vec4( uBackground, 1.0 );
+    if (gT >= RAY_MISS) return vec4( uBackground, 1.0 );
     vec3 n = normalize( gN );
     if (dot( n, d ) > 0.0) n = -n;
     vec3 c = uColor;
@@ -151,7 +154,7 @@ void main() {
         vec3 o, d;
         rayAt( gl_FragCoord.xy, o, d );
         viewTrace( o, d );
-        bool miss = gT >= 1e29;
+        bool miss = gT >= RAY_MISS;
         float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
         vec4 col = shadeHit( d );
         // the ground grid, as the mesh view draws it, where the primary ray meets the ground before the part: lines a pixel
@@ -182,7 +185,7 @@ void main() {
     vec4 a = uUnproject * vec4( ndc, -1.0, 1.0 ), b = uUnproject * vec4( ndc, 1.0, 1.0 );
     vec3 o = a.xyz / a.w, d = normalize( b.xyz / b.w - o );
     viewTrace( o, d );
-    if (gT >= 1e29) { outColor = uOutput == 0 ? vec4( uBackground, 1.0 ) : vec4( 0.0 ); return; }
+    if (gT >= RAY_MISS) { outColor = uOutput == 0 ? vec4( uBackground, 1.0 ) : vec4( 0.0 ); return; }
     vec3 p = o + gT * d, n = normalize( gN );
     // the normal faces the eye: a formula's normal has no set side, and the part's surface is seen from outside
     if (dot( n, d ) > 0.0) n = -n;

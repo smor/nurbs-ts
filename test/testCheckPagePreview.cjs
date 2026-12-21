@@ -59,9 +59,10 @@ describe('check pages: the GPU preview band (#497)', function () {
 	it('refuses a live document outside the repository, an output it lacks, and a part with no GPU preview, with the tree\'s reason', async function () {
 		await B.previewBand({ root : ROOT, live : '../outside.graph.json' }).should.be.rejected();
 		await B.previewBand({ root : ROOT, live : LIVE + ':nothing' }).should.be.rejectedWith(/has no output nothing/);
-		// a tube swept along a curve: a pipe has no formula
+		// a tube swept along a curve: the ray view draws a pipe (#650), the GPU preview has no mesh for it
 		var piped = 'test/fixtures/wires/curve-shared.graph.json';
-		new lib.Graph().previewTree(JSON.parse(fs.readFileSync(path.join(ROOT, piped), 'utf8')), { output : 'tube' }).unsupported.should.match(/pipe/);
+		var pipeTree = new lib.Graph().previewTree(JSON.parse(fs.readFileSync(path.join(ROOT, piped), 'utf8')), { output : 'tube' });
+		lib.PreviewPlans.plan(pipeTree, { tolerance : 0.01 }).unsupported.should.match(/pipe/);
 		await B.previewBand({ root : ROOT, live : piped + ':tube' }).should.be.rejectedWith(/has no GPU preview: a pipe/);
 	});
 

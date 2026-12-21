@@ -3,6 +3,7 @@ import { RAY_HAIR_ABS, RAY_HAIR_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, 
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
 import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
 import { CanonicalRevolution } from "./CanonicalRevolution.js";
+import { CanonicalTube } from "./CanonicalTube.js";
 import { CanonicalRegion } from "./CanonicalRegion.js";
 import { RayRoots } from "./RayRoots.js";
 import type { ModelPreview, ModelPreviewLeaf } from "./Model.js";
@@ -14,10 +15,12 @@ import { PreviewPlans } from "./PreviewPlans.js";
  * * `key` names the program: while it stays the same (the same kinds of leaves in the same order, prisms with as many
  *   points, the same expression), a change is new numbers in `rows` and `values` alone;
  * * `glsl` is GLSL ES 3.00 for a fragment shader: the uniforms `uPreviewRows` and `uPreviewValues` (arrays of vec4,
- *   `rows.length / 4` and `values.length / 4` long), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
+ *   `rows.length / 4` and `values.length / 4` long), `const float RAY_UNBOUNDED` (a drawing adapter reads a miss
+ *   through it), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
  *   `gT`, `gN`, `gLeaf` and `gFace` the nearest point of the part on the ray o + t d (d of unit length, in the model's
- *   frame): its t (1e30 when the ray misses), its normal in the model's frame (not of unit length, of either side), its
- *   leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the part;
+ *   frame): its t (`RAY_UNBOUNDED`, 1e30, when the ray misses), its normal in the model's frame (not of unit length, of
+ *   either side), its leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the
+ *   part;
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
  * * `values`: the leaves' packed values (`CanonicalPacked`), one after the other; `kinds` and `offsets` (in vec4) say
  *   where each leaf's start; `form` is the part's Boolean expression over the leaves;
@@ -64,17 +67,17 @@ function need<T>( x : T | undefined ) : T {
 function at<T>( a : ArrayLike<T>, i : number ) : T { return need( a[i] ); }
 
 // the shader's number of each kind (`rayMember`, `rayHit`)
-const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5, revolution : 6 };
+const KIND : { [kind in CanonicalShape["kind"]] : number } = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5, revolution : 6, tube : 7 };
 const MEMBER : { [kind in CanonicalShape["kind"]] : string } = { box : "previewBox", cylinder : "previewCylinder", cone : "previewCone", prism : "previewPrism",
-    extrusion : "rayExtrusion", polyhedron : "rayPolyhedron", revolution : "rayRevolution" };
+    extrusion : "rayExtrusion", polyhedron : "rayPolyhedron", revolution : "rayRevolution", tube : "rayTube" };
 const HIT : { [kind in CanonicalShape["kind"]] : string } = {
     box : "rayHitBox( j, at, lo, ld );", cylinder : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].x, uPreviewValues[at].y );",
     cone : "rayHitRound( j, lo, ld, uPreviewValues[at].x, uPreviewValues[at].y, uPreviewValues[at].z );", prism : "rayHitPrism( j, at, lo, ld );",
-    extrusion : "rayHitExtrusion( j, at, lo, ld );", polyhedron : "rayHitPolyhedron( j, at, lo, ld );", revolution : "rayHitRevolution( j, at, lo, ld );",
+    extrusion : "rayHitExtrusion( j, at, lo, ld );", polyhedron : "rayHitPolyhedron( j, at, lo, ld );", revolution : "rayHitRevolution( j, at, lo, ld );", tube : "rayHitTube( j, at, lo, ld );",
 };
 // the GLSL each kind needs beyond the ray caster's own (written once however many leaves of the kind the tree has)
 const SHAPE_GLSL : { [kind in CanonicalShape["kind"]]? : Array<string> } = {
-    extrusion : [RayRoots.GLSL, CanonicalRegion.GLSL], polyhedron : [CanonicalPolyhedron.GLSL], revolution : [RayRoots.GLSL, CanonicalRegion.GLSL, CanonicalRevolution.GLSL],
+    extrusion : [RayRoots.GLSL, CanonicalRegion.GLSL], polyhedron : [CanonicalPolyhedron.GLSL], revolution : [RayRoots.GLSL, CanonicalRegion.GLSL, CanonicalRevolution.GLSL], tube : [CanonicalTube.GLSL],
 };
 
 const glslFloat = ( x : number ) : string => { const s = String( x ); return /[.e]/.test( s ) ? s : s + ".0"; };
@@ -230,7 +233,7 @@ for (int g = 0; g < RAY_HITS; g++) {
 }
 }
 void rayTrace( vec3 o, vec3 d ) {
-gT = 1e30; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
+gT = RAY_UNBOUNDED; gLeaf = -1; gFace = -1; gN = vec3( 0.0 );
 hCount = 0;
 for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
 rayResolve( o, d );
@@ -242,7 +245,7 @@ rayResolve( o, d );
  * them: "<leaf>.<face>" (`Model`): a box's "-x" … "+z"; a cylinder's "tube", "start cap" (at `from`) and "end cap"; a
  * cone's "side", "bottom" and "top"; a prism's "bottom", "top" and "outer.<k>", its profile's segments counted from the
  * first corner's arc on, each side before the arc it reaches, a side of no length not counted (`Model.outlineProfile`);
- * an extrusion's caps and its pieces' own names; a polyhedron's faces' own names. An index with no face (a prism's arc at
+ * an extrusion's caps and its pieces' own names; a polyhedron's faces' own names; a revolution's pieces' names; a tube's "tube", "start cap" and "end cap". An index with no face (a prism's arc at
  * a sharp corner) is named "".
  */
 function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
@@ -265,6 +268,7 @@ function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
         case "extrusion": return named( [s.caps?.[0] ?? "bottom", s.caps?.[1] ?? "top", ...s.pieces.map( p => p.name )] );
         case "polyhedron": return named( s.faces.map( f => f.name ) );
         case "revolution": return named( s.pieces.map( p => p.name ) );
+        case "tube": return named( ["tube", "start cap", "end cap"] );
     }
 }
 

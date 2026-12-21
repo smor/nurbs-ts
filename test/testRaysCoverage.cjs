@@ -42,30 +42,24 @@ var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
 describe('the samples the rays draw (#650)', function () {
 	this.timeout(300000);
 
-	it('the menu lists 15 documents; besides the pottery, the rays draw 19 of their 24 parts within ' + VECTORS + ' vec4, and the 5 they do not are the pipes, each named', function () {
+	it('the menu lists 15 documents; besides the pottery, the rays draw all 24 of their parts within ' + VECTORS + ' vec4, the pipes included', function () {
 		var files = menuFiles();
 		files.length.should.equal(15);
 		files.should.containEql(POTTERY);
 		var c = count(files.filter(function (f) { return f != POTTERY; }));
 		c.total.should.equal(24);
-		c.drawn.should.be.aboveOrEqual(19);
-		c.missed.should.eql([
-			'art-nouveau-vase.graph.json vase: "handle", a pipe has no formula for a preview yet',
-			'vine-column.graph.json column: "v1", a pipe has no formula for a preview yet',
-			'fern-sprout.graph.json sprout: "frond", a pipe has no formula for a preview yet',
-			'tulip-lamp.graph.json lamp: "stem", a pipe has no formula for a preview yet',
-			'helix-frames.graph.json tube: "tube", a pipe has no formula for a preview yet',
-		]);
+		c.missed.should.eql([]);
+		c.drawn.should.equal(24);
 	});
 
-	it('the rays draw all 73 pots of the pottery within ' + VECTORS + ' vec4: 92 of the menu\'s 97 parts in all @slow', function () {
+	it('the rays draw all 73 pots of the pottery within ' + VECTORS + ' vec4: all 97 of the menu\'s parts @slow', function () {
 		var c = count([POTTERY]);
 		c.total.should.equal(73);
 		c.missed.should.eql([]);
 	});
 
 	// the wider corpus (D-05 of the phase): every *.graph.json under editor/samples and test/fixtures, each output
-	it('across every sample and fixture document, the rays draw at least 304 of their 366 outputs, the others listed with why @slow', function () {
+	it('across every sample and fixture document, the rays draw at least 349 of their 366 outputs, the others listed with why @slow', function () {
 		var files = [];
 		var walk = function (d) {
 			fs.readdirSync(path.join(ROOT, d)).sort().forEach(function (n) {
@@ -92,6 +86,6 @@ describe('the samples the rays draw (#650)', function () {
 		console.log('      ' + files.length + ' documents, ' + drawn + ' of ' + total + ' outputs drawn by rays; not drawn:\n'
 			+ Object.keys(why).map(function (k) { return '        ' + why[k].length + ' ' + k + ': ' + why[k].join(', '); }).join('\n'));
 		total.should.equal(366);
-		drawn.should.be.aboveOrEqual(304);
+		drawn.should.be.aboveOrEqual(349);
 	});
 });

@@ -442,6 +442,15 @@ export class Model {
                 case "revolve":
                     // the loft of circles is a surface of revolution: its meridian, between its caps' radii (#650, slice 3)
                     return revolution( Model.revolvePieces( f, num ), `a ${f.type} has no formula for a preview yet` );
+                case "pipe": {
+                    // the rail `evaluate` sweeps its circle along, read and refused as `evaluate` reads it, and the radius: the
+                    // ideal pipe (the disks square to the rail), which the built pipe's swept surface fits (#650, slice 3)
+                    if (f.through.length < 2) throw new Error( "Model: a pipe runs through two points or more" );
+                    const pts = f.through.map( (p, k) => point( p, "through[" + String( k ) + "]" ) );
+                    const r = positive( num( f.radius, "radius" ), "a pipe's radius" );
+                    if (f.divs != null) { num( f.divs[0], "divs" ); num( f.divs[1], "divs" ); }
+                    return leaf( { kind : "tube", rail : Model.rail( pts ), radius : r }, `a ${f.type} has no formula for a preview yet` );
+                }
                 case "round": case "shell": case "lattice":
                     throw new Unsupported( `a ${f.type} is not drawn by a preview: it waits for the exact part`, id );
                 default:
