@@ -35,7 +35,7 @@ import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
-import { RaysFeed } from "./rays.js";
+import { RaysFeed, raysVolumeLine, type RaysMeasure } from "./rays.js";
 import { treeSource } from "./previewTrees.js";
 
 declare const WORKER_SOURCE : string;
@@ -192,6 +192,8 @@ const pacing = new Pacing();
 let activeAdapter : ( a : ViewAdapter | null ) => void = () => {};
 // the rays' feed (editor/rays.ts), set by the view once it is made: under Rays it draws a slow gesture's values (#650)
 let raysFeed : RaysFeed | null = null, raysDragging = false;
+// the volume by rays of the part the rays draw (editor/rays.ts `RaysFeed`), for the readout (#650, slice 4)
+let raysMeasureListener : ( m : RaysMeasure | null ) => void = () => {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -725,7 +727,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
             background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
-        const feed = new RaysFeed( rays, exactTrees, dragTrees );
+        const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
         activeAdapter = a => { active = a ?? adapter; };
@@ -998,6 +1000,10 @@ function App() {
     const [holding, setHolding] = useState( false );
     // the GPU preview is on the view: "Preview" shows on it, and the readouts wait for the exact part
     const [gpuShown, setGpuShown] = useState( false );
+    // the volume by rays of the part the rays draw (null: the rays draw none); a dragged value's makes the readouts wait,
+    // as the GPU preview does
+    const [raysMeasure, setRaysMeasure] = useState<RaysMeasure | null>( null );
+    const raysDrag = raysMeasure?.dragging === true;
     // the reasons already said for drawing no GPU preview, once each per document opened
     const gpuTold = useRef( new Set<string>() );
     const [menuAt, setMenuAt] = useState<{ id : string, x : number, y : number } | null>( null );
@@ -1065,6 +1071,7 @@ function App() {
         evaluate();
         historyListener = () => setTick( x => x + 1 );
         gpuShownListener = setGpuShown;
+        raysMeasureListener = setRaysMeasure;
         gpuRefusedListener = r => {
             // once per kind of reason (the words before a colon), so that a refusal quoting the values does not speak again at every change
             const kind = r.split( ":" )[0] ?? r;
@@ -1338,8 +1345,10 @@ function App() {
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />
                         : <div className="piece-card face" style={{ left : hovered.x + 14, top : hovered.y + 14 }} role="tooltip">face <b>{hovered.name}</b></div>)}
                 </div>
-                <div className={"readout" + (gpuShown ? " waiting" : "")} aria-live="polite" aria-busy={gpuShown}>
+                <div className={"readout" + (gpuShown || raysDrag ? " waiting" : "")} aria-live="polite" aria-busy={gpuShown || raysDrag}>
                     {gpuShown && <p className="gpu-wait">Preview: the volume, the verdict and the STL wait for the exact part.</p>}
+                    {!shelfMode && raysMeasure != null && <p className={"rays-volume small" + (raysDrag ? "" : " muted")} title="Measured by rays cast through the part's formulas (160 x 160 while a value is dragged, 480 x 480 otherwise), before or beside the exact build">
+                        {raysVolumeLine( raysMeasure, result?.ok === true && !result.shelf ? result.volume ?? null : null )}</p>}
                     {holding && <p className="hold-hint">Release to rebuild{typicalMs() > 0 ? ` (about ${typicalMs() < 1000 ? Math.round( typicalMs() / 100 ) / 10 : Math.round( typicalMs() / 1000 )} s)` : ""}</p>}
                     {unbuildable && lastGood != null && lastGood != JSON.stringify( DOC ) &&
                         <p className="back-good"><button type="button" onClick={backToGood}>Back to the last buildable values</button></p>}

@@ -248,7 +248,7 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 	// words, and the test fails if they are not in a script, so it cannot pass at 0 by finding nothing), on the page and on
 	// every worker, from the moment the gesture begins to its release. The TV support (its sketches, 6 s builds: a drag
 	// whose rebuild waits for the release).
-	it('solves no sketch on the page\'s thread while a slider is dragged, and solves them in the preview engine (XV-15) @slow', async function () {
+	it('solves no sketch on the page\'s thread while a slider is dragged, and solves them in the preview engine, the thumb following the drag (XV-15) @slow', async function () {
 		// (CODE_SPAN: the longest function, in characters, that can be the solve's own; the solve's reading of its
 		// params is under 20 000 characters minified, the worker's source string near a million)
 		var TV = 'editor/samples/support-tv-vivatech.graph.json', KNOB = 'largeur_facade', MARK = 'the params given', CODE_SPAN = 200000;
@@ -300,11 +300,16 @@ describe('the editor shows the GPU preview while a slow slider is dragged (#497)
 		await solves(p.send); await inWorkers();
 		var knob = 'document.getElementById("p-' + KNOB + '-value-panel").closest(".nf.full").querySelector("input[type=range]")';
 		await p.value('(' + knob + ').dispatchEvent(new PointerEvent("pointerdown", { bubbles : true, pointerId : 1, isPrimary : true }))');
+		var thumbs = [];
 		for (var v of [ 113, 114, 115, 116 ]) {
 			await p.value('(() => { const r = ' + knob + '; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + v + '"); r.dispatchEvent(new Event("input", { bubbles : true })); })()');
 			await waitFor(p, function (s) { return s !== null && s.replies.filter(function (r) { return r.kind === 'preview'; }).length > 0; }, 'a preview tree');
 			await sleep(400);
+			// the slider's thumb holds the gesture's value, though no build ran to draw the editor again (#650, criterion 1:
+			// it stayed at the old value until the release's build before)
+			thumbs.push(await p.value('(() => { const r = ' + knob + '; return { thumb : +r.value, field : +document.getElementById("p-' + KNOB + '-value-panel").value }; })()'));
 		}
+		thumbs.should.eql([ 113, 114, 115, 116 ].map(function (v) { return { thumb : v, field : v }; }), 'the thumb and the field follow the drag');
 		var hint = await p.value('(document.querySelector(".hold-hint") || {}).textContent || null');
 		should(hint).match(/^Release to rebuild/, 'a drag whose rebuild waits for the release');
 		var page_ = await solves(p.send), worker_ = await inWorkers();

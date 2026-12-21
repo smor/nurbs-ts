@@ -10,6 +10,31 @@ import type { TreeAnswer, TreeSource } from "./previewTrees.js";
 
 // the words the Rays adapter gives for the shelf, which the rays do not draw yet
 const RAYS_NO_SHELF = "the rays do not draw the shelf yet";
+/**
+ * The volume's grids, n by n rays (`RayView.volume`): 160 while a value is dragged (25,600 rays, measured with each value
+ * drawn), 480 once the exact result is drawn (230,400 rays: the wall bracket within 0.002 %, the EIA2 krater within 0.011 %
+ * of its exact volume on SwiftShader, test/testRayDraw.cjs).
+ */
+export const VOLUME_GRID_MOVING = 160, VOLUME_GRID = 480;
+
+/** The part's volume by rays, as `RaysFeed` reports it: in mm³, and whether it is a dragged value's (else the exact result's). */
+export interface RaysMeasure { volume : number; dragging : boolean }
+
+/**
+ * The readout's line for the volume by rays, or null for none: a dragged value's, approximate, before the exact build; the
+ * exact result's, with its gap to the exact volume (the kernel's, from the part's faces) in per cent.
+ *
+ * @param m the volume by rays (null: none measured)
+ * @param exact the exact result's volume in mm³ (null: none)
+ */
+export function raysVolumeLine( m : RaysMeasure | null, exact : number | null ) : string | null {
+    if (m == null) return null;
+    const cm3 = ( v : number ) => `${(v / 1000).toFixed( 2 )} cm³`;
+    if (m.dragging) return `By rays: ≈ ${cm3( m.volume )} at these values; the verdict, the exact volume and the STL follow on release.`;
+    if (exact == null || !(exact > 0)) return `By rays: ${cm3( m.volume )}.`;
+    const gap = (m.volume - exact) / exact * 100;
+    return `By rays: ${cm3( m.volume )}, ${gap >= 0 ? "+" : "−"}${Math.abs( gap ).toFixed( 2 )} % from the exact volume.`;
+}
 
 /**
  * The part to draw by rays: the plan of a preview tree of `doc` (the document it was asked for), or why there is none.
@@ -45,11 +70,13 @@ function notDrawn( doc : GraphDocument, feature : string, reason : string ) : st
 /** The document an exact result was built from, as the editor sent it (its JSON text), and the output drawn. */
 export interface RaysRecord { doc : string; output : string | undefined }
 
-/** What `RaysFeed` tells: the Rays adapter's `show`, `activate` and `maxVectors`. */
+/** What `RaysFeed` tells: the Rays adapter's `show`, `activate`, `maxVectors`, `moving` and `volume`. */
 export interface RaysTarget {
     show( part : RayData | { unsupported : string } ) : void;
     activate( on : boolean ) : void;
     maxVectors() : number | null;
+    moving( on : boolean ) : void;
+    volume( n : number ) : Promise<{ volume : number } | null>;
 }
 
 /**
@@ -78,14 +105,30 @@ export class RaysFeed {
     private released = false;
     // whether the adapter shows a drag's part (kept on screen while the exact result's tree is asked: the same values)
     private dragShown = false;
+    // the volumes asked of the adapter (a later one makes an earlier one's answer stale)
+    private measures = 0;
 
     /**
      * @param rays the Rays adapter
      * @param trees where the exact results' trees come from (the preview engine)
      * @param dragTrees where the drag's trees come from (another channel of it, so that a drag's newer values never stand
      *   in for an exact result's tree)
+     * @param onVolume told the volume by rays of each part drawn (`VOLUME_GRID` for an exact result, `VOLUME_GRID_MOVING`
+     *   for a dragged value), and null when no part is drawn by rays or none could be measured
      */
-    constructor( private readonly rays : RaysTarget, private readonly trees : TreeSource, private readonly dragTrees : TreeSource = trees ) {}
+    constructor( private readonly rays : RaysTarget, private readonly trees : TreeSource, private readonly dragTrees : TreeSource = trees,
+        private readonly onVolume : ( m : RaysMeasure | null ) => void = () => {} ) {}
+
+    // the volume of the part just shown, told once measured unless another was asked meanwhile
+    private measure( part : RayData | { unsupported : string }, dragging : boolean ) : void {
+        const n = ++this.measures;
+        if ("unsupported" in part) { this.onVolume( null ); return; }
+        void this.rays.volume( dragging ? VOLUME_GRID_MOVING : VOLUME_GRID ).then( v => {
+            if (n == this.measures) this.onVolume( v == null ? null : { volume : v.volume, dragging } );
+        }, () => { if (n == this.measures) this.onVolume( null ); } );
+    }
+    // no volume by rays (the mesh shows, or the shelf)
+    private unmeasured() : void { this.measures++; this.onVolume( null ); }
 
     /**
      * A result arrived (or is shown again): a result of the one solid that built is kept, with the record of its request,
@@ -111,8 +154,8 @@ export class RaysFeed {
     update( on : boolean, shelf : boolean ) : void {
         this.on = on;
         this.shelf = shelf;
-        if (!on) { this.shown = -1; this.asking = -1; this.dragShown = false; this.rays.activate( false ); return; }
-        if (shelf) { this.shown = -1; this.asking = -1; this.dragShown = false; this.rays.show( { unsupported : RAYS_NO_SHELF } ); this.rays.activate( true ); return; }
+        if (!on) { this.shown = -1; this.asking = -1; this.dragShown = false; this.rays.activate( false ); this.unmeasured(); return; }
+        if (shelf) { this.shown = -1; this.asking = -1; this.dragShown = false; this.rays.show( { unsupported : RAYS_NO_SHELF } ); this.rays.activate( true ); this.unmeasured(); return; }
         if (this.dragging || this.released) { this.rays.activate( true ); return; }
         const k = this.kept;
         if (k == null || k.seq == this.shown) { this.rays.activate( true ); return; }
@@ -131,8 +174,11 @@ export class RaysFeed {
             if (max == null) { this.rays.activate( true ); return; }
             this.shown = seq;
             this.dragShown = false;
-            this.rays.show( raysPart( a, doc, max ) );
+            const part = raysPart( a, doc, max );
+            this.rays.moving( false );
+            this.rays.show( part );
             this.rays.activate( true );
+            this.measure( part, false );
         } );
     }
 
@@ -146,7 +192,7 @@ export class RaysFeed {
      * the next exact result is kept.
      */
     gesture( on : boolean ) : void {
-        if (on) { this.dragging = true; this.released = false; return; }
+        if (on) { this.dragging = true; this.released = false; if (this.drawsDrag()) this.rays.moving( true ); return; }
         if (!this.dragging) return;
         this.dragging = false;
         this.released = true;
@@ -174,8 +220,10 @@ export class RaysFeed {
             this.shown = -1;
             this.asking = -1;
             this.dragShown = true;
-            this.rays.show( raysPart( a, doc, max ) );
+            const part = raysPart( a, doc, max );
+            this.rays.show( part );
             this.rays.activate( true );
+            this.measure( part, true );
         } );
     }
 
@@ -186,6 +234,7 @@ export class RaysFeed {
     settle( now = false ) : void {
         if (this.dragging) return;
         this.released = false;
+        this.rays.moving( false );
         if (now && this.on) this.update( true, this.shelf );
     }
 }

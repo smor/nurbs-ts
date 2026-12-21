@@ -75,7 +75,7 @@ var FOV_DEGREES = 35;
 
 var dir, browser, page, vectors, device;
 var arr = function (a) { return Array.from(a); };
-var rawOf = function (plan) { return { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces }; };
+var rawOf = function (plan) { return { key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces, bounds : plan.bounds }; };
 var image = async function (which, output) {
 	var r = await page.value('window.rays.image(' + JSON.stringify(which) + ',' + JSON.stringify(output) + ')');
 	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
@@ -366,4 +366,56 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		var back = await page.value('window.rays.update(' + JSON.stringify(rawOf(good)) + ')');
 		back.drawn.should.be.true(); should(back.failure).equal(null);
 	});
+
+	// XV-14 (#650, slice 4): the part's volume by rays on the GPU (`RayView.volume`: VOLUME_N x VOLUME_N parallel rays cast
+	// up through the plan's box, jittered in their cells, the length of each inside summed), within 0.2 % (#650's bound) of
+	// the exact volume: the wall bracket's from its exact faces; the EIA2 krater's from its print mesh at 0.002 mm (the
+	// verdict's volume of a turned part reads its 64-facet mesh, 0.16 % low: #612); a plate with a bore from its closed form.
+	// No ray of these grids fills the shader's list of crossings (counted with the twin, `RayPlans.crossings`, on a sparser
+	// grid of the same box): a full list would drop crossings, and the length with them.
+	var VOLUME_N = 480, VOLUME_LIMIT = 0.002, VOLUME_CHECK = 60;
+	var stlVolume = function (data) {
+		var dv = new DataView(data), n = dv.getUint32(80, true), v = 0;
+		for (var i = 0; i < n; i++) {
+			var o = 84 + 50 * i + 12, p = [];
+			for (var k = 0; k < 9; k++) p.push(dv.getFloat32(o + 4 * k, true));
+			v += (p[0] * (p[4] * p[8] - p[5] * p[7]) - p[1] * (p[3] * p[8] - p[5] * p[6]) + p[2] * (p[3] * p[7] - p[4] * p[6])) / 6;
+		}
+		return v;
+	};
+	var PLATE_R = 12, bored = function () {
+		var leaves = [ { kind : 'box', min : [-50, -30, 0], max : [50, 30, 10] }, { kind : 'cylinder', from : [10, 5, -1], to : [10, 5, 11], radius : PLATE_R } ];
+		return lib.RayPlans.plan({ leaves : leaves.map(function (sh, i) { return { name : 'l' + i, shape : sh, matrix : lib.Canonical.IDENTITY }; }), form : { op : 'difference', of : [0, 1] }, parameters : {} }, { maxVectors : vectors - 24 });
+	};
+	var VOLUMES = [
+		{ name : 'the wall bracket', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - 24 }); },
+			exact : async function () { return new lib.Graph().evaluate(docOf(BRACKET)).result.report.volume; }, from : 'its exact faces' },
+		{ name : 'the pottery\'s krater', plan : function () { return lib.RayPlans.plan(new lib.Graph().previewTree(docOf(KRATER_FILE), { output : 'EIA2_krater' }), { maxVectors : vectors - 24 }); },
+			exact : async function () {
+				var f = await lib.EngineClient.local().export({ doc : docOf(KRATER_FILE), output : 'EIA2_krater', format : 'stl', quality : { meshes : { print : { chordal : 0.002 } } } });
+				f.ok.should.be.true(String(f.error));
+				return stlVolume(f.data);
+			}, from : 'its print mesh at 0.002 mm' },
+		{ name : 'a plate with a bore', plan : bored, exact : async function () { return 100 * 60 * 10 - Math.PI * PLATE_R * PLATE_R * 10; }, from : 'its closed form' },
+	];
+	var KRATER_FILE = 'editor/samples/ceramics/italy-by-period.graph.json';
+	VOLUMES.forEach(function (part) {
+		it('on ' + part.name + ', the volume by ' + VOLUME_N + ' x ' + VOLUME_N + ' rays on the GPU is within 0.2 % of ' + part.from + ', and no ray fills its list of crossings (XV-14) @slow', async function () {
+			var plan = part.plan(), exact = await part.exact();
+			should.exist(plan.bounds, 'the plan gives a box');
+			var r = await page.value('window.rays.volume(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ')');
+			should.exist(r.first, 'the device measured a volume');
+			var off = r.first.volume / exact - 1;
+			console.log('      ' + part.name + ': ' + r.first.volume.toFixed(1) + ' mm3 by rays, ' + exact.toFixed(1) + ' from ' + part.from + ', ' + (100 * off).toFixed(4) + ' %; measured again in ' + r.ms.toFixed(0) + ' ms (SwiftShader)');
+			Math.abs(off).should.be.below(VOLUME_LIMIT);
+			r.again.volume.should.equal(r.first.volume, 'the same rays give the same volume');
+			var b = plan.bounds, full = 0;
+			for (var i = 0; i < VOLUME_CHECK; i++) for (var j = 0; j < VOLUME_CHECK; j++) {
+				var x = b.min[0] + (b.max[0] - b.min[0]) * (i + 0.5) / VOLUME_CHECK, y = b.min[1] + (b.max[1] - b.min[1]) * (j + 0.5) / VOLUME_CHECK;
+				if (lib.RayPlans.crossings(plan, [x, y, b.min[2] - 1], [0, 0, 1]).length >= plan.hits) full++;
+			}
+			full.should.equal(0, 'rays whose crossings fill the list (' + plan.hits + ')');
+		});
+	});
 });
+

@@ -19,21 +19,30 @@ import { PreviewPlans } from "./PreviewPlans.js";
  *   through it), and `void rayTrace( vec3 o, vec3 d )`, which leaves in the globals
  *   `gT`, `gN`, `gLeaf` and `gFace` the nearest point of the part on the ray o + t d (d of unit length, in the model's
  *   frame): its t (`RAY_UNBOUNDED`, 1e30, when the ray misses), its normal in the model's frame (not of unit length, of
- *   either side), its leaf and the leaf's face (`faces` names it); and `bool rayInside( vec3 p )`, whether p is in the
- *   part;
+ *   either side), its leaf and the leaf's face (`faces` names it); `bool rayInside( vec3 p )`, whether p is in the
+ *   part; and, where the shader defines `RAY_VOLUME`, `float rayLength( vec3 o, vec3 d )`, how much of the ray lies in
+ *   the part (`RayPlans.length`), which a grid of parallel rays sums into the part's volume (a picture's shader leaves it
+ *   out, and compiles no more for it);
  * * `rows`: for each leaf, the three rows of the map from the model's frame to its formula's frame;
  * * `values`: the leaves' packed values (`CanonicalPacked`), one after the other; `kinds` and `offsets` (in vec4) say
  *   where each leaf's start; `form` is the part's Boolean expression over the leaves;
  * * `hits`: the most crossings a ray can have with the part's leaves (the shader's list is this long);
  * * `faces`: for each leaf, the persistent name of each of its faces as the exact part names them ("base.+z",
  *   "T/hole.tube"), by the face index the ray caster reports (`Canonical.hits`). A face the exact part splits into pieces
- *   ("base.+z#2") is named without its piece.
+ *   ("base.+z#2") is named without its piece;
+ * * `bounds`: a box that holds the part (`RayPlans.bounds`), which the volume's grid of rays spans.
  */
 export interface RayPlan {
     key : string, glsl : string, rows : Float32Array, values : Float32Array,
     kinds : Array<CanonicalShape["kind"]>, offsets : Array<number>, form : CanonicalForm, hits : number,
-    faces : Array<Array<string>>, unsupported? : undefined,
+    faces : Array<Array<string>>,
+    /** A box that holds the part (`RayPlans.bounds`), or null when the tree gives none: the volume's grid spans it. */
+    bounds : RayBounds | null,
+    unsupported? : undefined,
 }
+
+/** An axis-aligned box of the model's frame. */
+export interface RayBounds { min : Triple, max : Triple }
 
 /** What a ray plan is made with. */
 export interface RayPlanOptions {
@@ -183,7 +192,7 @@ for (int i = 0; i < n; i++) {
     }
 }
 }
-void rayResolve( vec3 o, vec3 d ) {
+void raySort() {
 for (int i = 1; i < RAY_HITS; i++) {
     if (i >= hCount) break;
     float t = hT[i]; vec3 n = hN[i]; int j = hJ[i], f = hF[i];
@@ -195,6 +204,9 @@ for (int i = 1; i < RAY_HITS; i++) {
     }
     hT[k + 1] = t; hN[k + 1] = n; hJ[k + 1] = j; hF[k + 1] = f;
 }
+}
+void rayResolve( vec3 o, vec3 d ) {
+raySort();
 if (hCount == 0) return;
 bool was = rayInside( o + 0.5 * hT[0] * d );
 int i = 0;
@@ -238,6 +250,21 @@ hCount = 0;
 for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
 rayResolve( o, d );
 }
+#ifdef RAY_VOLUME
+float rayLength( vec3 o, vec3 d ) {
+hCount = 0;
+for (int j = 0; j < RAY_LEAVES; j++) { hFrom = hCount; rayHit( j, o, d ); }
+raySort();
+float total = 0.0, a = 0.0;
+for (int i = 0; i < RAY_HITS; i++) {
+    if (i >= hCount) break;
+    float b = hT[i];
+    if (b > a && rayInside( o + 0.5 * (a + b) * d )) total += b - a;
+    a = b;
+}
+return total;
+}
+#endif
 `;
 
 /**
@@ -308,11 +335,69 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
         + `bool rayInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = rayMember( j, p );\n    return ${expr};\n}\n`;
     const hit = "void rayHit( int j, vec3 o, vec3 d ) {\n    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
         + used.map( k => `    if (k == ${String( KIND[k] )}) { ${HIT[k]} return; }` ).join( "\n" ) + "\n}\n";
-    const trace = TRACE_GLSL.replace( "void rayResolve(", `${hit}void rayResolve(` );
+    const trace = TRACE_GLSL.replace( "void raySort(", `${hit}void raySort(` );
     const shapes = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
     const own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
     return { key : `rays ${keys.join( "," )} ${expr}`, glsl : head + PreviewPlans.GLSL + own + member + trace, rows : new Float32Array( rows ), values : new Float32Array( values ),
-             kinds, offsets, form : tree.form, hits, faces : tree.leaves.map( faceNames ) };
+             kinds, offsets, form : tree.form, hits, faces : tree.leaves.map( faceNames ), bounds : bounds( tree ) };
+}
+
+// the control points of a curve, divided by their weights (they bound the curve: its weights are positive)
+const points = ( c : { controlPoints : ReadonlyArray<ReadonlyArray<number>> } ) : Array<Triple> => c.controlPoints.map( hp => {
+    const w = at( hp, hp.length - 1 );
+    return hp.length == 4 ? [at( hp, 0 ) / w, at( hp, 1 ) / w, at( hp, 2 ) / w] : [at( hp, 0 ) / w, at( hp, 1 ) / w, 0];
+} );
+// the box of points, widened by `r` on every side
+const boxOf = ( ps : ReadonlyArray<ArrayLike<number>>, r = 0 ) : RayBounds => {
+    const min : Triple = [Infinity, Infinity, Infinity], max : Triple = [-Infinity, -Infinity, -Infinity];
+    for (const p of ps) for (let i = 0; i < 3; i++) { min[i] = Math.min( at( min, i ), at( p, i ) - r ); max[i] = Math.max( at( max, i ), at( p, i ) + r ); }
+    return { min, max };
+};
+// a shape's box in its own frame; every kind is held by the box of its defining points (the convex hull property of
+// curves with positive weights), widened where a radius sweeps round them
+function shapeBounds( s : CanonicalShape ) : RayBounds {
+    switch (s.kind) {
+        case "box": return { min : [...s.min], max : [...s.max] };
+        case "cylinder": return boxOf( [s.from, s.to], s.radius );
+        case "cone": { const r = Math.max( s.radius, s.top ); return { min : [-r, -r, 0], max : [r, r, s.height] }; }
+        case "prism": { const b = boxOf( s.outline ); return { min : [b.min[0], b.min[1], 0], max : [b.max[0], b.max[1], s.height] }; }
+        case "extrusion": { const b = boxOf( s.pieces.flatMap( p => points( p.curve ) ) ); return { min : [b.min[0], b.min[1], s.z0], max : [b.max[0], b.max[1], s.z1] }; }
+        case "revolution": {
+            // the profile's x is the radius turned round z, its y the height
+            const ps = s.pieces.flatMap( p => points( p.curve ) ), r = Math.max( ...ps.map( p => Math.abs( p[0] ) ) );
+            return { min : [-r, -r, Math.min( ...ps.map( p => p[1] ) )], max : [r, r, Math.max( ...ps.map( p => p[1] ) )] };
+        }
+        case "tube": return boxOf( points( s.rail ), s.radius );
+        case "polyhedron": return boxOf( s.faces.flatMap( f => f.points ) );
+    }
+}
+
+/**
+ * A box that holds the part, from its preview tree alone (no mesh, no solid): each leaf's box placed by its matrix (its
+ * eight corners), then combined as the expression combines the leaves: a union's boxes joined, an intersection's crossed,
+ * a difference's first box kept (a cut only removes). It may be larger than the part, never smaller; null when the
+ * intersection is empty.
+ */
+function bounds( tree : ModelPreview ) : RayBounds | null {
+    if (tree.unsupported != null) return null;
+    const leaf = ( j : number ) : RayBounds => {
+        const l = at( tree.leaves, j ), b = shapeBounds( l.shape ), m = l.matrix, corners : Array<Triple> = [];
+        for (let c = 0; c < 8; c++) {
+            const p : Triple = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
+            corners.push( m.map( row => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] ) as Triple );
+        }
+        return boxOf( corners );
+    };
+    const of = ( f : CanonicalForm ) : RayBounds | null => {
+        if (typeof f == "number") return leaf( f );
+        const bs = (f.op == "difference" ? f.of.slice( 0, 1 ) : f.of).map( of );
+        if (bs.some( b => b == null )) return null;
+        const ok = bs as Array<RayBounds>, cross = f.op == "intersection";
+        const min = [0, 1, 2].map( i => (cross ? Math.max : Math.min)( ...ok.map( b => b.min[i] ) ) ) as Triple;
+        const max = [0, 1, 2].map( i => (cross ? Math.min : Math.max)( ...ok.map( b => b.max[i] ) ) ) as Triple;
+        return min.every( (v, i) => v <= max[i] ) ? { min, max } : null;
+    };
+    return of( tree.form );
 }
 
 // a leaf's rows applied to a point (with its translation) or a direction (without), from the plan's float32 numbers
@@ -438,8 +523,8 @@ function length( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number> ) 
 /**
  * The exact view by rays (#650, slice 2): a part's preview tree turned into a ray caster's program and numbers, generated
  * from the same packed numbers `Canonical.insidePacked` and `Canonical.hits` read, and the software reference of what the
- * shader computes (`trace`, `inside`, `length`), so that the tests can cast its rays without a GPU. No mesh is made: the
+ * shader computes (`trace`, `inside`, `length`, the shader's `rayTrace`, `rayInside` and `rayLength`), so that the tests can cast its rays without a GPU. No mesh is made: the
  * surfaces drawn are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image
  * Processing 18(2), 1982.)
  */
-export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length } );
+export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds } );

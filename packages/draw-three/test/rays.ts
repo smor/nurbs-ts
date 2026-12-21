@@ -4,7 +4,7 @@
 import { createPreview, createRayView } from "../src/index.js";
 import type { Preview, PreviewCamera, PreviewOutput, RayView } from "../src/index.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>> }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
@@ -15,7 +15,7 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
     sources.push( source );
     shaderSource.call( this, shader, source );
 };
-const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
+const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null } );
 let rays : RayView | null = null, exact : Preview | null = null;
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
@@ -59,6 +59,13 @@ const base64 = ( data : Uint8Array ) => {
         return { cost, current, covered };
     },
     drawn() { return rays!.drawn(); },
+    // the plan's volume by rays, n by n (`RayView.volume`), and how long it took once its program was compiled (ms)
+    async volume( raw : RawRays, n : number ) {
+        rays!.update( dataOf( raw ) );
+        const first = await rays!.volume( n );
+        const t0 = performance.now(), again = await rays!.volume( n );
+        return { first, again, ms : performance.now() - t0 };
+    },
     // plan a, then at once plan b, which supersedes it while it compiles; once b is drawn and a's compile has had time to
     // settle, how many times a shader holding `marker` (a's) was handed to WebGL
     async superseded( a : RawRays, b : RawRays, marker : string ) {

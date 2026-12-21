@@ -342,7 +342,18 @@ each drawing's last diagnosis while only values move (`Model.previewTree`; an ev
 a time per use, and a value sent meanwhile waits, the newest taking the place of an older one. Under Rays, a slider dragged
 slowly is drawn by rays, each value's tree planned as it comes and never an older value over a newer one; the drag's last
 part stays until the exact result of the released values is planned. Where the rays do not draw (Mesh chosen, the shelf,
-an unknown device limit), the GPU preview (#497) draws the drag, from the same preview engine. The
+an unknown device limit), the GPU preview (#497) draws the drag, from the same preview engine. While a drag lasts, the rays draw one device
+pixel per CSS pixel (`RaysAdapter.moving`, `RayView.size`'s ratio: a quarter of a ratio 2 screen's pixels), and the
+exact result is drawn at the screen's ratio again. Under Rays, the readout gives the **volume by rays** of the part drawn
+(`RayView.volume`): n by n parallel rays cast up through the plan's box (`RayPlans.bounds`), one in each cell at a place
+drawn from the cell's index by an integer hash, each giving how much of it lies in the part (the shader's `rayLength`,
+the twin's `RayPlans.length`), summed into a float target and read back behind a fence, so that a picture never waits on
+it. 160 by 160 while a value is dragged (said as approximate, the readouts waiting for the exact part), 480 by 480 once the
+exact result is drawn, with its gap to the exact volume. On SwiftShader, at 480: the wall bracket within 0.002 % of its
+exact volume, the EIA2 krater within 0.011 % of its print mesh at 0.002 mm (the verdict's volume of a turned part reads
+its 64-facet mesh and is 0.16 % low, #612), a plate with a bore within 0.006 % of its closed form (`testRayDraw.cjs`).
+The volume's program is a second shader per tree (`RAY_VOLUME`), compiled in the background on first use; a picture's
+shader leaves `rayLength` out. The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,

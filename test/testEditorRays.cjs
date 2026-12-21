@@ -47,6 +47,11 @@ var fakeRays = function () {
 	var f = { part : null, active : false, max : MAX, seen : [], asked : 0 };
 	f.show = function (p) { f.part = p; if (f.active) f.seen.push(p); };
 	f.activate = function (on) { if (on == f.active) return; f.active = on; if (on && f.part != null) f.seen.push(f.part); };
+	// the drag's pixel ratio (whether `moving` is on), and the volumes asked (the grid's n); a volume is the plan's number of
+	// values, a stand-in that tells the parts apart
+	f.moves = []; f.grids = [];
+	f.moving = function (on) { f.moves.push(on); };
+	f.volume = function (n) { f.grids.push(n); var p = f.part; return Promise.resolve(p == null || p.unsupported != null ? null : { volume : p.values[4] * 1000 + n }); };
 	f.maxVectors = function () { f.asked++; return f.max; };
 	return f;
 };
@@ -204,4 +209,39 @@ describe('under Rays, a drag draws each value by rays (#650)', function () {
 		var bad = T.treeSource(function () { return { preview : function () { return Promise.resolve({ kind : 'preview', ok : false, error : 'no such node' }); } }; });
 		(await bad(boxDoc(1))).should.eql({ error : 'no such node' });
 	});
+
+	it('draws a drag at one pixel per CSS pixel and the exact result at the screen\'s ratio, and tells the volume by rays of each part drawn', async function () {
+		var rays = fakeRays(), told = [], feed = new R.RaysFeed(rays, fakeTrees(), fakeTrees(), function (m) { told.push(m); });
+		feed.result({ seq : 1, ok : true, shelf : false }, function () { return recordOf(40); });
+		feed.update(true, false);
+		await flush();
+		var exact40 = planOf(40).values[4] * 1000;
+		told[told.length - 1].should.eql({ volume : exact40 + R.VOLUME_GRID, dragging : false }, 'the exact result\'s volume, on the fine grid');
+		feed.gesture(true);
+		rays.moves[rays.moves.length - 1].should.equal(true, 'the drag draws at ratio 1');
+		feed.drag(boxDoc(70), undefined);
+		await flush();
+		told[told.length - 1].should.eql({ volume : planOf(70).values[4] * 1000 + R.VOLUME_GRID_MOVING, dragging : true }, 'the dragged value\'s volume, on the coarse grid');
+		feed.gesture(false);
+		feed.result({ seq : 2, ok : true, shelf : false }, function () { return recordOf(70); });
+		feed.settle();
+		feed.update(true, false);
+		await flush();
+		rays.moves[rays.moves.length - 1].should.equal(false, 'the exact result at the screen\'s ratio');
+		told[told.length - 1].should.eql({ volume : planOf(70).values[4] * 1000 + R.VOLUME_GRID, dragging : false });
+		// Mesh chosen, or the shelf: no volume by rays
+		feed.update(false, false);
+		should(told[told.length - 1]).equal(null);
+		feed.update(true, true);
+		should(told[told.length - 1]).equal(null);
+	});
+
+	it('the readout says the volume by rays: approximate while a value is dragged, with its gap to the exact volume after', function () {
+		should(R.raysVolumeLine(null, 21670.4)).equal(null);
+		R.raysVolumeLine({ volume : 21670.0, dragging : false }, 21670.4).should.equal('By rays: 21.67 cm³, −0.00 % from the exact volume.');
+		R.raysVolumeLine({ volume : 872333.2, dragging : false }, 871028.5).should.equal('By rays: 872.33 cm³, +0.15 % from the exact volume.');
+		R.raysVolumeLine({ volume : 55479.2, dragging : true }, 55000).should.equal('By rays: ≈ 55.48 cm³ at these values; the verdict, the exact volume and the STL follow on release.');
+		R.raysVolumeLine({ volume : 1000, dragging : false }, null).should.equal('By rays: 1.00 cm³.');
+	});
 });
+

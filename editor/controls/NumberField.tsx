@@ -45,7 +45,11 @@ const HOLD_DELAY = 400, HOLD_FAST = 80, HOLD_FASTER = 40, HOLD_ACCEL = 1500, DEA
 
 export function NumberField( p : NumberFieldProps ) {
     const isExpr = typeof p.value == "string";
-    const num = typeof p.value == "number" ? p.value : (p.computed ?? NaN);
+    const given = typeof p.value == "number" ? p.value : (p.computed ?? NaN);
+    // the value a gesture holds, until its commit: the slider and the bar show it at once. The document's value comes back
+    // only when the host draws again, which waited for the build's result (a slow build froze the thumb mid-drag)
+    const [held, setHeld] = useState<number | null>( null );
+    const num = held ?? given;
     const [text, setText] = useState( isExpr ? String( p.value ) : format( num, p.range.step ) );
     const [editing, setEditing] = useState( false );
     const [holding, setHolding] = useState( false );
@@ -53,7 +57,7 @@ export function NumberField( p : NumberFieldProps ) {
     const shown = useRef( num );
     const gestureStart = useRef<number | null>( null );
     const timer = useRef<number | null>( null ), keyTimer = useRef<number | null>( null );
-    useEffect( () => { if (!editing) setText( isExpr ? String( p.value ) : format( num, p.range.step ) ); shown.current = num; }, [p.value, p.computed, p.range.step] );
+    useEffect( () => { if (!editing) setText( isExpr ? String( p.value ) : format( given, p.range.step ) ); shown.current = given; }, [p.value, p.computed, p.range.step] );
 
     const limit = ( v : number ) => {
         let x = v;
@@ -74,6 +78,7 @@ export function NumberField( p : NumberFieldProps ) {
     const preview = ( v : number ) => {
         const x = limit( v );
         shown.current = x;
+        setHeld( x );
         setText( format( x, p.range.step ) );
         p.onPreview( x );
     };
@@ -84,6 +89,7 @@ export function NumberField( p : NumberFieldProps ) {
         if (gestureStart.current == null) return;
         const start = gestureStart.current;
         gestureStart.current = null;
+        setHeld( null );
         window.removeEventListener( "keydown", escape.current, true );
         if (holding || !live.current) { setHolding( false ); p.onHolding?.( false ); }
         if (revert) { preview( start ); p.onCommit( start, key ); return; }
