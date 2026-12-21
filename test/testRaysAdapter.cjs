@@ -151,24 +151,27 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		(part[0] > 2 * part[2] && part[0] > 2 * part[1]).should.be.true('the part is drawn in the new red: ' + part);
 	});
 
-	it('offers studio, zebra and curvature, and each choice reaches the ray picture, compiling nothing (XV-19) @slow', async function () {
+	it('offers studio, zebra and curvature, and each choice reaches the ray picture; zebra compiles nothing, curvature its own variant (XV-19) @slow', async function () {
 		var o = await open(null);
 		(await o.p.value('window.ra.capabilities()')).shadings.should.eql([ 'studio', 'zebra', 'curvature' ]);
 		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
 		await o.p.value('window.ra.unlight()');
 		var before = (await o.p.value('window.ra.shading("studio")')).linked, studio = await shot(o.p);
-		await o.p.value('window.ra.shading("zebra")');
+		var zebraLinked = (await o.p.value('window.ra.shading("zebra")')).linked;
 		var zebra = await shot(o.p);
 		await o.p.value('window.ra.shading("curvature")');
+		(await o.p.value('window.ra.settled()')).should.be.true('the curvature variant is drawn');
 		var curvature = await shot(o.p);
-		var after = (await o.p.value('window.ra.shading("studio")')).linked, again = await shot(o.p);
-		console.log('      zebra differs from studio on ' + (100 * differ(studio, zebra)).toFixed(1) + ' % of the pixels, curvature on ' + (100 * differ(studio, curvature)).toFixed(1) + ' %, studio again on ' + (100 * differ(studio, again)).toFixed(2) + ' %; programs linked meanwhile: ' + (after - before));
+		await o.p.value('window.ra.shading("studio")');
+		(await o.p.value('window.ra.settled()')).should.be.true('studio\'s program is drawn again');
+		var again = await shot(o.p);
+		console.log('      zebra differs from studio on ' + (100 * differ(studio, zebra)).toFixed(1) + ' % of the pixels, curvature on ' + (100 * differ(studio, curvature)).toFixed(1) + ' %, studio again on ' + (100 * differ(studio, again)).toFixed(2) + ' %; programs linked for zebra: ' + (zebraLinked - before));
 		differ(studio, zebra).should.be.above(SHADING_CHANGE, 'zebra changes the ray picture');
 		differ(studio, curvature).should.be.above(SHADING_CHANGE, 'curvature changes the ray picture');
 		differ(zebra, curvature).should.be.above(SHADING_CHANGE, 'zebra and curvature differ');
 		differ(studio, again).should.equal(0, 'studio again is the picture before');
-		(after - before).should.equal(0, 'a shading is a uniform: no program is linked');
+		(zebraLinked - before).should.equal(0, 'zebra is a uniform: no program is linked');
 	});
 
 	it('when the context is lost while the first picture is being finished, keeps the mesh, never shows the rays until it is back, then draws them @slow', async function () {

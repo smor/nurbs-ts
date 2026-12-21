@@ -381,9 +381,10 @@ export class RaysFeed {
             this.dragShown = false;
             const part = raysPart( a, doc, max );
             this.rays.moving( false );
-            this.rays.show( part );
+            // (its looks first: a program is compiled for the looks it draws, so the plan comes to it with them)
             const d = this.dressing?.seq == seq ? this.dressing.dress : null;
             this.rays.looks?.( d?.looks ?? null, d?.box ?? null );
+            this.rays.show( part );
             this.rays.activate( true );
             this.measure( part, false );
         } );

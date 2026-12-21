@@ -10,9 +10,9 @@
 // Limits: docs/architecture.md, "View adapters and the overlay layer (#650)".
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LOOK_FUNCTIONS, LOOK_LAYERS, layerKind, lookStyles } from "./Looks.js";
-import { SVG_GLSL, createSvgAtlas } from "./SvgMotifs.js";
-import type { SvgAtlas } from "./SvgMotifs.js";
+import { LOOK_BOX_ROW, LOOK_ROWS, PLAIN_FEATURES, featureDefines, featureKey, lookData, lookGlsl } from "./RayLooks.js";
+import type { LookFeatures } from "./RayLooks.js";
+import { createSvgAtlas, svgsOf } from "./SvgMotifs.js";
 import type { PreviewCamera, PreviewOutput } from "./Preview.js";
 import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
 
@@ -25,6 +25,8 @@ import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
  */
 export interface RayData {
     key : string; glsl : string; rows : Float32Array; values : Float32Array; faces : ReadonlyArray<ReadonlyArray<string>>;
+    /** The faces' names as one text (nurbs-ts `RayPlan.facesKey`), to tell at once whether they changed; made here when left out. */
+    facesKey? : string;
     /**
      * A box that holds the part (nurbs-ts `RayPlans.bounds`), which `volume` casts its grid of rays across; without it, or
      * null, no volume is measured. The plan's `glsl` then declares `float rayLength( vec3 o, vec3 d )` too.
@@ -104,14 +106,16 @@ export interface RayView {
     size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
-    /** Resolves once every SVG motif the looks given so far wear is drawn in the atlas, or known unreadable (`changed` was called). */
-    motifs() : Promise<void>;
+    /** Resolves once every SVG motif the looks given wear is drawn in the atlas, or known unreadable, with its cells in use, their side and why it cannot draw (null when it can). */
+    motifs() : Promise<{ cells : number, cell : number, failure : string | null }>;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
     image( output : RayOutput ) : DrawImage;
     /**
      * How the part is shaded in the `shaded` picture, from the next render: lit in its looks (`studio`), reflection lines
      * (`zebra`, `stripes` of them round the view) or the mean curvature (`curvature`, full colour at `curvatureScale` 1/mm),
-     * as the mesh view's analysis (`Drawing.shading`). A uniform: it compiles nothing.
+     * as the mesh view's analysis (`Drawing.shading`). Between Studio and Zebra a uniform, which compiles nothing; to or from
+     * Curvature, the plan's program with or without its probe rays, compiled in the background (`drawn` says when it is
+     * on screen, the picture before staying until then). The `curvature` picture is measured only under Curvature.
      */
     shading( mode : RayShading, options? : { stripes? : number, curvatureScale? : number } ) : void;
     /**
@@ -166,13 +170,20 @@ export const RAY_OWN_VECTORS = 64;
 /**
  * The pictures a ray view gives (`image`): the preview's, and the mean curvature at each pixel's hit (`curvature`: H,
  * signed, in red, green and blue as 24 bits over [-CURVATURE_RANGE, CURVATURE_RANGE] /mm; alpha 255 where it is known, 0
- * where it is not: a miss, or a probe that left the face).
+ * where it is not: a miss, or a probe that left the face). It is measured only while the shading is Curvature, whose
+ * program carries the probes; under Studio or Zebra its alpha is 0 everywhere.
  */
 export type RayOutput = PreviewOutput | "curvature";
 /** How the part is shaded by rays (`RayView.shading`): lit in its looks, reflection lines, or the mean curvature. */
 export type RayShading = "studio" | "zebra" | "curvature";
 const OUTPUTS : Array<RayOutput> = ["shaded", "depth", "normal", "leaf", "curvature"];
 const SHADINGS : Array<RayShading> = ["studio", "zebra", "curvature"];
+/**
+ * What a plan's key takes for its Curvature variant: the program with the probe rays (`RAY_CURVATURE`), compiled only when
+ * Curvature is chosen, so that Studio and Zebra never pay for the probes' copy of the plan (each call site of rayTrace is
+ * one, and the probes' made the first picture 13 to 35 % slower to compile on a laptop GPU).
+ */
+const CURVATURE_KEY = " +curvature";
 /** The mean curvature the `curvature` picture spans, either side of 0, in 1/mm (a radius of a quarter of a mm). */
 export const CURVATURE_RANGE = 4;
 /**
@@ -181,6 +192,12 @@ export const CURVATURE_RANGE = 4;
  * large against float32's spacing near the hit: never under CURVATURE_STEP_SHARE of the hit's distance from the origin.
  */
 const CURVATURE_STEP = "0.02", CURVATURE_STEP_SHARE = "2e-5";
+/**
+ * The least |det A| of the probes' tangent displacements, as a share of h²: for two probes a quarter turn apart it is
+ * about h² (one-sided) to 4 h² (central); under this share the two displacements are parallel to float32's precision
+ * (the probes met a crease, or a point where the surface folds), and no curvature is given.
+ */
+const CURVATURE_DEGENERATE = "1e-6";
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
@@ -191,16 +208,17 @@ const HIGHLIGHT = "vec3( 1.25, 0.78, 0.45 )";
 const PLAIN_ROUGHNESS = 0.45, PLAIN_METALNESS = 0.15;
 // the clear coat's roughness, as the looks' materials' (Looks.ts)
 const COAT_ROUGHNESS = 0.08;
-// the looks' texture (`lookData`): a row of each leaf's first face and face count, a row of each face's style plus one (0:
-// none), then a column per style: its material's colour (linear, alpha 1 when it has a material), its roughness,
-// metalness, glaze and grain, its number of paint layers, and two rows per layer (colour and motif; from, to, repeats);
-// last, a row of each leaf's own box for its paint (a shelf's piece, #650 slice 6: centre x, y, bottom, top; top not
-// above bottom when the leaf has none, and the box given to `looks` places its paint)
-const LOOK_BOX_ROW = 5 + 2 * LOOK_LAYERS, LOOK_ROWS = LOOK_BOX_ROW + 1;
 // where an edge is: the leaf, face or relative depth changes across the pixel's 2 x 2 neighbourhood by more than this
 const EDGE_DEPTH = "0.02";
 // the least depth the relative change is divided by, in mm (a hit nearer the eye than this is not told apart)
 const EDGE_NEAR = "1e-3";
+// an edge ray on the centre's leaf and face whose depth differs from the centre's by at most this share, and whose normal
+// (turned to the eye) is within SAME_NORMAL of the centre's, takes the centre's light: the same stretch of surface. The
+// share is half the edge test's, so that a face seen twice across a depth edge is lit at each place
+const SAME_HIT = "0.01";
+// the least cosine between such a ray's normal and the centre's: cos 2 degrees. Past it (a grazing silhouette, a fold or a
+// crease within one face) the ray is lit on its own
+const SAME_NORMAL = "0.99939";
 // a ray whose direction rises or falls less than this (a unit vector's z) is taken as level: it meets no ground
 const GRID_LEVEL = "1e-9";
 
@@ -251,7 +269,7 @@ const PART_PAINT_BOX = `        float h = ( rayP.z - uLookBox.z ) / max( uLookBo
 const SHELF_PAINT_BOX = `        vec4 own = lookRow( rayLeaf, ${String( LOOK_BOX_ROW )} ), lb = own.w > own.z ? own : uLookBox;
         float h = ( rayP.z - lb.z ) / max( lb.w - lb.z, 1e-6 );
         float a = atan( rayP.y - lb.y, rayP.x - lb.x ) / 6.2831853 + 0.5;`;
-const rayDeclarations = ( glsl : string ) => `
+const rayDeclarations = ( glsl : string, curvature : boolean, f : LookFeatures ) => `${curvature ? "#define RAY_CURVATURE\n" : ""}${featureDefines( f )}
 uniform int uOutput;
 uniform vec3 uBackground;
 uniform vec3 uEye;
@@ -273,8 +291,7 @@ uniform int uShade;
 uniform float uStripes;
 uniform float uCurvatureScale;
 ${glsl}
-${SVG_GLSL}
-${LOOK_FUNCTIONS}
+${lookGlsl( f )}
 // the camera's ray through a point of the canvas, in device pixels
 void rayAt( vec2 px, out vec3 o, out vec3 d ) {
     vec2 ndc = px / uViewport * 2.0 - 1.0;
@@ -323,54 +340,73 @@ int rayStyle() {
 }
 // the hit's colour (linear), roughness, metalness and glaze, as the mesh view's materials give them (Looks.ts): the plain
 // material's, or its look's material, grain and paint in the built part's box; a lit-up face tinted as the mesh view's
+// (compiled for what the part's looks use: RAY_LOOKS, RAY_GRAIN, RAY_LAYERS, the motifs; LookFeatures)
 void rayLook( inout vec3 colour ) {
     colour = uPlain; gLookRough = uPlainRM.x; gLookMetal = uPlainRM.y; gLookCoat = 0.0;
+#ifdef RAY_LOOKS
     int s = rayStyle();
     if (s >= 0) {
         vec4 m = lookRow( s, 2 ), q = lookRow( s, 3 );
         if (m.a > 0.5) { colour = m.rgb; gLookRough = q.x; gLookMetal = q.y; gLookCoat = q.z; }
-${glsl.includes( "#define RAY_ISLANDS" ) ? SHELF_PAINT_BOX : PART_PAINT_BOX}
+#ifdef RAY_GRAIN
         colour = lookGrain( colour, rayP, q.w );
+        gLookRough = lookGrainRoughness( gLookRough, rayP, q.w );
+#endif
+#if RAY_LAYERS > 0
+${glsl.includes( "#define RAY_ISLANDS" ) ? SHELF_PAINT_BOX : PART_PAINT_BOX}
         int layers = int( lookRow( s, 4 ).x + 0.5 );
-        for (int i = 0; i < ${String( LOOK_LAYERS )}; i++) {
+        for (int i = 0; i < RAY_LAYERS; i++) {
             if (i >= layers) break;
             vec4 c = lookRow( s, 5 + 2 * i ), span = lookRow( s, 6 + 2 * i );
             colour = lookLayer( colour, c.rgb, int( c.a + 0.5 ), span.xyz, h, a );
         }
-        gLookRough = lookGrainRoughness( gLookRough, rayP, q.w );
+#endif
     }
+#endif
     if (rayLeaf == uHiLeaf && rayFace == uHiFace) colour *= ${HIGHLIGHT};
 }
 // the mean curvature at the hit p of the centre ray, on its leaf and face, with n its normal turned to the eye (outward:
 // the part is seen from outside), by four probe rays cast down -n from p + h (±t + n) for two tangents t: the hits q and
-// their normals m, as central differences, solve the Weingarten equation dn = M dp on the tangent plane (M = B A^-1, A the
-// tangent coordinates of the two q differences, B the m differences'), and H = -tr(M) / 2, negative where the part
-// bulges, as the mesh view's (ExactSurface.ts). Do Carmo, "Differential Geometry of Curves and Surfaces", Prentice-Hall,
-// 1976, section 3-2 (the shape operator). False when a probe misses or meets another face (near an edge).
+// their normals m, as central differences (relative error O(h² κ²)), solve the Weingarten equation dn = M dp on the
+// tangent plane (M = B A^-1, A the tangent coordinates of the two q differences, B the m differences'), and
+// H = -tr(M) / 2, negative where the part bulges, as the mesh view's (ExactSurface.ts). Where one probe of a tangent
+// leaves the face (within h of an edge), that tangent's difference is one-sided, from p and n (relative error O(h κ)).
+// Do Carmo, "Differential Geometry of Curves and Surfaces", Prentice-Hall, 1976, section 3-2 (the shape operator). False
+// when both probes of a tangent leave the face, or the displacements are parallel (CURVATURE_DEGENERATE).
+#ifdef RAY_CURVATURE
 bool rayCurvature( vec3 p, vec3 n, int leaf, int face, out float H ) {
     H = 0.0;
     float h = max( ${CURVATURE_STEP}, ${CURVATURE_STEP_SHARE} * length( p ) );
     vec3 t1 = normalize( cross( n, abs( n.z ) < 0.9 ? vec3( 0.0, 0.0, 1.0 ) : vec3( 1.0, 0.0, 0.0 ) ) ), t2 = cross( n, t1 );
     vec3 q[4];
     vec3 m[4];
-    bool ok = true;
+    bool on[4];
     // (one trace in a loop: each call site of rayTrace is a copy of the plan in the compiled shader)
     for (int i = 0; i < 4; i++) {
         vec3 t = ( i < 2 ? t1 : t2 ) * ( i == 0 || i == 2 ? 1.0 : -1.0 );
         rayTrace( p + h * ( t + n ), -n );
-        if (gT >= RAY_MISS || gLeaf != leaf || gFace != face) ok = false;
+        on[i] = gT < RAY_MISS && gLeaf == leaf && gFace == face;
         q[i] = p + h * ( t + n ) - gT * n;
         vec3 g = normalize( gN );
         m[i] = dot( g, n ) < 0.0 ? -g : g;
     }
-    if (!ok) return false;
-    vec3 a1 = q[0] - q[1], a2 = q[2] - q[3], b1 = m[0] - m[1], b2 = m[2] - m[3];
+    // each tangent's difference: central where both its probes stay on the face, one-sided from the hit where one does
+    vec3 a1, a2, b1, b2;
+    if (on[0] && on[1]) { a1 = q[0] - q[1]; b1 = m[0] - m[1]; }
+    else if (on[0]) { a1 = q[0] - p; b1 = m[0] - n; }
+    else if (on[1]) { a1 = p - q[1]; b1 = n - m[1]; }
+    else return false;
+    if (on[2] && on[3]) { a2 = q[2] - q[3]; b2 = m[2] - m[3]; }
+    else if (on[2]) { a2 = q[2] - p; b2 = m[2] - n; }
+    else if (on[3]) { a2 = p - q[3]; b2 = n - m[3]; }
+    else return false;
     mat2 A = mat2( dot( a1, t1 ), dot( a1, t2 ), dot( a2, t1 ), dot( a2, t2 ) ), B = mat2( dot( b1, t1 ), dot( b1, t2 ), dot( b2, t1 ), dot( b2, t2 ) );
-    if (abs( determinant( A ) ) < 1e-6 * h * h) return false;
+    if (abs( determinant( A ) ) < ${CURVATURE_DEGENERATE} * h * h) return false;
     mat2 M = B * inverse( A );
     H = -0.5 * ( M[0][0] + M[1][1] );
     return true;
 }
+#endif
 // the analysis shading of the hit set by rayHit, as the mesh view's (ExactSurface.ts, analysisMaterial): zebra, the
 // reflected view ray's angle round the view's vertical axis in stripes (w: the stripes' width in a pixel, from the centre
 // ray), or the mean curvature H, diverging, blue concave, white flat, red convex at uCurvatureScale
@@ -393,15 +429,8 @@ vec3 rayAnalysis( float w, float H ) {
 
 // the ray picture's own main, after three's lighting (`rayLit`)
 const RAY_MAIN = `
-// the hits of the pixel's rays (the centre's first, then the edge's four), kept so that three's lighting is called from one
-// place: each call site of rayLit is a copy of three's lighting in the compiled shader
-float sT[5];
-vec3 sN[5];
-int sLeaf[5];
-int sFace[5];
-vec3 sO[5];
-vec3 sD[5];
-void rayKeep( int i, vec3 o, vec3 d ) { sT[i] = gT; sN[i] = gN; sLeaf[i] = gLeaf; sFace[i] = gFace; sO[i] = o; sD[i] = d; }
+// where in the pixel the edge's four rays go through, on a rotated grid (the centre ray goes through its middle)
+const vec2 RAY_SUB1 = vec2( 0.125, 0.375 ), RAY_SUB2 = vec2( -0.375, 0.125 ), RAY_SUB3 = vec2( -0.125, -0.375 ), RAY_SUB4 = vec2( 0.375, -0.125 );
 void main() {
     // the centre ray: the camera's through the pixel, or the pick's
     bool data = uOutput != 0 || uPick == 1;
@@ -412,16 +441,18 @@ void main() {
         o = a.xyz / a.w; d = normalize( b.xyz / b.w - o );
     } else rayAt( gl_FragCoord.xy, o, d );
     viewTrace( o, d );
-    rayKeep( 0, o, d );
+    float cT = gT; vec3 cN = gN; int cLeaf = gLeaf, cFace = gFace;
     // its mean curvature, for the curvature picture or shading (probes: rayCurvature), then its hit again
     float H = 0.0;
     bool curved = false;
+#ifdef RAY_CURVATURE
     if (gT < RAY_MISS && ( uOutput == 4 || ( !data && uShade == 2 ) )) {
         vec3 n = normalize( gN );
         if (dot( n, d ) > 0.0) n = -n;
         curved = rayCurvature( o + gT * d, n, gLeaf, gFace, H );
-        gT = sT[0]; gN = sN[0]; gLeaf = sLeaf[0]; gFace = sFace[0];
+        gT = cT; gN = cN; gLeaf = cLeaf; gFace = cFace;
     }
+#endif
     if (!data) {
         bool miss = gT >= RAY_MISS;
         float key = miss ? -1.0 : float( gLeaf * 256 + gFace ), depth = miss ? 1e6 : gT;
@@ -449,24 +480,46 @@ void main() {
         // where the leaf, the face or the depth changes across the pixel's neighbourhood (an edge or an outline), four more
         // rays on a rotated grid, averaged: antialiasing where it is needed only. The traces are written out, not as a loop
         // of 4: on Apple's GPU through ANGLE and Metal, that loop gave pure yellow pixels along some outlines (#614, seen
-        // 2026-12-18), never on SwiftShader. Their lighting is one loop over the kept hits
+        // 2026-12-18), and a loop that traced and lit each ray (2 copies of the trace, not 5: its first picture compiled
+        // 0.9 s sooner on the helix tube) drew each picture 3 to 5 ms slower once the GPU had idled between pictures, as
+        // during a drag (#650, slice 5, measured on Metal). The hits are kept in plain variables (in arrays read by the
+        // loop's index, they went through memory: about 1 ms more per picture on the krater), then lit in one loop, so
+        // that three's lighting has one call site
+        float t1 = RAY_UNBOUNDED, t2 = t1, t3 = t1, t4 = t1;
+        vec3 n1 = vec3( 0.0 ), n2 = n1, n3 = n1, n4 = n1;
+        int k1 = -1, k2 = -1, k3 = -1, k4 = -1;
         int rays = 1;
         if (edge > 0.0) {
-            rayAt( gl_FragCoord.xy + vec2( 0.125, 0.375 ), o, d ); viewTrace( o, d ); rayKeep( 1, o, d );
-            rayAt( gl_FragCoord.xy + vec2( -0.375, 0.125 ), o, d ); viewTrace( o, d ); rayKeep( 2, o, d );
-            rayAt( gl_FragCoord.xy + vec2( -0.125, -0.375 ), o, d ); viewTrace( o, d ); rayKeep( 3, o, d );
-            rayAt( gl_FragCoord.xy + vec2( 0.375, -0.125 ), o, d ); viewTrace( o, d ); rayKeep( 4, o, d );
+            rayAt( gl_FragCoord.xy + RAY_SUB1, o, d ); viewTrace( o, d ); t1 = gT; n1 = gN; k1 = gLeaf * 256 + gFace;
+            rayAt( gl_FragCoord.xy + RAY_SUB2, o, d ); viewTrace( o, d ); t2 = gT; n2 = gN; k2 = gLeaf * 256 + gFace;
+            rayAt( gl_FragCoord.xy + RAY_SUB3, o, d ); viewTrace( o, d ); t3 = gT; n3 = gN; k3 = gLeaf * 256 + gFace;
+            rayAt( gl_FragCoord.xy + RAY_SUB4, o, d ); viewTrace( o, d ); t4 = gT; n4 = gN; k4 = gLeaf * 256 + gFace;
             rays = 5;
         }
-        vec4 col = vec4( 0.0 );
+        vec4 col = vec4( 0.0 ), lit0 = vec4( 0.0 );
         for (int i = 0; i < 5; i++) {
             if (i >= rays) break;
-            if (sT[i] >= RAY_MISS) { col += vec4( uBackground, 1.0 ); continue; }
-            gT = sT[i]; gN = sN[i]; gLeaf = sLeaf[i]; gFace = sFace[i];
-            rayHit( sO[i], sD[i] );
-            if (uShade == 0) { rayLit(); col += gl_FragColor; }
+            int k = cLeaf * 256 + cFace;
+            vec2 sub = vec2( 0.0 );
+            gT = cT; gN = cN;
+            if (i == 1) { gT = t1; gN = n1; k = k1; sub = RAY_SUB1; }
+            else if (i == 2) { gT = t2; gN = n2; k = k2; sub = RAY_SUB2; }
+            else if (i == 3) { gT = t3; gN = n3; k = k3; sub = RAY_SUB3; }
+            else if (i == 4) { gT = t4; gN = n4; k = k4; sub = RAY_SUB4; }
+            if (gT >= RAY_MISS) { col += vec4( uBackground, 1.0 ); continue; }
+            // an edge ray on the centre's face, about as far, its normal within 2 degrees of the centre's: the centre's light
+            // (SAME_HIT, SAME_NORMAL; lit again, it cost the krater's picture 0.2 ms on Metal)
+            if (i > 0 && k == cLeaf * 256 + cFace && cT < RAY_MISS && abs( gT - cT ) <= ${SAME_HIT} * cT
+                && dot( faceforward( normalize( gN ), d, gN ), faceforward( normalize( cN ), d, cN ) ) >= ${SAME_NORMAL}) { col += lit0; continue; }
+            gLeaf = k >> 8; gFace = k & 255;
+            // (its origin and direction made again, not kept across the traces)
+            rayAt( gl_FragCoord.xy + sub, o, d );
+            rayHit( o, d );
+            vec4 c = uShade == 0 ? vec4( 0.0 ) : vec4( rayAnalysis( zw, curved ? H : 0.0 ), 1.0 );
+            if (uShade == 0) { rayLit(); c = gl_FragColor; }
             // (an edge ray takes the centre's curvature: the probes are the centre's only)
-            else col += vec4( rayAnalysis( zw, curved ? H : 0.0 ), 1.0 );
+            if (i == 0) lit0 = c;
+            col += c;
         }
         col /= float( rays );
         gl_FragColor = col;
@@ -504,20 +557,20 @@ const replaced = ( source : string, from : string, to : string ) : string =>
  * hit's exact one, the colour, roughness, metalness and glaze the hit's look's (`rayLook`), and the geometry roughness the
  * pixel's (`rayDxy`); then the ray picture's own `main`.
  */
-function rayFragment( three : string, glsl : string ) : string {
+function rayFragment( three : string, glsl : string, curvature : boolean, features : LookFeatures ) : string {
     let f = replaced( three, "varying vec3 vViewPosition;", "" );
-    f = replaced( f, "void main() {", rayDeclarations( glsl ) + "void rayLit() {\n\tclearcoatSpecularDirect = vec3( 0.0 ); clearcoatSpecularIndirect = vec3( 0.0 ); sheenSpecularDirect = vec3( 0.0 ); sheenSpecularIndirect = vec3( 0.0 );" );
+    f = replaced( f, "void main() {", rayDeclarations( glsl, curvature, features ) + "void rayLit() {\n\tclearcoatSpecularDirect = vec3( 0.0 ); clearcoatSpecularIndirect = vec3( 0.0 ); sheenSpecularDirect = vec3( 0.0 ); sheenSpecularIndirect = vec3( 0.0 );" );
     f = replaced( f, "#include <color_fragment>", "rayLook( diffuseColor.rgb );" );
     f = replaced( f, "#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n\troughnessFactor = gLookRough;" );
     f = replaced( f, "#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n\tmetalnessFactor = gLookMetal;" );
     f = replaced( f, "#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n\tnormal = rayViewN; nonPerturbedNormal = normal;" );
     const physical = replaced( THREE.ShaderChunk.lights_physical_fragment, "vec3 dxy = max( abs( dFdx( nonPerturbedNormal ) ), abs( dFdy( nonPerturbedNormal ) ) );", "vec3 dxy = rayDxy;" );
-    f = replaced( f, "#include <lights_physical_fragment>", physical + "\n\tmaterial.clearcoat = gLookCoat;" );
+    f = replaced( f, "#include <lights_physical_fragment>", physical + "\n#ifdef USE_CLEARCOAT\n\tmaterial.clearcoat = gLookCoat;\n#endif" );
     return f + RAY_MAIN;
 }
 
 /** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
-interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null } }
+interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
 
 // a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
 // plan's, never a copy of its constant here)
@@ -534,42 +587,15 @@ function dataTexture( data : RayData ) : THREE.DataTexture {
     t.userData.of = data;
     return t;
 }
-// a program's own numbers for a plan (its texture made when the plan reads one)
-const ownOf = ( data : RayData ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uPreviewData : { value : data.texture === true ? dataTexture( data ) : null } });
-interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>> }
+// a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
+const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
+    uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
+interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
 
 /**
- * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and whether any face wears a look.
- * Colours are linear, as three's materials take a CSS colour (`THREE.Color`).
+ * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
+ * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
  */
-function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas, leafBoxes : ReadonlyArray<RayBox | null> = [] ) : { data : Float32Array, width : number, looked : boolean } {
-    const { styles, of } = lookStyles( faces, looks );
-    const total = faces.reduce( ( n, f ) => n + f.length, 0 ), width = Math.max( 1, faces.length, total, styles.length );
-    const data = new Float32Array( 4 * width * LOOK_ROWS );
-    const put = ( column : number, row : number, v : ArrayLike<number> ) => { for (let k = 0; k < v.length; k++) data[4 * (row * width + column) + k] = v[k] ?? 0; };
-    let first = 0;
-    leafBoxes.forEach( ( b, leaf ) => { if (b != null && leaf < width) put( leaf, LOOK_BOX_ROW, [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.min[2], b.max[2]] ); } );
-    of.forEach( ( fs, leaf ) => {
-        put( leaf, 0, [first, fs.length] );
-        fs.forEach( ( st, f ) => { put( first + f, 1, [st + 1] ); } );
-        first += fs.length;
-    } );
-    const colour = ( c : number | string | undefined, or : string ) => { const k = new THREE.Color( String( c ?? or ) ); return [k.r, k.g, k.b]; };
-    styles.forEach( ( st, i ) => {
-        const v = st.material;
-        if (v != null) {
-            put( i, 2, [...colour( v.color, plain.color ), 1] );
-            put( i, 3, [Number( v.roughness ?? plain.roughness ), Number( v.metalness ?? plain.metalness ), Number( v.clearcoat ?? 0 ), Number( v.grain ?? 0 )] );
-        }
-        const layers = st.paint.slice( -LOOK_LAYERS );
-        put( i, 4, [layers.length] );
-        layers.forEach( ( l, k ) => {
-            put( i, 5 + 2 * k, [...colour( l.values.color, "#000000" ), layerKind( l, svg )] );
-            put( i, 6 + 2 * k, [Number( l.values.from ?? 0 ), Number( l.values.to ?? 0 ), Math.max( 1, Math.round( Number( l.values.count ?? 1 ) ) )] );
-        } );
-    } );
-    return { data, width, looked : styles.length > 0 };
-}
 
 /**
  * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
@@ -605,7 +631,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         uForward : { value : new THREE.Vector3() }, uRange : { value : new THREE.Vector2( cam.near, cam.far ) }, uViewport : { value : new THREE.Vector2( 1, 1 ) },
         uUnproject : { value : new THREE.Matrix4() }, uPick : { value : 0 }, uPickNdc : { value : new THREE.Vector2() },
         uHiLeaf : { value : -1 }, uHiFace : { value : -1 }, uGrid : { value : options.grid ? 1 : 0 },
-        uLooks : { value : null as THREE.Texture | null }, uLooked : { value : 0 }, uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
+        uLookBox : { value : new THREE.Vector4( 0, 0, 0, 1 ) },
         uShade : { value : 0 }, uStripes : { value : 12 }, uCurvatureScale : { value : 0.1 },
         ...svgAtlas.uniforms,
     };
@@ -613,16 +639,56 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // the latest plan, and the faces it was made for
     let plainCss = options.color;
     let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null, lookLeafBoxes : ReadonlyArray<RayBox | null> = [];
-    let lookTexture : THREE.DataTexture | null = null, lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
+    // what the looks use (`lookData`): the program shown and the next are compiled for them
+    let features : LookFeatures = PLAIN_FEATURES;
+    // the looks' texture made last, whether any face wears a look in it, and every texture made and not yet disposed (a
+    // program keeps the one of its looks until it is let go: `collect`)
+    let lookTexture : THREE.DataTexture | null = null, lookLooked = 0;
+    const lookTextures = new Set<THREE.DataTexture>();
+    let lookFaces : ReadonlyArray<ReadonlyArray<string>> = [], lookFacesKey = "";
+    // (the atlas's version the texture's motif numbers were read at)
+    let lookVersion = -1, lookWarned = false;
     const relook = ( faces : ReadonlyArray<ReadonlyArray<string>> ) => {
         lookFaces = faces;
-        lookTexture?.dispose();
-        const t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas, lookLeafBoxes );
+        lookVersion = svgAtlas.version();
+        let t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas, lookLeafBoxes );
+        // (a texture wider than the device takes, more faces or styles than its largest side: the part is drawn plain, and
+        // the reason is said once)
+        if (t.width > renderer.capabilities.maxTextureSize) {
+            if (!lookWarned) console.warn( `nurbs-ts rays: ${String( t.width )} faces or styles, more than this device's textures hold (${String( renderer.capabilities.maxTextureSize )}): the looks are not drawn` );
+            lookWarned = true;
+            t = lookData( [], [], { color : plainCss, ...plain }, svgAtlas );
+        }
+        features = t.features;
         lookTexture = new THREE.DataTexture( t.data, t.width, LOOK_ROWS, THREE.RGBAFormat, THREE.FloatType );
         lookTexture.minFilter = THREE.NearestFilter; lookTexture.magFilter = THREE.NearestFilter; lookTexture.generateMipmaps = false;
         lookTexture.needsUpdate = true;
-        shared.uLooks.value = lookTexture;
-        shared.uLooked.value = t.looked ? 1 : 0;
+        lookTextures.add( lookTexture );
+        lookLooked = t.features.looked ? 1 : 0;
+        // (the programs compiled for these looks' features read the new texture at once; one compiled for others keeps its
+        // own until the program for these is drawn in its place)
+        const now = featureKey( features );
+        for (const p of [shown, pending?.program]) if (p != null && p.looksKey == now) dressOwn( p.own );
+        collect();
+    };
+    // looks whose features differ from those of the latest plan's program: that program compiled again for them, in the
+    // background, once the task that gave them is over (a new result gives its looks and its plan together: one compile,
+    // not one for the plan with the looks before and another for its own)
+    let refeaturing = false;
+    const refeature = () => {
+        if (refeaturing || latestData == null || latestFeatures == featureKey( features )) return;
+        refeaturing = true;
+        queueMicrotask( () => {
+            refeaturing = false;
+            if (latestData != null && latestFeatures != featureKey( features )) view.update( latestData );
+        } );
+    };
+    // a program's looks: the texture made last
+    const dressOwn = ( o : Own ) => { o.uLooks.value = lookTexture; o.uLooked.value = lookLooked; };
+    // the textures no program reads any longer, and that are not the last made, disposed
+    const collect = () => {
+        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value] );
+        for (const t of lookTextures) if (!kept.has( t )) { t.dispose(); lookTextures.delete( t ); }
     };
     // the box the paint is placed in, for a plan's bounds: the box given, moved side by side as the bounds moved since
     const placeLooks = ( bounds : RayBox | null ) => {
@@ -637,20 +703,25 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // (three's lit vertex shader reads a normal; the ray's own replaces it)
     geometry.setAttribute( "normal", new THREE.BufferAttribute( new Float32Array( [0, 0, 1, 0, 0, 1, 0, 0, 1] ), 3 ) );
     // the ray picture's program for a plan: three's physical material, its shaders made the ray caster's (`rayFragment`)
-    const litMaterial = ( data : RayData, own : Own ) : THREE.Material => {
-        // (a glaze of 1 keeps three's clear coat compiled: each hit sets its own, 0 where it has none)
-        const m = new THREE.MeshPhysicalMaterial( { clearcoat : 1, clearcoatRoughness : COAT_ROUGHNESS, depthTest : false, depthWrite : false } );
+    const litMaterial = ( data : RayData, own : Own, curvature : boolean, f : LookFeatures, key : string ) : THREE.Material => {
+        // (a glaze of 1 keeps three's clear coat compiled where a look has one: each hit sets its own, 0 where it has none;
+        // with none, three compiles no clear coat, and no second reading of the environment is made per pixel)
+        const m = new THREE.MeshPhysicalMaterial( { clearcoat : f.coat ? 1 : 0, clearcoatRoughness : COAT_ROUGHNESS, depthTest : false, depthWrite : false } );
         m.onBeforeCompile = shader => {
             Object.assign( shader.uniforms, shared, own );
             shader.vertexShader = replaced( shader.vertexShader, "#include <project_vertex>", "#include <project_vertex>\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );" );
-            shader.fragmentShader = rayFragment( shader.fragmentShader, data.glsl );
+            shader.fragmentShader = rayFragment( shader.fragmentShader, data.glsl, curvature, f );
         };
-        m.customProgramCacheKey = () => "nurbs-ts rays " + data.key;
+        m.customProgramCacheKey = () => "nurbs-ts rays " + key;
         return m;
     };
     const pickTarget = new THREE.WebGLRenderTarget( 1, 1, { depthBuffer : false } );
     let target : THREE.WebGLRenderTarget | null = null;
     // the program drawn, and the one compiling for the latest tree (null when the latest tree is the one drawn)
+    // the shading chosen (`shading`): Curvature's program is a variant of the plan's
+    let shadeNow : RayShading = "studio", shadeBefore : RayShading = "studio";
+    // the features the latest plan's program is compiled for (`featureKey`)
+    let latestFeatures = "";
     let shown : Program | null = null, pending : { program : Program, done : Promise<boolean> } | null = null, latest = "";
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
@@ -668,7 +739,11 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     };
 
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
+        // (the SVG motifs' numbers changed since the looks' texture was made: made again)
+        if (svgAtlas.version() != lookVersion) { relook( lookFaces ); refeature(); }
         shared.uOutput.value = OUTPUTS.indexOf( output );
+        // (Curvature chosen while its program compiles: the program shown has no probes, and keeps the shading before)
+        shared.uShade.value = SHADINGS.indexOf( shadeNow == "curvature" && shown != null && !shown.curvature ? shadeBefore : shadeNow );
         shared.uRange.value.set( cam.near, cam.far );
         shared.uEye.value.copy( cam.position );
         cam.getWorldDirection( shared.uForward.value );
@@ -704,6 +779,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
         shown = p;
         scene.add( p.mesh );
+        collect();
     };
     // (a texture is made again only for new numbers: a shelf's volumes, one per piece, reuse the shown one's)
     const setOwn = ( o : Own, data : RayData ) => {
@@ -743,33 +819,37 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         return v;
     };
 
-    return {
+    const view : RayView = {
         update( data ) {
-            latest = data.key;
+            // (the program of Curvature is the plan's with its probes: a variant of its own, compiled only once chosen)
             latestData = data;
             const env = environmentOf();
-            const facesKey = JSON.stringify( data.faces );
+            const facesKey = data.facesKey ?? JSON.stringify( data.faces );
             if (facesKey != lookFacesKey) { lookFacesKey = facesKey; relook( data.faces ); }
+            // (the program is the plan's, compiled for what its looks use, and with its probes under Curvature)
+            const curvature = shadeNow == "curvature", f = features, key = data.key + (curvature ? CURVATURE_KEY : "") + featureKey( f );
+            latest = key;
+            latestFeatures = featureKey( f );
             placeLooks( data.bounds ?? null );
-            failure = failed.get( data.key ) ?? null;
+            failure = failed.get( key ) ?? null;
             if (failure != null) {
                 if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
-                settling = { key : data.key, done : Promise.resolve( false ) };
+                settling = { key : key, done : Promise.resolve( false ) };
                 return "program";
             }
-            if (shown != null && shown.key == data.key) {
+            if (shown != null && shown.key == key) {
                 if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
                 return "uniforms";
             }
-            if (pending != null && pending.program.key == data.key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
+            if (pending != null && pending.program.key == key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
             if (pending != null) release( pending.program.material, pending.program.own );
-            const own : Own = ownOf( data );
-            const material = litMaterial( data, own );
+            const own : Own = ownOf( data, lookTexture, lookLooked );
+            const material = litMaterial( data, own, curvature, f, key );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
-            const program : Program = { key : data.key, mesh, material, own, faces : data.faces };
+            const program : Program = { key, mesh, material, own, faces : data.faces, curvature, looksKey : featureKey( f ) };
             // compiled in the background (three's compileAsync polls KHR_parallel_shader_compile without waiting on the
             // driver), then drawn once and finished by the GPU before it is said to be drawn
             const alone = new THREE.Scene();
@@ -805,10 +885,12 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
                 return true;
             } );
             pending = p;
-            settling = { key : data.key, done : p.done };
+            settling = { key, done : p.done };
             return "program";
         },
         drawn() {
+            // (looks just given that need another program: it is asked for in a moment, `refeature`; answered for it)
+            if (refeaturing) return Promise.resolve().then( () => view.drawn() );
             if (shown != null && shown.key == latest && shownDrawn) return Promise.resolve( true );
             if (settling == null || settling.key != latest) return Promise.resolve( false );
             return settling.done.then( ok => ok && shown?.key == latest );
@@ -897,7 +979,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
             if (pending != null) release( pending.program.material, pending.program.own );
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
-            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; volumeProgram = null;
+            shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
             environment?.dispose(); pmrem?.dispose();
@@ -911,11 +993,13 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         looks( looks, box, leafBoxes ) {
             lookList = looks ?? [];
+            svgAtlas.keep( svgsOf( lookList ) );
             lookBox = box;
             lookLeafBoxes = leafBoxes ?? [];
             lookBounds = latestData?.bounds ?? null;
             relook( lookFaces );
             placeLooks( latestData?.bounds ?? null );
+            refeature();
         },
         highlight( leaf, face ) { shared.uHiLeaf.value = leaf; shared.uHiFace.value = face; },
         uniformVectors() {
@@ -923,9 +1007,14 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const gl = renderer.getContext(), n = gl.getParameter( gl.MAX_FRAGMENT_UNIFORM_VECTORS ) as number | null;
             return typeof n == "number" && !gl.isContextLost() ? n : null;
         },
-        motifs() { return svgAtlas.ready(); },
+        async motifs() { await svgAtlas.ready(); return svgAtlas.state(); },
         shading( mode, o ) {
-            shared.uShade.value = SHADINGS.indexOf( mode );
+            const was = shadeNow == "curvature";
+            if (mode != "curvature") shadeBefore = mode;
+            shadeNow = mode;
+            // to or from Curvature: the plan's program with or without its probes, compiled in the background (the picture
+            // before stays until it is drawn: `drawn`)
+            if (was != (mode == "curvature") && latestData != null) this.update( latestData );
             if (o?.stripes != null) shared.uStripes.value = o.stripes;
             if (o?.curvatureScale != null) shared.uCurvatureScale.value = o.curvatureScale;
         },
@@ -940,7 +1029,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (const t of volumeTargets.values()) t.dispose();
             volumeTargets.clear();
             pickTarget.dispose();
-            lookTexture?.dispose();
+            for (const t of lookTextures) t.dispose();
+            lookTextures.clear();
             environment?.dispose();
             pmrem?.dispose();
             renderer.dispose();
@@ -948,4 +1038,5 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             renderer.forceContextLoss();
         },
     };
+    return view;
 }

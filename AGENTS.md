@@ -234,6 +234,7 @@ and explain why.
   `coderabbit`, once; the owner sets the label. Suggest it, with its reason, on the pull request's second line and in
   the check page's texts (`"coderabbit"`), for kernel numerics, an intersection, a Boolean or a fillet, a tolerance, a
   gate, or a change you are unsure of (`docs/check-pages.md`, "CodeRabbit, suggested at the top").
+- `npm run review-threads -- --pr <n>` lists the open CodeRabbit threads on a labelled PR.
 - **No slowdown stays** (#371, the owner's decision of 2026-12-14). No change may make an edit slower, and a slowdown
   is never accepted, only fixed. It is proven after merge, every night: the night job times main against the last timed
   night's main, after `gate:full`, on the editor samples whose code changed (`npm run speed:nightly`), and a slower row

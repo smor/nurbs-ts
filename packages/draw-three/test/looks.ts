@@ -52,8 +52,8 @@ const picture = ( im : { width : number, height : number, data : Uint8Array } ) 
         rays.looks( looks, box );
         const drawn = await rays.drawn();
         // (the SVG motifs drawn in both views' atlases)
-        await Promise.all( [draw.motifs(), rays.motifs()] );
-        return { drawn, failure : rays.failure() };
+        const [mesh, byRays] = await Promise.all( [draw.motifs(), rays.motifs()] );
+        return { drawn, failure : rays.failure(), motifs : { mesh, rays : byRays } };
     },
     // a later plan of the same part alone (a dragged value's: no looks given, the view keeps the last ones), with the mesh
     // view's solid of the built part at that value; resolves once the plan is drawn
@@ -67,10 +67,12 @@ const picture = ( im : { width : number, height : number, data : Uint8Array } ) 
     },
     // both views from this camera: the mesh view's lit picture drawn without antialiasing (linear colours, as a render
     // target holds them), the ray view's shaded picture (the same) and its leaf picture
-    pictures( c : DrawCamera, shading : DrawShading = "studio" ) {
+    async pictures( c : DrawCamera, shading : DrawShading = "studio" ) {
         draw.camera( c );
         draw.shading( shading );
         rays.shading( shading == "zebra" || shading == "curvature" ? shading : "studio" );
+        // (to or from Curvature, the rays compile the plan's variant with its probes)
+        await rays.drawn();
         rays.camera( c );
         const mesh = draw.toImage( { aliased : true } );
         return { mesh : picture( mesh ), rays : picture( rays.image( "shaded" ) ), leaf : picture( rays.image( "leaf" ) ) };
