@@ -1249,11 +1249,15 @@ function chanceChecks( r : Reader, x : ArrayLike<number>, d : Diagnosis, m : Mer
         taken.add( key );
         reps.push( p );
     }
-    const close = ( p : PointVars, q : PointVars ) : boolean => dist2( pointAt( p, x ), pointAt( q, x ) ) <= ALIGNED_TOLERANCE * ALIGNED_TOLERANCE;
+    // each point's position, read once (the triples below read each point's many times), and which pairs are close
+    const at2 = reps.map( p => pointAt( p, x ) ), N = reps.length;
+    const near = new Uint8Array( N * N );
+    for (let i = 0; i < N; i++)
+        for (let j = i + 1; j < N; j++) if (dist2( need( at2[i] ), need( at2[j] ) ) <= ALIGNED_TOLERANCE * ALIGNED_TOLERANCE) { near[i * N + j] = 1; near[j * N + i] = 1; }
     for (let i = 0; i < reps.length; i++)
         for (let j = i + 1; j < reps.length; j++) {
             const p = need( reps[i] ), q = need( reps[j] );
-            if (!close( p, q )) continue;
+            if (near[i * N + j] !== 1) continue;
             const gu = new Float64Array( n ), gv = new Float64Array( n );
             gu[p.u.index] = 1; gu[q.u.index] = -1; gv[p.v.index] = 1; gv[q.v.index] = -1;
             if (outOfSpan( d.kernel, gu ) > EXPLAINED_TOLERANCE || outOfSpan( d.kernel, gv ) > EXPLAINED_TOLERANCE)
@@ -1262,9 +1266,9 @@ function chanceChecks( r : Reader, x : ArrayLike<number>, d : Diagnosis, m : Mer
     for (let i = 0; i < reps.length; i++)
         for (let j = i + 1; j < reps.length; j++)
             for (let k = j + 1; k < reps.length; k++) {
+                if (near[i * N + j] === 1 || near[i * N + k] === 1 || near[j * N + k] === 1) continue;
                 const p = need( reps[i] ), q = need( reps[j] ), s = need( reps[k] );
-                if (close( p, q ) || close( p, s ) || close( q, s )) continue;
-                const P = pointAt( p, x ), Q = pointAt( q, x ), S = pointAt( s, x );
+                const P = need( at2[i] ), Q = need( at2[j] ), S = need( at2[k] );
                 const c = cross( sub( Q, P ), sub( S, P ) );
                 const longest = Math.sqrt( Math.max( dist2( P, Q ), dist2( P, S ), dist2( Q, S ) ) );
                 if (Math.abs( c ) / longest > ALIGNED_TOLERANCE) continue;
