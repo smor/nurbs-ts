@@ -420,27 +420,39 @@ context lost at the first picture's fence, with the rays drawn, or while a shade
 
 Slice 6 (#650) draws **the shelf by rays**. The preview engine answers `{ kind : "preview", outputs : "all" }` with
 every output's tree from one prepared document (`Graph.previewTrees`, `Model.previewTrees`: the outputs compiled once,
-prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone; an
-output that cannot be read is said for itself, the others given). The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each
-piece's **exact box** from its shapes' support functions (`RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p
-per kind, a curve's by dense samples and a golden-section search, R. Schneider, "Convex Bodies: The Brunn-Minkowski
-Theory", 1993), kept by tree, lays the pieces out with `Shelf.layout` and the document's `view.shelf`, as the mesh's shelf
-does (from the view meshes' boxes, within the mesh's few micrometres), and composes them as one tree (`RayPlans.shelf`,
-each leaf moved by its piece's move; `RayData.pieces` names each leaf's piece, so the pick names the piece on the shelf).
-The plan (`RayPlans.plan( tree, { islands, dataTexture } )`) splits the top union into **islands**, operands merged while
-their exact boxes, grown by `RAY_ISLAND_PAD`, meet; a ray traces only the islands whose box it enters before its nearest
-hit so far, each alone with its own windows, and the point tests read the current island's leaves only. Past the device's
-uniforms, its numbers are read from a float texture (`uPreviewData`, `RAY_DATA_WIDTH` texels a row, `previewDatum`): one
-program for the whole shelf, its uniforms the same few. Each pot wears its own looks and paint box (`RayView.looks`'
-`leafBoxes`, a row of the looks' texture). Each piece's **volume by rays** is measured over its island's box with each
-ray's length stopped at the box's top (`RayView.volume( n, box )`, `gLengthEnd`), so the pieces above are never counted;
-kept by tree, so an edit measures only the pieces it changed; the piece's card says it ("By rays: … cm³"). A piece whose
-island holds another piece too (their boxes meet) has no volume of its own. `testRayShelf.cjs` holds every box to the
-export mesh at 0.002 mm (within the mesh's own deviation inside and 0.05 mm outside), the shelf's plan ray for ray to each
-piece's own (12 pots in the gate, 73 @slow) and each pot's volume by rays to Pappus's theorem on its meridian within 0.2 %;
-`testRayDraw.cjs` draws the shelf of 12 on SwiftShader, each pot framed alone within the coverage rule, the texture's
-picture equal to the uniforms' pixel for pixel, and each pot's volume on the GPU within 0.2 % of Pappus.
-`tools/exact-view/shelf.cjs` times the preview worker's trees after an edit and runs the coverage of all 73 on a real GPU.
+prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone). An
+output that cannot be read, or whose preparation fails, is said for itself and the others are given (a failed joint
+preparation prepares each output alone); a document that cannot be compiled at all (an output that names no solid node)
+still throws, as `evaluate` does. The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each piece's **exact box** from its
+leaves' support functions (`RayPlans.leafBoxes`, `RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p per
+kind, a curve's by dense samples, branch and bound on its spans' control hulls and a golden-section search, to
+`SUPPORT_T_TOL` of a span; R. Schneider, "Convex Bodies: The Brunn-Minkowski Theory", 1993), kept per piece by its leaves
+and expression (not the document's parameters), lays the pieces out with `Shelf.layout` and the document's `view.shelf`,
+as the mesh's shelf does from the view meshes' boxes (so the two layouts agree to the view mesh's facet sag, about 0.1 mm
+at the editor's chord), and composes them as one tree (`RayPlans.shelf`, each leaf moved by its piece's move;
+`RayData.pieces` names each leaf's piece, so the pick names the piece on the shelf). The plan
+(`RayPlans.plan( tree, { islands, dataTexture, leafBoxes } )`) splits the top union into **islands**, operands merged
+while their exact boxes, grown by `RAY_ISLAND_PAD`, meet; a ray traces only the islands whose box it enters before its
+nearest hit so far, each alone with its own windows, and the point tests read the current island's leaves only. Past the
+device's uniforms, its numbers are read from a float texture (`uPreviewData`, `RayPlan.dataWidth` texels a row,
+`previewDatum`): one program for the whole shelf, its uniforms the same few. Each pot wears its own looks and paint box
+(`RayView.looks`' `leafBoxes`, a row of the looks' texture; a part's shader reads the part's box, as slice 5's). Each
+piece's **volume by rays** is measured island by island, each over its island's box with each ray's length counted in
+that island alone (`RayView.volume( n, box, island )`, the shader's `gLengthIsland`), and summed (a piece of separate
+bodies makes several islands); kept by piece, so an edit measures only the pieces it changed; the piece's card says it
+("By rays: … cm³"). A piece one of whose islands holds another piece too (their boxes meet) has no volume of its own, and
+its card says why. `testRayShelf.cjs` holds every pot's box to its turned meridian densely sampled (within 1e-4 mm), every
+box to the export mesh (at 0.002 mm for ten parts of every kind, at 0.01 mm for the pots: within the mesh's own deviation
+inside and 0.05 mm outside), the shelf's plan ray for ray to each piece's own (12 and 73 pots) and each pot's volume by
+rays to Pappus's theorem on its meridian within 0.2 %; `testRayDraw.cjs` draws a shelf of three pots on SwiftShader, each
+pot framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
+volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
+the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
+the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
+an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
+whole shelf's program again (on a real GPU, the 73-pot program's compile has at times lost the drawing context: the
+editor then says so and draws the mesh); the shelf's labels stay the overlay's and a drag on the
+shelf is drawn by the GPU preview.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

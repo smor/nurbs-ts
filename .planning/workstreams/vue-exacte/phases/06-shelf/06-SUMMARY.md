@@ -2,7 +2,7 @@
 
 Built on 2026-12-22, on slice 5's local tip (`claude/650-looks`, caf5a63e), in one branch, `claude/650-shelf`, in three
 commits after the plan's WIP commit: the kernel and the engine (06-01), the view and the editor (06-02), the measuring
-tool and this summary (06-03). Slice 5's newer tip is not merged in yet (the coordinator says when, `--no-ff`).
+tool and this summary (06-03); then the review's fixes in three more (the kernel, the view and editor, the docs). Slice 5's newer tip is not merged in yet (the coordinator says when, `--no-ff`).
 
 ## What the owner sees
 
@@ -15,13 +15,14 @@ tool and this summary (06-03). Slice 5's newer tip is not merged in yet (the coo
 
 | Bar | Measured | Where |
 |---|---|---|
-| XV-23: the shelf's trees after an edit, 16 ms or less | median 14.4 ms, p25 13.5, min 12.3, highest 19.5 (20 edits, the editor's preview worker, a real GPU) | `tools/exact-view/shelf.cjs 21` |
-| the same in Node | median 13.7 ms, 90th 24.0 (50 edits of different pots) | testRayShelf |
-| XV-21: each box within 0.05 mm of the built part's | worst 1.0e-2 mm over the 73 pots (export mesh at 0.01 mm), 7.7e-3 on the first 12; 10 other parts, every kind, worst 2.2e-3 | testRayShelf |
-| XV-22: each volume within 0.2 % of the exact one | twin: worst 0.080 % of 12 pots; GPU (SwiftShader, 480 x 480 a pot): worst 0.014 % of 12 | testRayShelf, testRayDraw |
-| XV-20: coverage per piece | 12 pots on SwiftShader: worst 0.126 % of a pot's pixels differ, none off the edges | testRayDraw |
-| the shelf's plan, ray for ray, against each pot's own | 12 pots: worst 1.4e-4 mm in t; 73: 1.04e-3 mm (float32 moves; bound 16 float32 units of the shelf's reach, capped at 0.005) | testRayShelf |
-| the texture's picture against the uniforms' | 0 of 14,760 pixels differ | testRayDraw |
+| XV-23: the shelf's trees after an edit, 16 ms or less | **met on the median only**: median 14.4 ms, p25 13.5, min 12.3, highest 19.5 (20 edits, the editor's preview worker, a real GPU); the transfer of the trees to the page is not in it | `tools/exact-view/shelf.cjs 21` |
+| the same in Node | median 13.7 ms, 90th 24.0 (50 edits of different pots): one edit in ten is past 16 ms | testRayShelf |
+| XV-21: each box within 0.05 mm of the built part's | worst 1.0e-2 mm over the 73 pots (export mesh at 0.01 mm chord), 7.7e-3 on the first 12; 10 other parts, every kind, worst 2.2e-3 (0.002 mm chord); every pot's box against its densely sampled turned meridian: worst 7.8e-5 mm at 4,000 samples a piece (the check found the necked jar's box 1.8e-3 mm short of its widest point before the support search refined a span's end samples; fixed) | testRayShelf |
+| XV-22: each volume within 0.2 % of the exact one | twin: worst 0.080 % of 12 pots; GPU (SwiftShader, 480 x 480 a pot, each island counted alone): worst 0.0139 % of 3 (0.014 % of 12 before the gate's shelf was cut to 3) | testRayShelf, testRayDraw |
+| XV-20: coverage per piece | 3 pots on SwiftShader (the gate): cup 0.060 %, jug 0.104 %, amphora 0.126 % of each pot's 50,000 or so pixels differ, none off the edges; 12 pots (by hand, before the cut): worst 0.126 % of a pot's pixels differ, none off the edges | testRayDraw |
+| the shelf's plan, ray for ray, against each pot's own | 12 pots: worst 1.4e-4 mm in t; 73: 1.04e-3 mm (float32 moves; bound 4 float32 units of the shelf's reach, 1.65e-3 mm at 3.5 m, capped at 0.005) | testRayShelf |
+| the texture's picture against the uniforms' | 3 pots framed whole, 640 x 480: 0 of 8,228 pixels differ (the bound: more than 7,800 covered) (12 pots, before the cut: 0 of 14,760) | testRayDraw |
+| the shelf's first compile on a real GPU (73 pots) | **not measured**: on the review's rerun the GPU dropped the rays' drawing context while the 73-pot program compiled, on this tree and on 93350b68's build alike (the same build had compiled and drawn it for the 21 edits above); the editor then says so and draws the mesh | shelf.cjs |
 | the open of an edited document to the shelf's picture by rays | median 2.8 s (the exact build of the edited pot is 1.6 s of it) | shelf.cjs |
 
 The truth of the volumes is Pappus's theorem on each pot's meridian (`test/support/shelf.cjs`), never the part's reported
@@ -29,7 +30,7 @@ volume (#612). Pappus is itself checked against the jug's export mesh at 0.002 m
 mesh, the mesh's chordal shortfall).
 
 The 73-pot plan on a device of 1,024 vectors: 73 islands, its numbers in a texture (19,735 texels), 25,107 characters of
-GLSL. Planned in the page in 33 ms a shelf (the boxes kept by tree; 12 ms for all 73 when none is kept).
+GLSL. The page's cost of a shelf edit (the keys, the boxes, the layout, the plan; 73 pots, boxes kept): median 6.1 ms (19.7 ms before: the trees stringified twice, the boxes kept by the whole tree's text, which holds every parameter of the document; Node, 40 edits).
 
 ## Latency of the single part (a real GPU, by hand, built pages, alternated with slice 5's base caf5a63e)
 
@@ -41,23 +42,36 @@ GLSL. Planned in the page in 33 ms a shelf (the boxes kept by tree; 12 ms for al
 | Fern sprout, a 40 to 50 | 24.9, 25.3 | 24.6, 27.3 |
 | Helix tube, H 70 to 90 (9 pairs) | 30.6, 35.3, 72.6, 31.0, 35.8, 33.1, 29.8, 31.2, 32.7 | 84.4, 32.3, 35.2, 62.7, 86.0, 38.4, 59.8, 29.8, 31.8 |
 
-The vine and the fern are not slower. The helix has two modes on both builds: most runs draw each frame in 14 to 17 ms
-of GPU; some draw it in 55 to 97 ms, and their medians are 60 to 86 ms. A fell into the slow mode once in 9 runs, B four
-times (one of them, pass 7, with normal GPU draws and a long tail of slow steps). Every run's p25 is the same on both
-(26 to 30 ms). In Node, this branch's preview tree and plan of the helix take the same time as slice 5's (0.48 / 0.49 ms
-and 0.13 / 0.13 ms medians): no work was added to a drag step that I could find. **Open:** whether B falls into the slow
-mode more often is not settled by 9 pairs; the night's speed job, or more pairs, should decide it.
+The vine and the fern are not slower. The helix has two modes: most runs draw each frame in about 17 ms of GPU; some
+draw it in 40 to 97 ms, and their medians are 60 to 86 ms. Traced with an instrumented probe (each draw's canvas,
+drawing buffer, viewport, framebuffer and program, its GPU ms, the power and thermal state, the load and the busiest
+processes, before and after each run), 22 more alternated pairs on the build at 93350b68: B fell into the slow mode
+twice (pairs 21 and 22, back to back in time), A never. In the slow runs the same program (one, no recompile) draws the
+same 1200 x 702 buffer through the same viewport, the volume pass is as fast (0.1 ms), and no thermal, performance or
+power warning was recorded; only the screen draw is three times slower. Over all 31 pairs, B 6 slow, A 1 (one-sided
+Fisher p = 0.052). One difference in the drawn work did exist: at 93350b68 a single part's shader also fetched its paint
+box from the looks' texture (the shelf's per-leaf lookup), one more texel a pixel. It is removed (the part's shader is
+slice 5's text again), and 20 pairs on the fixed tree: A 7 slow, B 6 (p = 0.75): the slow
+mode is as frequent on slice 5's base, so this branch does not cause it. Over all 51 pairs, A 8, B 12 (p = 0.23). In
+every slow run the program, the drawing buffer, the viewport and the volume pass were those of the fast runs; no
+recompile and no re-upload shows; the power and thermal state recorded nothing. What remains is a state of the GPU
+itself (its clock, as the operating system lets it), seen on both builds: a perf issue for the base, not for this
+branch. `speed:nightly` does not time GPU frames: it
+times the engine in Node, from the edited document to the redraw's reply, so it cannot see this.
 
 ## Not done, or not measured
 
 - **The coverage of all 73 pots on a real GPU** (`tools/exact-view/shelf.cjs --coverage`) was not run: it builds
-  each pot's mesh at 0.001 mm and compares it frame by frame, about an hour. The gate covers 12 pots on SwiftShader.
-- **The shelf's first compile on a real GPU** was not measured on its own (the tool prints it now; its run was before that
-  line was added). On SwiftShader the 12-pot program takes about 65 s to compile.
+  each pot's mesh at 0.001 mm and compares it frame by frame, about an hour. The gate covers 3 pots on SwiftShader
+  (a cup, a jug, an amphora); 12 were covered by hand before the cut.
 - The shelf's labels stay the overlay's; a drag on the shelf is still drawn by the GPU preview.
-- A piece whose box meets another's shares its island and gets no volume of its own (the pottery has none).
-- The plan's 33 ms run on the page's thread at each shelf edit, under Rays only (the mesh had none of this, as it drew
-  no rays). Moving the plan into the worker would take it off the page.
+- A piece whose box meets another's shares its island and gets no volume of its own; its card says why (the pottery has
+  none). A piece of separate bodies is measured island by island and summed.
+- The plan runs on the page's thread at each shelf edit, under Rays only (median 6.1 ms (19.7 ms before: the trees stringified twice, the boxes kept by the whole tree's text, which holds every parameter of the document; Node, 40 edits) for 73 pots). Moving it into the
+  preview worker waits for slice 7.
+- An edit that changes a pot's number of control points or spans changes the program's key: the whole 73-pot program
+  compiles again; on a real GPU that compile has also lost the drawing context (above): **open**, to be traced with the
+  73-pot program on its own (a perf issue, with the GPU's log).
 
 ## Deviations from the plan
 
@@ -67,3 +81,16 @@ mode more often is not settled by 9 pairs; the night's speed job, or more pairs,
   from the origin, and its worst gap is 1.04e-3 mm.
 - The support function's curve maximum skips spans whose control points cannot beat the best found (branch and bound):
   the 73 boxes went from 63 to 12 ms with the same values (largest change 6e-14 mm).
+
+## The review's fixes (after 93350b68)
+
+- The support search missed a maximum just inside a span's end (the necked jar's box was 1.8e-3 mm short of its widest
+  point); found by the new meridian check, fixed.
+- A piece's volume is measured on every island its leaves make (each holding only its leaves) and summed; a piece
+  sharing an island gets none, and its card says why.
+- The gate's draw specs run three pots (about 6 minutes on SwiftShader, from 10); 12 and 73 by hand.
+- A part's shader is slice 5's text again; the texture's row width comes from the plan.
+- A failed joint preparation of several outputs no longer throws for the whole shelf.
+- The page's cost of a shelf edit: 19.7 to 6.1 ms.
+- The editor carries no timing hook; `shelf.cjs` watches the preview worker itself.
+- 06-PAUSE.md is retired: what it said is in this summary and the plan commit.
