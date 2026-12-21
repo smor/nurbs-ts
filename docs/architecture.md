@@ -298,8 +298,17 @@ foot's equation), skipping the segments whose sphere is further than the best fo
 ray's crossings, so the ray is marched by sphere tracing (Hart, "Sphere tracing: a geometric method for the antialiased
 ray tracing of implicit surfaces", The Visual Computer, 1996) on g = |q - foot(q)| - r, which is 1-Lipschitz: a step of
 |g| never passes the surface. A step is at least `TUBE_FLOOR` r (and the ray's span inside the segments' spheres over
-`TUBE_STEPS`), so a ray running along the wall still ends; a step whose ends differ in sign is halved `TUBE_BISECT`
-times. A crossing whose foot is a rail's end belongs to its cap, which is crossed as its plane within the disk. Faces:
+`TUBE_STEPS`), so a ray running along the wall still ends; a step whose ends differ in sign is closed in by
+`TUBE_ILLINOIS` steps of false position, the Illinois variant (Dowell and Jarratt, BIT, 1971; 6 where 20 halvings were
+taken before slice 4, held by the same tests). Since slice 4 each ray lists the segments whose sphere grown by the radius it
+meets, with their range of t (at most `TUBE_LIST`, 32; a ray that meets more searches every segment): a point is
+searched only against the listed segments whose range holds it, and outside the tube a step goes at most to where the ray
+enters the next listed sphere, since no wall of a segment lies outside its grown sphere and a ray that has left a sphere
+does not meet it again; where no listed sphere holds the point, the step goes there at once. On a polynomial rail, the foot last found
+on a listed segment starts its Newton's steps at the next point (`TUBE_WARM`, 2, with no seeds); a rational rail's foot
+is sought afresh at each point (its speed along s is uneven, and a warm start could settle on a point that is not the
+nearest). These levers change none of the numbers `testRayShapes.cjs` prints for the seven pipes (memberships,
+crossings, first points, volumes) nor the pixels `testRayDraw.cjs` counts. A crossing whose foot is a rail's end belongs to its cap, which is crossed as its plane within the disk. Faces:
 "tube", "start cap", "end cap". The pipe is the ideal one; the built pipe is a swept surface fitted to it within
 Sweep's 1e-3 mm. Limits: the volume is pi r^2 L only while the rail's radius of curvature stays above r (a rail that
 bends tighter folds the pipe into itself, and the formula's pipe is the union of the disks, not the kernel's surface);

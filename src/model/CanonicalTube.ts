@@ -1,4 +1,4 @@
-import { RAY_PARALLEL, RAY_RIM, TUBE_BISECT, TUBE_FLOOR, TUBE_NEWTON, TUBE_SEEDS, TUBE_STEPS, TUBE_TURN } from "../core/Constants.js";
+import { RAY_PARALLEL, RAY_RIM, RAY_UNBOUNDED, TUBE_FLOOR, TUBE_ILLINOIS, TUBE_LIST, TUBE_NEWTON, TUBE_WARM, TUBE_SEEDS, TUBE_STEPS, TUBE_TURN } from "../core/Constants.js";
 import type { NurbsCurveData } from "../core/Data.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 import { Modify } from "../eval/Modify.js";
@@ -19,7 +19,7 @@ function at<T>( a : ArrayLike<T>, i : number ) : T { return need( a[i] ); }
 const SEGMENT = 20;
 
 /**
- * A tube's numbers: [n, radius, 0, 0], then for each of the rail's n cubic Bezier segments 20 numbers: a sphere that
+ * A tube's numbers: [n, radius, rational, 0] (rational 1 when a weight of the rail is not 1, else 0), then for each of the rail's n cubic Bezier segments 20 numbers: a sphere that
  * holds the segment (the centre of its control points and the farthest of them: positive weights keep the segment in
  * their hull), then its four control points, homogeneous [w x, w y, w z, w] (w = 1 for a polynomial rail).
  */
@@ -43,7 +43,7 @@ function pack( rail : NurbsCurveData, radius : number ) : Array<number> {
         n++;
     };
     for (const b of Modify.decomposeCurveIntoBeziers( rail )) put( (b.degree < 3 ? Modify.curveElevateDegree( b, 3 ) : b).controlPoints, 0 );
-    return [n, radius, 0, 0, ...out];
+    return [n, radius, rail.controlPoints.some( hp => at( hp, 3 ) != 1 ) ? 1 : 0, 0, ...out];
 }
 
 // The most halvings of one of the rail's segments (TUBE_TURN): 2^6 pieces, an eighth of a turn each, hold 8 full turns.
@@ -95,6 +95,12 @@ function segment( v : ArrayLike<number>, b : number, s : number ) : [Triple, Tri
 /** The rail's point nearest q: its squared distance, the point, and whether it is the rail's start (0), end (1) or neither (-1). */
 interface Foot { d2 : number, c : Triple, end : number }
 
+/**
+ * A segment a ray's march lists (`TUBE_LIST`): its index, the ray's range of t in its sphere grown by the radius, and the
+ * segment's parameter at the foot last found on it along the ray (-1 before any).
+ */
+interface Listed { i : number, ta : number, tb : number, s : number }
+
 // The rail's point nearest q: each segment whose sphere could hold a nearer point than the best so far, from the best of
 // `TUBE_SEEDS` points along it, then `TUBE_NEWTON` Newton's steps on (C(s) - q) . C'(s) = 0 kept in [0, 1]. The nearest
 // point of a segment is found from a seed within a fraction of it, which holds where the rail turns less than about a
@@ -105,26 +111,37 @@ interface Foot { d2 : number, c : Triple, end : number }
 // eighth of a turn), where the seeds are close enough to fall on the right root on every pipe the tests read (a cubic
 // through four points that turned half a turn missed 0.65 % of the volume before the halving); it is not a proof for
 // every rail. The exact way is the foot's polynomial solved with all its roots (degree 5 in s on a cubic).
-function foot( v : ArrayLike<number>, start : number, q : Triple ) : Foot {
-    const n = at( v, start );
+// On a ray's march (`list`, at the ray's t), only the listed segments whose grown sphere holds the point are searched: a
+// point outside a segment's sphere grown by the radius is farther than the radius from that segment, so the segment can
+// neither hold the point nor be the foot of a point within the radius. On a polynomial rail the foot last found on a
+// segment along the ray starts its Newton's steps (`TUBE_WARM` of them, no seeds): the ray moves little from one point
+// to the next. Not on a rational rail, whose speed along s is uneven: from a foot far behind, the steps could settle on a
+// point that is not the nearest, which reads too long a distance (the spike's bent pipe lost 15 % of its volume so).
+function foot( v : ArrayLike<number>, start : number, q : Triple, list : ReadonlyArray<Listed> | null = null, t = 0 ) : Foot {
+    const n = at( v, start ), count = list == null ? n : list.length;
     let best = Infinity, bc : Triple = [0, 0, 0], end = -1;
-    for (let i = 0; i < n; i++) {
+    for (let m = 0; m < count; m++) {
+        const l = list == null ? null : at( list, m ), i = l == null ? m : l.i;
+        if (l != null && (t < l.ta || t > l.tb)) continue;
         const o = start + 4 + SEGMENT * i;
         const lb = Fdlibm.hypot( q[0] - at( v, o ), q[1] - at( v, o + 1 ), q[2] - at( v, o + 2 ) ) - at( v, o + 3 );
         if (lb > 0 && lb * lb > best) continue;
         let s = 0, d2 = Infinity;
-        for (let k = 0; k < TUBE_SEEDS; k++) {
+        const warm = l != null && l.s >= 0 && at( v, start + 2 ) == 0;
+        if (warm) s = l.s;
+        else for (let k = 0; k < TUBE_SEEDS; k++) {
             const sk = k / (TUBE_SEEDS - 1), c = segment( v, o + 4, sk )[0];
             const e = (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
             if (e < d2) { d2 = e; s = sk; }
         }
-        for (let k = 0; k < TUBE_NEWTON; k++) {
+        for (let k = 0; k < (warm ? TUBE_WARM : TUBE_NEWTON); k++) {
             const [c, d, e] = segment( v, o + 4, s ), w : Triple = [c[0] - q[0], c[1] - q[1], c[2] - q[2]];
             const g = w[0] * d[0] + w[1] * d[1] + w[2] * d[2], h = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + w[0] * e[0] + w[1] * e[1] + w[2] * e[2];
             if (h > 0) s = Math.min( 1, Math.max( 0, s - g / h ) );
         }
         const c = segment( v, o + 4, s )[0];
         d2 = (c[0] - q[0]) * (c[0] - q[0]) + (c[1] - q[1]) * (c[1] - q[1]) + (c[2] - q[2]) * (c[2] - q[2]);
+        if (l != null) l.s = s;
         if (d2 < best) { best = d2; bc = c; end = i == 0 && s == 0 ? 0 : i == n - 1 && s == 1 ? 1 : -1; }
     }
     return { d2 : best, c : bc, end };
@@ -171,10 +188,14 @@ function maxHits( v : ArrayLike<number>, start : number ) : number {
  * membership is read between crossings. The floor grows to the range over `TUBE_STEPS` where that is longer, so the march
  * always reaches the range's end (a ray that runs along the wall, inside or out, steps by the floor all the way: the
  * fern's frond rises along its first 38 mm, and 2,048 steps of 0.018 mm stopped short of its far side). A change of
- * sign is closed in by `TUBE_BISECT` halvings. A change of sign whose foot is an end lies on that end's ball, not on the
- * wall, and is left out: the cap stands there. The march runs from where the ray enters the spheres round the segments
- * (grown by the radius) to where it leaves the last, at most `TUBE_STEPS` steps. The shader's `rayHitTube` is this, line
- * for line.
+ * sign is closed in by `TUBE_ILLINOIS` steps of false position (Illinois). A change of sign whose foot is an end lies on
+ * that end's ball, not on the wall, and is left out: the cap stands there. The march runs from where the ray enters the
+ * spheres round the segments (grown by the radius) to where it leaves the last, at most `TUBE_STEPS` steps. The segments
+ * whose grown sphere the ray meets are listed with their range of t (at most `TUBE_LIST`; a ray that meets more searches
+ * every segment): at each point only those whose range holds it are searched, and a step outside the tube goes at most to
+ * where the ray enters the next listed sphere (`ahead`), since no wall of a segment lies outside its grown sphere and a
+ * ray that has left a sphere does not meet it again. Where no listed sphere holds the point, the step goes there at once.
+ * The shader's `rayHitTube` is this, line for line.
  *
  * Limit: g is only as good as the foot, a local search from `TUBE_SEEDS` seeds a segment. Near a bend it can land on the
  * wrong local minimum of the distance to the rail, overestimating g, and a step of that length can pass a thin part of
@@ -190,32 +211,43 @@ function hits( v : ArrayLike<number>, start : number, o : Triple, d : Triple, ou
         const x = o[0] + tc * d[0] - p[0], y = o[1] + tc * d[1] - p[1], z = o[2] + tc * d[2] - p[2];
         if (x * x + y * y + z * z <= r * r * (1 + RAY_RIM) * (1 + RAY_RIM)) out.push( { t : tc, face : 1 + k, normal : t } );
     }
-    // the range of t within the grown spheres
+    // the range of t within the grown spheres, and the segments met, each with its own range
     let ta = Infinity, tb = -Infinity;
-    const A = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+    const A = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], met : Array<Listed> = [];
     for (let i = 0; i < n; i++) {
         const s = start + 4 + SEGMENT * i, w : Triple = [o[0] - at( v, s ), o[1] - at( v, s + 1 ), o[2] - at( v, s + 2 )];
         const B = w[0] * d[0] + w[1] * d[1] + w[2] * d[2], R = at( v, s + 3 ) + r, disc = B * B - A * (w[0] * w[0] + w[1] * w[1] + w[2] * w[2] - R * R);
         if (disc < 0) continue;
-        const sq = Math.sqrt( disc );
-        ta = Math.min( ta, (-B - sq) / A ); tb = Math.max( tb, (-B + sq) / A );
+        const sq = Math.sqrt( disc ), a = (-B - sq) / A, b = (-B + sq) / A;
+        ta = Math.min( ta, a ); tb = Math.max( tb, b );
+        met.push( { i, ta : a, tb : b, s : -1 } );
     }
     if (!(ta <= tb)) return;
+    const list = met.length <= TUBE_LIST ? met : null;
+    // the signed distance at t, or on a listed march a step that passes no wall: up to the next listed sphere where none
+    // holds the point (outside), the distance capped there where it is outside
     const g = ( t : number ) : Foot & { g : number, q : Triple } => {
-        const q : Triple = [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]], f = foot( v, start, q );
-        return { ...f, g : Math.sqrt( f.d2 ) - r, q };
+        const q : Triple = [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]];
+        let ahead = RAY_UNBOUNDED, any = list == null;
+        if (list != null) for (const l of list) { if (t < l.ta) ahead = Math.min( ahead, l.ta - t ); else if (t <= l.tb) any = true; }
+        if (!any) return { d2 : Infinity, c : q, end : -1, g : ahead * L, q };
+        const f = foot( v, start, q, list, t ), x = Math.sqrt( f.d2 ) - r;
+        return { ...f, g : list != null && x > 0 ? Math.min( x, ahead * L ) : x, q };
     };
     const floor = Math.max( TUBE_FLOOR * r / L, (tb - ta) / TUBE_STEPS );
     let t = ta, f = g( t );
     for (let step = 0; step < TUBE_STEPS && t < tb; step++) {
         const tn = t + Math.max( Math.abs( f.g ) / L, floor ), fn = g( tn );
         if ((fn.g > 0) != (f.g > 0)) {
-            let a = t, b = tn, fa = f.g;
-            for (let k = 0; k < TUBE_BISECT; k++) {
-                const m = 0.5 * (a + b), fm = g( m ).g;
-                if ((fm > 0) == (fa > 0)) { a = m; fa = fm; } else b = m;
+            // false position, the Illinois way: the end kept twice running has its value halved, so the bracket shrinks
+            // from both sides (each step keeps a change of sign in [a, b])
+            let a = t, b = tn, ga = f.g, gb = fn.g, side = 0, x = (a * gb - b * ga) / (gb - ga);
+            for (let k = 0; k < TUBE_ILLINOIS; k++) {
+                const gx = g( x ).g;
+                if ((gx > 0) == (ga > 0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }
+                x = (a * gb - b * ga) / (gb - ga);
             }
-            const x = 0.5 * (a + b), h = g( x );
+            const h = g( x );
             if (h.end < 0) out.push( { t : x, face : 0, normal : [h.q[0] - h.c[0], h.q[1] - h.c[1], h.q[2] - h.c[2]] } );
         }
         t = tn; f = fn;
@@ -229,9 +261,19 @@ function hits( v : ArrayLike<number>, start : number, o : Triple, d : Triple, ou
 const GLSL = `
 const int TUBE_SEEDS = ${String( TUBE_SEEDS )};
 const int TUBE_NEWTON = ${String( TUBE_NEWTON )};
-const int TUBE_BISECT = ${String( TUBE_BISECT )};
+const int TUBE_WARM = ${String( TUBE_WARM )};
+const int TUBE_ILLINOIS = ${String( TUBE_ILLINOIS )};
+const int TUBE_LIST = ${String( TUBE_LIST )};
 const int TUBE_STEPS = ${String( TUBE_STEPS )};
 const float TUBE_FLOOR = ${String( TUBE_FLOOR )};
+// a ray's march (rayHitTube): the segments listed (gTubeK of them, -1 when not listed), their index and the ray's range of t
+// in their grown spheres, and the ray's t at the point judged
+int gTubeK = -1;
+int gTubeI[TUBE_LIST];
+float gTubeA[TUBE_LIST];
+float gTubeB[TUBE_LIST];
+float gTubeS[TUBE_LIST];
+float gTubeT;
 void rayTubeSegment( int b, float s, out vec3 c, out vec3 d, out vec3 e ) {
 float u = 1.0 - s;
 vec4 p0 = uPreviewValues[b], p1 = uPreviewValues[b + 1], p2 = uPreviewValues[b + 2], p3 = uPreviewValues[b + 3];
@@ -249,25 +291,33 @@ float best = RAY_UNBOUNDED;
 bc = vec3( 0.0 );
 end = -1;
 vec3 c, d, e;
-for (int i = 0; i < 4096; i++) {
-    if (i >= n) break;
+bool listed = gTubeK >= 0;
+for (int m = 0; m < 4096; m++) {
+    if (m >= (listed ? gTubeK : n)) break;
+    int i = listed ? gTubeI[m] : m;
+    if (listed && (gTubeT < gTubeA[m] || gTubeT > gTubeB[m])) continue;
     int o = at + 1 + 5 * i;
     vec4 sph = uPreviewValues[o];
     float lb = length( q - sph.xyz ) - sph.w;
     if (lb > 0.0 && lb * lb > best) continue;
     float s = 0.0, d2 = RAY_UNBOUNDED;
+    // warm on a listed march over a polynomial rail: the foot last found on the segment, then TUBE_WARM steps
+    bool warm = listed && gTubeS[m] >= 0.0 && uPreviewValues[at].z == 0.0;
+    if (warm) s = gTubeS[m];
+    int seeds = warm ? 0 : TUBE_SEEDS, last = seeds + (warm ? TUBE_WARM : TUBE_NEWTON);
     // the seeds, Newton's steps and the foot, one evaluation each from one call: the segment's evaluation is written
     // once in the program (a shader inlines each call)
     for (int k = 0; k < TUBE_SEEDS + TUBE_NEWTON + 1; k++) {
-        bool seed = k < TUBE_SEEDS;
+        bool seed = k < seeds;
         float sk = seed ? float( k ) / float( TUBE_SEEDS - 1 ) : s;
         rayTubeSegment( o + 1, sk, c, d, e );
         vec3 w = c - q;
         if (seed) { float m2 = dot( w, w ); if (m2 < d2) { d2 = m2; s = sk; } continue; }
-        if (k == TUBE_SEEDS + TUBE_NEWTON) { d2 = dot( w, w ); break; }
+        if (k == last) { d2 = dot( w, w ); break; }
         float g = dot( w, d ), h = dot( d, d ) + dot( w, e );
         if (h > 0.0) s = min( 1.0, max( 0.0, s - g / h ) );
     }
+    if (listed) gTubeS[m] = s;
     if (d2 < best) { best = d2; bc = c; end = i == 0 && s == 0.0 ? 0 : i == n - 1 && s == 1.0 ? 1 : -1; }
 }
 return best;
@@ -301,34 +351,52 @@ for (int k = 0; k < 2; k++) {
     if (dot( w, w ) <= r * r * (1.0 + RAY_RIM) * (1.0 + RAY_RIM)) rayConsider( j, 1 + k, tc, t );
 }
 float ta = RAY_UNBOUNDED, tb = -RAY_UNBOUNDED, A = dot( ld, ld );
+int met = 0;
 for (int i = 0; i < 4096; i++) {
     if (i >= n) break;
     vec4 sph = uPreviewValues[at + 1 + 5 * i];
     vec3 w = lo - sph.xyz;
     float B = dot( w, ld ), R = sph.w + r, disc = B * B - A * (dot( w, w ) - R * R);
     if (disc < 0.0) continue;
-    float sq = sqrt( disc );
-    ta = min( ta, (-B - sq) / A ); tb = max( tb, (-B + sq) / A );
+    float sq = sqrt( disc ), sa = (-B - sq) / A, sb = (-B + sq) / A;
+    ta = min( ta, sa ); tb = max( tb, sb );
+    if (met < TUBE_LIST) { gTubeI[met] = i; gTubeA[met] = sa; gTubeB[met] = sb; gTubeS[met] = -1.0; }
+    met++;
 }
 if (!(ta <= tb)) return;
-// the march, its halvings and the crossing, every distance from one call (the foot's code, the tube's largest, is then
-// written once in the program): phase 0 the first point, 1 the march, 2 the halvings, 3 the crossing
-float floor_ = max( TUBE_FLOOR * r / L, (tb - ta) / float( TUBE_STEPS ) ), t = ta, f = 0.0, tn = ta, fn = 0.0, a = 0.0, b = 0.0, fa = 0.0, x = ta;
-int phase = 0, halvings = 0, steps = 0;
+int listedK = met <= TUBE_LIST ? met : -1;
+// the march, its false position and the crossing, every distance from one call (the foot's code, the tube's largest, is
+// then written once in the program): phase 0 the first point, 1 the march, 2 the false position, 3 the crossing
+float floor_ = max( TUBE_FLOOR * r / L, (tb - ta) / float( TUBE_STEPS ) ), t = ta, f = 0.0, tn = ta, fn = 0.0, a = 0.0, b = 0.0, ga = 0.0, gb = 0.0, x = ta;
+int phase = 0, side = 0, it = 0, steps = 0;
 vec3 c;
 int end;
-for (int k = 0; k < TUBE_STEPS * (TUBE_BISECT + 3); k++) {
+for (int k = 0; k < TUBE_STEPS * (TUBE_ILLINOIS + 3); k++) {
     vec3 q = lo + x * ld;
-    float gx = sqrt( rayTubeFoot( q, at, c, end ) ) - r;
+    // the distance, or on a listed march a step that passes no wall (CanonicalTube.hits)
+    float ahead = RAY_UNBOUNDED, gx;
+    bool any = listedK < 0;
+    for (int m = 0; m < TUBE_LIST; m++) {
+        if (m >= listedK) break;
+        if (x < gTubeA[m]) ahead = min( ahead, gTubeA[m] - x ); else if (x <= gTubeB[m]) any = true;
+    }
+    if (!any) { gx = ahead * L; end = -1; c = q; }
+    else {
+        gTubeK = listedK; gTubeT = x;
+        gx = sqrt( rayTubeFoot( q, at, c, end ) ) - r;
+        gTubeK = -1;
+        if (listedK >= 0 && gx > 0.0) gx = min( gx, ahead * L );
+    }
     if (phase == 0) { f = gx; phase = 1; }
     else if (phase == 1) {
         fn = gx;
-        if ((fn > 0.0) != (f > 0.0)) { a = t; b = tn; fa = f; halvings = 0; phase = 2; x = 0.5 * (a + b); continue; }
+        if ((fn > 0.0) != (f > 0.0)) { a = t; b = tn; ga = f; gb = fn; side = 0; it = 0; phase = 2; x = (a * gb - b * ga) / (gb - ga); continue; }
         t = tn; f = fn;
     } else if (phase == 2) {
-        if ((gx > 0.0) == (fa > 0.0)) { a = x; fa = gx; } else b = x;
-        if (++halvings < TUBE_BISECT) { x = 0.5 * (a + b); continue; }
-        phase = 3; x = 0.5 * (a + b); continue;
+        if ((gx > 0.0) == (ga > 0.0)) { a = x; ga = gx; if (side == -1) gb *= 0.5; side = -1; } else { b = x; gb = gx; if (side == 1) ga *= 0.5; side = 1; }
+        x = (a * gb - b * ga) / (gb - ga);
+        if (++it < TUBE_ILLINOIS) continue;
+        phase = 3; continue;
     } else {
         if (end < 0) rayConsider( j, 0, x, q - c );
         t = tn; f = fn; phase = 1;
