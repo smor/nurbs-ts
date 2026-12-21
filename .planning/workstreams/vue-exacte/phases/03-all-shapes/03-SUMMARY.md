@@ -59,8 +59,12 @@ corpus's 62: with them, 97 of 97 and 349 of 366. The krater, the amphora and eve
   #650's 1 %. The reviewer measured why: 592 of the 607 differing pixels are "deeper", 536 of them by 0.1 to 0.3 mm,
   where the depth changes by 8.3 mm a pixel (median), and 95 % of the ray depths lie within the mesh's 3 x 3 depth range:
   the comparison counts slope sampling, not the rays. It is back in `testRayDraw.cjs`, with its shader-vs-twin checks,
-  held to 1.12 % by a written waiver that gives these numbers; `claude/650-slope-aware-pixels` (03-02b) makes the
-  comparison slope-aware, holds the krater and the amphora to 1 % and removes the waiver.
+  held to 1.12 % by a written waiver that gives these numbers. 03-02b (`claude/650-slope-aware-pixels`) makes the
+  comparison slope-aware and removes the waiver: a pixel's own depth gap decides (0.1 mm), except where the mesh's depth
+  is steep (more than 1 mm a pixel), where the rays' depth must lie more than 0.1 mm outside the mesh's 3 x 3 depth
+  range. The krater 1.104 % -> 0.093 %, the amphora 0.906 % -> 0.126 %, every part under 0.2 %. A leaf moved 0.1, 0.15
+  and 0.3 mm along a flat face's normal is flagged on 69.4, 69.7 and 71.0 % of the sketched plate's pixels (the
+  re-review found the range used everywhere let 0.15 mm hide: 2 pixels flagged).
 - **Rays within 1e-4 of level** (03-02, after the review): the torus, the egg and the jug, 8,640 rays each (dz in 0,
   +-1e-9, +-1e-7, +-1e-5, +-1e-4; 40 heights and the end parallels and 1e-6, 1e-4, 1e-2 of the span inside them; 5
   directions; 4 offsets). The test found false crossings that the review's probe had missed, now fixed in
