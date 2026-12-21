@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { AUTO_NO_ANSWER_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -281,7 +281,7 @@ export class RaysFeed {
                 const f = await time.call( this.rays );
                 if (this.view != "auto" || this.shownKey != key || this.dragging) return;
                 if (f == null && ((this.rays.losses?.() ?? 0) != losses || this.rays.failure?.() != null)) return;
-                this.chooser.sample( key, base + (f ?? AUTO_NO_ANSWER_MS) );
+                this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + (f ?? AUTO_NO_ANSWER_MS) );
                 this.judgedListener();
             }
             this.demoted();

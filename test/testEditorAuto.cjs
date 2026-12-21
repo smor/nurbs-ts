@@ -162,7 +162,9 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
 		feed.update('auto', false, false);
 		await settle();
-		rays.part.unsupported.should.match(/2000 ms/);
+		// the no-answer's 2000 ms, the rest margin, and the local engine's round trip for the tree and its plan
+		var took = +/took (\d+) ms/.exec(rays.part.unsupported)[1];
+		took.should.be.within(E.AUTO_NO_ANSWER_MS + E.AUTO_REST_MARGIN_MS, E.AUTO_NO_ANSWER_MS + E.AUTO_REST_MARGIN_MS + 500);
 	});
 
 	it('a lost context: not expected by rays while lost, by rays again once restored; AUTO_LOST_LIMIT losses keep the mesh', async function () {

@@ -25,6 +25,15 @@ export const AUTO_WINDOW = 7;
 export const AUTO_LOST_LIMIT = 2;
 
 /**
+ * What a part's latency at rest leaves out of a drag's, in ms, added to each probe: the input's dispatch, the volume by
+ * rays at each value, the dress, the mesh drawn under the rays and the canvas's composition. Measured on 2026-12-21 on a
+ * recent laptop GPU (`tools/exact-view/latency.cjs` under Rays against Auto's estimate): 7 ms on the vine column, 10 on
+ * the fern sprout, 18 on the helix tube (its volume by rays costs the most). The lower part is taken, so that a part is
+ * not refused on a gap that only one part has; the drags' own latencies, held to `AUTO_LEAVE_MS`, correct the rest.
+ */
+export const AUTO_REST_MARGIN_MS = 10;
+
+/**
  * The latency counted for a probe the GPU did not answer, in ms: what `RayView.frameTime` waits at most (its
  * `FENCE_WAIT_MS`), past any bar, so that a part whose pictures never finish keeps the mesh rather than stay on trial.
  */
