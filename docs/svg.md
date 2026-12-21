@@ -37,5 +37,11 @@ at the same parameters, measured at 16 points of each cubic. The largest distanc
 
 - A sketch's regions are not written yet: they follow when #328 lands, in their own pull request (the owner's decision
   of 2026-12-21 on #329).
-- The approximation's error is measured at sample points of each cubic, not proven between them.
+- The approximation's error is measured at sample points of each cubic, not proven between them. A piece is split
+  into 4096 cubics at most: a tolerance below what rounding allows at the curve's size stops there, and `error` says
+  how far it got. An ellipse flatter than 10^4 times its chord (a weight rounded near a parabola's) is approximated
+  too, since no reader rounds radii of 1e9 well.
+- An arc of nearly half a circle is ill-conditioned for any SVG reader: a radius rounded one unit in the last place
+  above half the chord moves the reader's centre by about r sqrt(2 eps), 2e-7 mm at r = 5 mm. `error` does not count
+  it.
 - The laser program's export profile (colours, stroke width per operation for Trotec Ruby) is #691.

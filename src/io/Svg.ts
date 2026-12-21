@@ -43,8 +43,22 @@ const SVG_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
  */
 const MAX_SPLITS = 24;
 
+/**
+ * The most cubic Béziers that one Bézier piece of a curve is approximated by. A tolerance below what rounding allows
+ * at the curve's size would otherwise split every branch down to MAX_SPLITS; past this count the pieces left are
+ * written as they stand, and the error says by how much.
+ */
+const MAX_PIECES = 4096;
+
 /** How many interior points of each approximating cubic are compared with the exact curve. */
 const ERROR_SAMPLES = 16;
+
+/**
+ * The longest semi-axis of an ellipse arc written as `A`, as a multiple of its chord. Past it the conic is nearly a
+ * parabola (its middle weight rounds close to 1), its radii run to 1e9 and beyond, and a reader's rounding of them
+ * moves the arc further than any tolerance: it is approximated by cubics instead, with its error measured.
+ */
+const ELLIPSE_MAX_AXIS = 1e4;
 
 /**
  * The SVG file of one profile, or of several: one `<path>` per path of each profile, closed, with no fill.
@@ -154,7 +168,10 @@ function path( p : ProfilePath, tol : number, name : string = "path" ) : SvgPath
  * rational quadratic whose weights make it a parabola is one), `A` for an arc of a circle or an ellipse (a rational
  * quadratic with its normalised middle weight below 1). Any other piece (a hyperbola, a rational curve that is not a
  * conic, a degree above 3) is approximated by cubic Béziers that match its ends and its end tangents (Hermite),
- * split in half until each one is within `tol` of the curve at the same parameters, measured at 16 points.
+ * split in half until each one is within `tol` of the curve at the same parameters, measured at 16 points. So is an
+ * ellipse so flat that its semi-axis passes 10^4 times its chord (a weight that rounds near a parabola's), whose
+ * radii no reader would round well. A quadratic whose middle point is within `tol` of its chord is written `L`, and
+ * a curve with three coordinates must lie within `tol` of the plane z = 0.
  *
  * The ellipse of a rational quadratic Bézier (P0, P1, P2) with end weights 1 and middle weight w < 1 has its centre
  * at C = (M - w² P1) / (1 - w²), where M is the middle of P0 P2, and the conjugate semi-diameters
@@ -200,9 +217,14 @@ function curve( c : NurbsCurveData, tol : number ) : SvgPathData {
             const p1 = item( pts, 1 ) ?? [0, 0], w1 = item( ws, 1 ) ?? 1;
             const w = w1 / Math.sqrt( w0 * w2 );
             const cross = (p1[0] - p0[0]) * (last[1] - p0[1]) - (p1[1] - p0[1]) * (last[0] - p0[0]);
-            if (cross == 0) {
-                // its three points on a line: a segment
+            const chord = Fdlibm.hypot( last[0] - p0[0], last[1] - p0[1] );
+            // the curve lies in the triangle of its points (its weights are positive), so it is within the middle
+            // point's distance of the chord
+            const bulge = chord > 0 ? Math.abs( cross ) / chord : Fdlibm.hypot( p1[0] - p0[0], p1[1] - p0[1] );
+            if (bulge <= tol) {
+                // its three points on a line, within tol: a segment
                 out.push( `L ${xy( last )}` );
+                error = Math.max( error, bulge );
                 for (const q of pts) box.add( q[0], q[1] );
                 continue;
             }
@@ -212,8 +234,9 @@ function curve( c : NurbsCurveData, tol : number ) : SvgPathData {
                 bezierBox( pts, box );
                 continue;
             }
-            if (w < 1) {
-                out.push( ellipse( p0, p1, last, w ) );
+            const written = w < 1 ? ellipse( p0, p1, last, w ) : null;
+            if (written != null && written.axis <= ELLIPSE_MAX_AXIS * chord) {
+                out.push( written.command );
                 for (const q of pts) box.add( q[0], q[1] );
                 continue;
             }
@@ -221,7 +244,9 @@ function curve( c : NurbsCurveData, tol : number ) : SvgPathData {
         // no SVG command holds it: cubic Béziers within tol
         const at = (u : number) : ProfilePoint => { const q = Eval.rationalCurvePoint( b, u ); return [item( q, 0 ) ?? 0, item( q, 1 ) ?? 0]; };
         const tangent = (u : number) : ProfilePoint => { const d = item( Eval.rationalCurveDerivatives( b, u, 1 ), 1 ) ?? [0, 0]; return [item( d, 0 ) ?? 0, item( d, 1 ) ?? 0]; };
-        const fit = (u0 : number, u1 : number, q0 : ProfilePoint, q3 : ProfilePoint, depth : number) : void => {
+        // the Hermite cubic over [u0, u1] and its largest distance from the curve at the same parameters
+        interface Span { u0 : number, u1 : number, q0 : ProfilePoint, q1 : ProfilePoint, q2 : ProfilePoint, q3 : ProfilePoint, e : number, depth : number }
+        const fit = (u0 : number, u1 : number, q0 : ProfilePoint, q3 : ProfilePoint, depth : number) : Span => {
             const h = (u1 - u0) / 3, d0 = tangent( u0 ), d1 = tangent( u1 );
             const q1 : ProfilePoint = [q0[0] + h * d0[0], q0[1] + h * d0[1]], q2 : ProfilePoint = [q3[0] - h * d1[0], q3[1] - h * d1[1]];
             let e = 0;
@@ -232,17 +257,28 @@ function curve( c : NurbsCurveData, tol : number ) : SvgPathData {
                 const y = s * s * s * q0[1] + 3 * s * s * t * q1[1] + 3 * s * t * t * q2[1] + t * t * t * q3[1];
                 e = Math.max( e, Fdlibm.hypot( x - q[0], y - q[1] ) );
             }
-            if (e > tol && depth < MAX_SPLITS) {
-                const um = 0.5 * (u0 + u1), qm = at( um );
-                fit( u0, um, q0, qm, depth + 1 );
-                fit( um, u1, qm, q3, depth + 1 );
-                return;
-            }
-            error = Math.max( error, e );
-            out.push( `C ${xy( q1 )} ${xy( q2 )} ${xy( q3 )}` );
-            for (const q of [q0, q1, q2, q3]) box.add( q[0], q[1] );
+            return { u0, u1, q0, q1, q2, q3, e, depth };
         };
-        fit( item( b.knots, 0 ) ?? 0, item( b.knots, -1 ) ?? 1, p0, last, 0 );
+        // halved level by level, so that the pieces stay even when MAX_PIECES stops the splitting
+        let spans = [fit( item( b.knots, 0 ) ?? 0, item( b.knots, -1 ) ?? 1, p0, last, 0 )];
+        for (let split = true; split;) {
+            split = false;
+            const next : Array<Span> = [];
+            spans.forEach( (sp, i) => {
+                // (the pieces there would be after this split: those made so far, this one's two, those still to see)
+                if (sp.e > tol && sp.depth < MAX_SPLITS && next.length + 2 + (spans.length - i - 1) <= MAX_PIECES) {
+                    const um = 0.5 * (sp.u0 + sp.u1), qm = at( um );
+                    next.push( fit( sp.u0, um, sp.q0, qm, sp.depth + 1 ), fit( um, sp.u1, qm, sp.q3, sp.depth + 1 ) );
+                    split = true;
+                } else next.push( sp );
+            } );
+            spans = next;
+        }
+        for (const sp of spans) {
+            error = Math.max( error, sp.e );
+            out.push( `C ${xy( sp.q1 )} ${xy( sp.q2 )} ${xy( sp.q3 )}` );
+            for (const q of [sp.q0, sp.q1, sp.q2, sp.q3]) box.add( q[0], q[1] );
+        }
     }
     return { d : out.join( " " ), error : error, box : box.get() };
 }
@@ -325,8 +361,8 @@ function arc( a : ProfilePoint, m : ProfilePoint, b : ProfilePoint, box : Box ) 
 }
 
 // the ellipse arc of the rational quadratic Bézier (p0, p1, p2) with normalised middle weight w in (0, 1), as one
-// `A` command (see `curve`)
-function ellipse( p0 : ProfilePoint, p1 : ProfilePoint, p2 : ProfilePoint, w : number ) : string {
+// `A` command (see `curve`), and its longest semi-axis
+function ellipse( p0 : ProfilePoint, p1 : ProfilePoint, p2 : ProfilePoint, w : number ) : { command : string, axis : number } {
     const k = 1 - w * w, mx = 0.5 * (p0[0] + p2[0]), my = 0.5 * (p0[1] + p2[1]), q = 1 / (2 * Math.sqrt( k ));
     // [u v] = [[a, b], [c, d]], the conjugate semi-diameters as columns
     const a = w * (p1[0] - mx) / k, c = w * (p1[1] - my) / k, b = (p2[0] - p0[0]) * q, d = (p2[1] - p0[1]) * q;
@@ -336,7 +372,7 @@ function ellipse( p0 : ProfilePoint, p1 : ProfilePoint, p2 : ProfilePoint, w : n
     const Q = Fdlibm.hypot( E, H ), R = Fdlibm.hypot( F, G );
     const angle = 0.5 * (Fdlibm.atan2( G, F ) + Fdlibm.atan2( H, E ));
     // the axis' angle and the direction of travel change sign with y; an arc of one rational piece is under π
-    return `A ${number( Q + R )} ${number( Math.abs( Q - R ) )} ${number( -angle * 180 / Math.PI )} 0 ${flag( a * d - b * c < 0 )} ${xy( p2 )}`;
+    return { command : `A ${number( Q + R )} ${number( Math.abs( Q - R ) )} ${number( -angle * 180 / Math.PI )} 0 ${flag( a * d - b * c < 0 )} ${xy( p2 )}`, axis : Q + R };
 }
 
 // a polynomial Bézier of degree 1 to 3's exact box: its ends, and the points where a coordinate's derivative is 0

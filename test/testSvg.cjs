@@ -72,8 +72,8 @@ function trace(cmds) {
 
 describe("SVG export of exact profiles (#329)", function(){
 
-	// a profile of every kind of segment: lines, a short and a long arc (both ways round), a cubic, a spline;
-	// a circle hole and a path hole
+	// a profile of every kind of segment: lines, a short and a long arc, a cubic, a spline; a circle hole, a path
+	// hole with a long arc, and a hole whose arc runs clockwise
 	var profile = {
 		outer : { kind : 'path', start : [0, 0], segments : [
 			{ type : 'line', to : [60.1, 0] },
@@ -87,14 +87,17 @@ describe("SVG export of exact profiles (#329)", function(){
 				{ type : 'line', to : [20, 5] },
 				{ type : 'arc', via : [24, 7.5], to : [20, 10] },
 				{ type : 'line', to : [10, 10] },
-				{ type : 'line', to : [10, 5] } ] } ]
+				{ type : 'line', to : [10, 5] } ] },
+			{ kind : 'path', name : 'notch', start : [30, 8], segments : [
+				{ type : 'line', to : [36, 8] },
+				{ type : 'arc', via : [33, 5], to : [30, 8] } ] } ]
 	};
 
 	it("writes each segment as its own command, and reads back the same floats", function(){
 		var doc = Svg.profiles(profile, 1e-6);
 		doc.error.should.equal(0);
 		var P = paths(doc.svg);
-		Object.keys(P).should.eql(['outer', 'hole0', 'slot']);
+		Object.keys(P).should.eql(['outer', 'hole0', 'slot', 'notch']);
 		var o = P.outer;
 		o.map(function(q){ return q.c; }).join('').should.match(/^MLACC+AZ$/);
 		// every number reads back as the float it was written from, and is written again the same way
@@ -111,7 +114,10 @@ describe("SVG export of exact profiles (#329)", function(){
 
 	it("writes arcs that pass through their via point, the right way round", function(){
 		var o = paths(Svg.profiles(profile, 1e-6).svg).outer;
-		var checks = [[[60.1, 0], o[2], [70.3, 10.7]], [[5.5, 30.1], o[o.length - 2], [-4.2, 15.05]]];
+		var notch = paths(Svg.profiles(profile, 1e-6).svg).notch;
+		var checks = [[[60.1, 0], o[2], [70.3, 10.7]], [[5.5, 30.1], o[o.length - 2], [-4.2, 15.05]], [[36, 8], notch[2], [33, 5]]];
+		// the first two run counter-clockwise in the model, the notch's clockwise: SVG's sweep flags 0, 0 and 1
+		checks.map(function(k){ return k[1].n[4]; }).should.eql([0, 0, 1]);
 		checks.forEach(function(k){
 			var A = arcOf(k[0], k[1]);
 			A.rx.should.equal(A.ry);
@@ -186,7 +192,10 @@ describe("SVG export of exact profiles (#329)", function(){
 
 	it("writes an ellipse arc as A commands on the exact ellipse", function(){
 		// an ellipse with semi-axes 30 and 12, turned by 25 degrees, over 300 degrees
-		var t = 25 * Math.PI / 180, X = [30 * Math.cos(t), 30 * Math.sin(t), 0], Y = [-12 * Math.sin(t), 12 * Math.cos(t), 0];
+		var t = 25 * Math.PI / 180, X = [30 * Math.cos(t), 30 * Math.sin(t), 0];
+		// counter-clockwise, then mirrored (clockwise): SVG's sweep flags 0 and 1
+		[1, -1].forEach(function(way){
+		var Y = [-12 * way * Math.sin(t), 12 * way * Math.cos(t), 0];
 		// (the unit circle's exact arc under the affine map p -> (3, -2) + X p.x + Y p.y, applied to its control points,
 		// which keeps a rational curve exact; Make.ellipseArc's middle points miss the ellipse, #695)
 		var circle = Make.arc([0, 0, 0], [1, 0, 0], [0, 1, 0], 1, 0, 300 * Math.PI / 180);
@@ -205,6 +214,8 @@ describe("SVG export of exact profiles (#329)", function(){
 		});
 		// and it ends where the curve ends
 		dist(pts(cmds[cmds.length - 1].n.slice(5))[0], Eval.rationalCurvePoint(curve, curve.knots[curve.knots.length - 1])).should.be.below(1e-12);
+		cmds.slice(1).forEach(function(q){ q.n[4].should.equal(way > 0 ? 0 : 1); });
+		});
 	});
 
 	it("approximates a hyperbola and a quintic within the tolerance, and reports the error", function(){
@@ -233,5 +244,23 @@ describe("SVG export of exact profiles (#329)", function(){
 		var parabola = Make.rationalBezierCurve([[0, 0, 0], [10, 10, 0], [20, 0, 0]], [1, 2, 4]);
 		var q = commands(Svg.curve(parabola, 1e-6).d);
 		q.map(function(x){ return x.c; }).join('').should.equal('MQ');
+		// a weight that rounds just short of a parabola's is no ellipse of radius 1e12: cubics within the tolerance
+		var near = Make.rationalBezierCurve([[0, 0, 0], [10, 10, 0], [20, 0, 0]], [1, 2 * (1 - 1e-12), 4]);
+		var dn = Svg.curve(near, 1e-6), cn = commands(dn.d);
+		cn.slice(1).forEach(function(x){ x.c.should.equal('C'); });
+		dn.error.should.not.be.above(1e-6);
+		trace(cn).forEach(function(p){
+			// the parabola y = x (20 - x) / 20, which the curve is within 1e-9 of
+			Math.abs(p[1] - p[0] * (20 - p[0]) / 20).should.be.below(1e-5);
+		});
+	});
+
+	it("stops splitting at a tolerance below what rounding allows, and says how far it got", function(){
+		var hyperbola = Make.rationalBezierCurve([[0, 0, 0], [1000, 1000, 0], [2000, 0, 0]], [1, 3, 1]);
+		var t0 = Date.now(), d = Svg.curve(hyperbola, 1e-13);
+		(Date.now() - t0).should.be.below(2500);
+		d.error.should.be.above(1e-13);
+		d.error.should.be.below(1e-6);
+		commands(d.d).length.should.not.be.above(4097);
 	});
 });
