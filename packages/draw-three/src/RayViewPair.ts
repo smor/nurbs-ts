@@ -57,6 +57,9 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     let movingNow = false, stirred = -Infinity;
     // the key the back worker compiles now, and the waiters for a change of roles that puts a key's own program on screen
     let backKey : string | null = null;
+    // the key of the part's own program each worker last showed (`flip`): a worker keeps it aside while it draws another
+    // tree by the generic program (RayView's `left`), and draws it again with no compile
+    const ownKey : [string | null, string | null] = [null, null];
     const waiters : Array<{ key : string, resolve : ( ok : boolean ) => void }> = [];
     const settle = ( key : string | null, ok : boolean ) => {
         for (let i = waiters.length - 1; i >= 0; i--) {
@@ -96,21 +99,32 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         off.style.display = "none";
         off.classList.add( BACK_CLASS ); off.classList.remove( FRONT_CLASS );
         flipped++;
+        ownKey[1 - from] = key;
         settle( key, latestKey() == key );
+        // (its faster program next, once the input rests, where it came with its first)
+        schedule();
     };
-    // whether the back worker is to compile the latest part's own program now: the front does not keep it, the back is not
-    // compiling it, and the input has rested (at once when the front cannot draw the part: no generic program, or under
-    // Curvature, or a plan with no tree for it)
+    // whether the back worker is to draw the latest part's own program now, and which: the front does not keep it and the
+    // back is not compiling it. At once with no compile where the back worker keeps that tree's program aside (a drag back
+    // to a tree); at once when the front cannot draw the part (no generic program, or under Curvature, or a plan with no
+    // tree for it); at once, its first program, during a drag that reached a new tree (as a view alone compiles it then,
+    // but without holding the front's thread); else its faster program once the input has rested
     let timer : ReturnType<typeof setTimeout> | null = null;
     const look = () => {
         timer = null;
         if (disposed || broken || single || latestData == null || lost[0] || lost[1]) return;
         const data = latestData, key = data.key, fr = front();
         if (fr.keeping() || backKey == key) return;
-        const urgent = genericOk[f] !== true || data.code == null || shade == "curvature";
-        if (!urgent && (movingNow || performance.now() - stirred < PAIR_IDLE_MS)) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
+        const aside = ownKey[1 - f] == key, urgent = genericOk[f] !== true || data.code == null || shade == "curvature";
+        const rested = !movingNow && performance.now() - stirred >= PAIR_IDLE_MS, onGeneric = fr.programs().generic;
+        let role : RayRole = "back";
+        if (!aside && !urgent && !rested) {
+            if (!(movingNow && onGeneric && data.fast != null)) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
+            role = "back-first";
+        }
         backKey = key;
         const b = back();
+        b.role( role );
         b.update( data );
         void b.drawn().then( ok => {
             if (backKey == key && b === back()) backKey = null;

@@ -260,6 +260,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         while ((t == "lose" ? !dropped() : dropped()) && performance.now() - t0 < 5000) await new Promise( r => setTimeout( r, 10 ) );
         await frames();
     },
+    // a drag of a value begun or ended (the editor's `moving`)
+    moving( on : boolean ) { rays!.moving( on ); },
     // a worker's compiles held for `ms` (the specs' stand-in for a GPU that is still compiling: rayWorker.ts `hold`)
     hold( index : number, ms : number ) { workers[index]?.postMessage( { t : "hold", ms } ); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted

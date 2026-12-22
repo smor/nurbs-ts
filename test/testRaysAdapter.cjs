@@ -478,6 +478,56 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await p.close();
 	});
 
+	// A drag across two trees in two workers (#650 slice 7c): the new tree is drawn at once by the generic program, its
+	// first program is compiled by the back worker during the drag (not its faster one: that waits for the rest), and its
+	// canvas takes over; back to the first tree, the worker that kept its program aside takes over again with no compile.
+	it('in two workers, a drag to a new tree has its first program compiled in the back at once, and a drag back to the tree before is drawn by its program kept aside, with no compile @slow', async function () {
+		var generic = { glsl : lib.RayPlans.genericOf(['box', 'cylinder']), width : lib.RayPlans.GENERIC_WIDTH };
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		var max = await p.value('window.ra.made(null, "worker", ' + JSON.stringify(generic) + ')');
+		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
+		await p.value('window.ra.turn()');
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : max });
+		plan.fast.should.be.a.String();
+		var tag = process.pid + ' ' + Date.now();
+		var rawOfTree = function (n) {
+			return Object.assign(rawOf(plan), { key : plan.key + ' tree ' + n + ' ' + tag, glsl : '// first ' + n + ' ' + tag + '\n' + plan.glsl, fast : '// faster ' + n + ' ' + tag + '\n' + plan.fast, code : Array.from(plan.code) });
+		};
+		var one = rawOfTree(1), two = rawOfTree(2);
+		var markers = [ '// first 1 ' + tag, '// faster 1 ' + tag, '// first 2 ' + tag, '// faster 2 ' + tag ];
+		var until = async function (test, ms) {
+			var t0 = Date.now(), now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+			while (!test(now) && Date.now() - t0 < ms) { await new Promise(function (r) { setTimeout(r, 100); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
+			return now;
+		};
+		// the first tree, at rest: its faster program compiled in the back worker, whose canvas takes over
+		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
+		var first = await until(function (s) { return s.front == 1; }, COMPILE_MS);
+		first.front.should.equal(1, 'the first tree\'s own program on screen, by the second worker');
+		first.workers[1].marked[1].should.be.above(0, 'its faster program');
+		// a drag reaches the second tree: drawn at once by the generic program; its first program compiled in the other
+		// worker during the drag, whose canvas takes over
+		await p.value('window.ra.moving(true)');
+		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
+		var during = await until(function (s) { return s.front == 0; }, COMPILE_MS);
+		console.log('      a drag to a new tree: ' + JSON.stringify(during));
+		during.front.should.equal(0, 'the new tree\'s first program on screen, by the first worker, during the drag');
+		during.workers[0].marked[2].should.be.above(0, 'its first program compiled');
+		during.workers[0].marked[3].should.equal(0, 'not its faster one, during the drag');
+		during.workers[1].marked[2].should.equal(0, 'nothing of it compiled in the worker on screen');
+		// back to the first tree, still dragging: the second worker draws its program kept aside, with no compile
+		var compiled = during.workers.map(function (w) { return w.marked[0] + w.marked[1]; });
+		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
+		var back = await until(function (s) { return s.front == 1; }, COMPILE_MS);
+		console.log('      back to the first tree: ' + JSON.stringify(back));
+		back.front.should.equal(1, 'the worker that kept the first tree\'s program takes over');
+		back.workers.map(function (w) { return w.marked[0] + w.marked[1]; }).should.eql(compiled, 'no program of the first tree compiled again');
+		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		await p.value('window.ra.moving(false)');
+		await p.close();
+	});
+
 	// A worker that breaks after it has drawn (a call throws there, #650 slice 7b): every answer it owes is given, and the
 	// rays go on on the page, never left frozen on its last picture.
 	it('when a call throws in the worker after it has drawn, the rays go on on the page and nothing waits for the worker @slow', async function () {

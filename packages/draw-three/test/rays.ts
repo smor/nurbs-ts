@@ -351,6 +351,26 @@ const base64 = ( data : Uint8Array ) => {
         const frame = await v.frameTime( 64, 48 );
         return { drawn, compiledFirst, genericFirst, keepingFirst, first, kept, compiledKept, genericKept, keeping, then, frame : "ms" in frame ? frame.ms : frame.missed };
     },
+    // on the generic view alone (`whole`): a plan, kept on its own program; another tree, drawn by the generic program; the
+    // first again: how many ray shaders were handed to WebGL for it the second time, whether the generic program drew it,
+    // whether it is kept, and whether its shaded picture is the one before, byte for byte
+    async genericReturn( a : RawRays, b : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        v.update( dataOf( a ) );
+        const kept = await v.kept();
+        const before = base64( (await pictureOf( v, "shaded" )).data );
+        v.update( dataOf( b ) );
+        const other = await v.drawn(), otherGeneric = v.programs().generic === true;
+        const sources = (await probe( ["rayTrace"], v )).sources.length;
+        v.update( dataOf( a ) );
+        const drawn = await v.drawn();
+        const compiled = (await probe( ["rayTrace"], v )).sources.slice( sources ).filter( x => x[0] === true ).length;
+        const generic = v.programs().generic === true, keeping = v.keeping();
+        const again = base64( (await pictureOf( v, "shaded" )).data );
+        return { kept, other, otherGeneric, drawn, compiled, generic, keeping, same : again == before };
+    },
     // a plan's volume by rays, n by n, on the generic view in `role`
     async genericVolume( raw : RawRays, role : RayRole, n : number, box? : { min : [number, number, number], max : [number, number, number] }, island? : number ) {
         const v = gview!;

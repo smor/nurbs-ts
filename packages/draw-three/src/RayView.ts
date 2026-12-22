@@ -68,10 +68,13 @@ export interface RayGeneric { glsl : string; width : number }
  * Which programs a view draws (`RayView.role`, #650 slice 7c): `whole`, a view alone (the generic program first where it
  * can, else the plan's first program, then the part's own program swapped in); `front`, the view on screen of a pair of
  * workers (the generic program, or the part's own program once this view has it: it compiles no part's program where
- * the generic program can draw the part); `back`, the other view of the pair (the part's own program, compiled and drawn
- * at once, never the generic one).
+ * the generic program can draw the part); `back`, the other view of the pair (the part's own program, its faster one
+ * where it has one, compiled and drawn at once, never the generic one); `back-first`, the same with the plan's first
+ * program (`glsl`) unless this view compiled its faster one before (during a drag, as a view alone compiles a new tree's
+ * first program then; its faster one waits for the rest). Every role keeps the part's own program it last showed aside
+ * while the generic program draws another tree, and draws it again at once, with no compile, when its tree comes back.
  */
-export type RayRole = "whole" | "front" | "back";
+export type RayRole = "whole" | "front" | "back" | "back-first";
 
 /** The part's volume by rays: `RayView.volume`. */
 export interface RayVolume {
@@ -798,7 +801,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         // (the programs compiled for these looks' features read the new texture at once; one compiled for others keeps its
         // own until the program for these is drawn in its place)
         const now = featureKey( features );
-        for (const p of [shown, pending?.program, upgrade?.program]) if (p != null && p.looksKey == now) dressOwn( p.own );
+        for (const p of [shown, pending?.program, upgrade?.program, left]) if (p != null && p.looksKey == now) dressOwn( p.own );
         // (the generic program is compiled for every feature: it reads the latest looks at once)
         if (gen != null) dressOwn( gen.program.own );
         collect();
@@ -819,7 +822,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     const dressOwn = ( o : Own ) => { o.uLooks.value = lookTexture; o.uLooked.value = lookLooked; };
     // the textures no program reads any longer, and that are not the last made, disposed
     const collect = () => {
-        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value, upgrade?.program.own.uLooks.value, gen?.program.own.uLooks.value] );
+        const kept = new Set( [lookTexture, shown?.own.uLooks.value, pending?.program.own.uLooks.value, upgrade?.program.own.uLooks.value, gen?.program.own.uLooks.value, left?.own.uLooks.value] );
         for (const t of lookTextures) if (!kept.has( t )) { t.dispose(); lookTextures.delete( t ); }
     };
     // the box the paint is placed in, for a plan's bounds: the box given, moved side by side as the bounds moved since
@@ -855,7 +858,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // the features the latest plan's program is compiled for (`featureKey`)
     let latestFeatures = "";
     // (`pending.key`: the key it is for, where its program's is not yet: the generic program, whose key is the plan's it draws)
-    let shown : Program | null = null, pending : { program : Program, done : Promise<boolean>, key? : string } | null = null, latest = "";
+    let shown : Program | null = null, pending : { program : Program, done : Promise<boolean>, key? : string, reused? : true } | null = null, latest = "";
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
     let shownDrawn = false, settling : { key : string, done : Promise<boolean> } | null = null;
@@ -950,7 +953,15 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // a program let go of: taken off the scene, and released unless it is the generic program (kept for the next part)
     const letGo = ( p : Program ) => { scene.remove( p.mesh ); if (p.generic !== true) release( p.material, p.own ); };
     const swap = ( p : Program ) => {
-        if (shown != null && shown !== p) letGo( shown );
+        if (shown != null && shown !== p) {
+            // (the part's own program, for the generic program: put aside, the one before let go)
+            if (p.generic === true && shown.generic !== true) {
+                scene.remove( shown.mesh );
+                if (left != null && left !== shown) letGo( left );
+                left = shown;
+            } else letGo( shown );
+        }
+        if (left === p) left = null;
         shown = p;
         scene.add( p.mesh );
         collect();
@@ -1008,8 +1019,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // made (again once a lost context is restored) and drawn once: on the one-pixel target, on the canvas, and the volume on
     // a float target, so that the driver's work at a first draw is done too; `ok`, null until then
     let gen : { program : Program, volume : THREE.Mesh, ready : Promise<boolean>, ok : boolean | null } | null = null;
-    // this view's role (`RayView.role`)
+    // this view's role (`RayView.role`), and whether it is the back view of a pair (it compiles the part's own program)
     let myRole : RayRole = "whole";
+    const backing = () => myRole == "back" || myRole == "back-first";
+    // the part's own program last shown, put aside while the generic program draws another tree (`swap`): drawn again at
+    // once when its tree comes back (a drag across two trees), with no compile
+    let left : Program | null = null;
     // a texture of a plan's code, rows and values, laid out as nurbs-ts `RayPlans.genericData` does (written in place when
     // it keeps its size: a drag's values), or of no part at all (zeros: no leaf, no island, every ray a miss)
     const genericTexture = ( data : RayData | null, t : THREE.DataTexture | null ) : THREE.DataTexture => {
@@ -1151,6 +1166,31 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         upgrade = u;
     };
 
+    // the part's own program put aside (`left`) drawn again for its tree: its numbers, swapped in at the next turn, drawn and
+    // finished by the GPU (no compile: three and the driver keep its program); kept when it is the faster one
+    const reuse = ( program : Program, data : RayData, key : string ) : "program" => {
+        left = null;
+        setOwn( program.own, data );
+        program.faces = data.faces;
+        const p : { program : Program, done : Promise<boolean>, key : string, reused : true } = { program, done : Promise.resolve( false ), key, reused : true };
+        p.done = Promise.resolve().then( async () => {
+            if (pending !== p) return false;
+            pending = null;
+            setOwn( program.own, latestData != null && latestData.key == data.key ? latestData : data );
+            swap( program );
+            shownDrawn = false;
+            draw( "shaded", null );
+            if (!(await finished()) || shown !== program) return false;
+            shownDrawn = true;
+            return true;
+        } );
+        pending = p;
+        settling = { key, done : p.done };
+        if (keeping != null && shown != null && keeping.key == shown.key) shownKeeping = keeping;
+        keeping = { key, done : p.done.then( ok => ok && (program.fast || fastFailed.has( key )) ) };
+        return "program";
+    };
+
     // a plan drawn by the generic program (#650 slice 7c): its numbers in the generic program's texture, the program swapped
     // in at the next turn (no compile: it waits only for the generic program's own, made with the view), drawn and finished
     // by the GPU; then, in a view alone (`whole`), the part's own program (its faster one, else its first) compiled once the
@@ -1215,7 +1255,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 return "program";
             }
             // (the back view of a pair showing the generic program for this key still compiles the part's own)
-            if (shown != null && shown.key == key && !(myRole == "back" && shown.generic === true)) {
+            if (shown != null && shown.key == key && !(backing() && shown.generic === true)) {
                 if (pending != null) { letGo( pending.program ); pending = null; }
                 if (shown.generic === true) genericOwn( data ); else setOwn( shown.own, data );
                 shown.faces = data.faces;
@@ -1224,9 +1264,17 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 return "uniforms";
             }
             dropUpgrade();
+            // the part's own program put aside for this tree (a drag back to it), drawn again with no compile
+            const aside = left != null && left.key == key ? left : pending != null && pending.reused === true && pending.program.key == key ? pending.program : null;
+            if (aside != null) {
+                if (pending != null && pending.program === aside) { setOwn( aside.own, data ); aside.faces = data.faces; return "program"; }
+                if (pending != null) letGo( pending.program );
+                pending = null;
+                return reuse( aside, data, key );
+            }
             // the generic program, where this view has one that can draw the plan (#650 slice 7c): no compile; the part's
             // own program after it (`whole`), or by the other view of a pair (`front`)
-            const genericCan = gen != null && gen.ok !== false && data.code != null && !curvature && myRole != "back";
+            const genericCan = gen != null && gen.ok !== false && data.code != null && !curvature && !backing();
             if (pending != null && (pending.key ?? pending.program.key) == key && (pending.program.generic === true) == genericCan) {
                 if (genericCan) genericOwn( data ); else setOwn( pending.program.own, data );
                 pending.program.faces = data.faces;
@@ -1283,7 +1331,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 draw( "shaded", null );
                 if (!(await finished()) || shown !== program) return false;
                 // (the back view of a pair: the part's volume program compiled and drawn once too, before the page shows it)
-                if (myRole == "back" && data.bounds != null && renderer.extensions.get( "EXT_color_buffer_float" ) != null) await volumeOf( latestData != null && latestData.key == data.key ? latestData : data ).ready;
+                if (backing() && data.bounds != null && renderer.extensions.get( "EXT_color_buffer_float" ) != null) await volumeOf( latestData != null && latestData.key == data.key ? latestData : data ).ready;
                 if (shown !== program) return false;
                 shownDrawn = true;
                 // the faster program, compiled once the first picture is on the canvas and the input has rested (not before:
@@ -1431,7 +1479,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         forget() {
             if (shown != null) letGo( shown );
             if (pending != null) letGo( pending.program );
-            shown = null;
+            if (left != null) letGo( left );
+            shown = null; left = null;
             dropGeneric();
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             dropUpgrade();
@@ -1481,7 +1530,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             svgAtlas.dispose();
             if (shown != null) letGo( shown );
             if (pending != null) letGo( pending.program );
-            shown = null;
+            if (left != null) letGo( left );
+            shown = null; left = null;
             dropGeneric();
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             dropUpgrade();

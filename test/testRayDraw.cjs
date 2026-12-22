@@ -320,6 +320,24 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		});
 	});
 
+	// A drag back to a tree (#650 slice 7c): the part's own program, put aside while the generic program draws another
+	// tree, draws its tree again with no compile, and is kept
+	it('a view made with the generic program draws a tree it left by the program it kept aside, with no compile and the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericReturn(' + JSON.stringify(genericRawOf(egg, 'return ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'return ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      back to the egg: ' + JSON.stringify(r));
+		r.kept.should.be.true('the egg kept on its own program');
+		r.other.should.be.true();
+		r.otherGeneric.should.be.true('the bracket drawn by the generic program');
+		r.drawn.should.be.true();
+		r.compiled.should.equal(0, 'no ray shader handed to WebGL for the egg the second time');
+		r.generic.should.be.false('drawn by its own program');
+		r.keeping.should.be.true('which is kept');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
 	// the volume by rays: the generic program's volume program (drawn while it draws the part) measures the part's own
 	// volume program's number, to the last bit
 	[ { name : 'the TV support', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
