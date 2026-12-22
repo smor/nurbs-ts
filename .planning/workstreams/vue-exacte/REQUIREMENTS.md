@@ -105,12 +105,32 @@ a geometric property and read the real output (AGENTS.md).
 ### Slice 7b: Fast Booleans
 
 - [ ] **XV-32**: Under Auto, 96 or more of the 97 menu outputs are drawn by rays on a recent laptop GPU. Test:
-  `tools/exact-view/auto.cjs`, by hand (10 of 97 when slice 7 landed).
+  `tools/exact-view/auto.cjs`, by hand (10 of 97 when slice 7 landed). The 97th, Helix frames, keeps the mesh for its
+  previewed values: it moved from out of scope to slice 7d (XV-36).
 - [ ] **XV-33**: A Boolean of several operands is drawn within the 35 ms bar: its GPU frame at the drag's ratio, the
   lever 07-SUMMARY's breakdown points to (the frame is 41 to 124 ms of the misses; tree, round trip and plan under 2 ms):
   cull per tile the leaves a ray cannot meet; stop a ray once the Boolean's answer is settled instead of walking every
   window of crossings; draw the drag's frames at a lower ratio; then the volume pass (5 to 11 ms a value), the next cost.
   No part is slower. Test: `latency.cjs` before and after alternated on the TV stand, the 507 flywheel and six windows.
+
+### Slice 7c: One program for every part
+
+- [ ] **XV-37**: One generic program draws every part from a data texture (the tree, the leaves' kinds and their
+  numbers); it compiles once and is kept in the browser's shader cache, so no first picture by rays waits on a compile.
+  Test: no shader compile between opening any menu output and its first ray picture, measured cold and warm (by hand on
+  a GPU, and a page test counting the shaders handed to WebGL).
+- [ ] **XV-38**: The part's specialised program compiles in the background and takes over for drags with the same
+  picture; no drag is slower. Test: the generic and specialised pictures equal byte for byte (per shape kind, and the
+  shelf); `latency.cjs` before and after, alternated.
+
+### Slice 7d: Previews over the rays
+
+- [ ] **XV-35**: The ray view draws everything a document previews beside its solids (points, curves, meshes, surfaces,
+  planes) over the ray picture, hidden exactly by its per-pixel depth. Test: a picture test with a point and a curve
+  behind a solid drawn by rays (the solid's pixels where its ray depth is nearer, the preview's elsewhere), and one per
+  kind.
+- [ ] **XV-36**: Auto no longer keeps the mesh for previewed values: Helix frames, the 97th menu output, is drawn by
+  rays. Test: `tools/exact-view/auto.cjs`, by hand, counts Helix frames by rays (97 of 97 with XV-32).
 
 ### Slice 8: generic counting
 
@@ -146,6 +166,8 @@ a geometric property and read the real output (AGENTS.md).
 | XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
 | XV-24 to XV-26, XV-34 | Phase 7 | Built (`claude/650-auto`; the editor count by hand on a real GPU, 07-SUMMARY.md) |
 | XV-32, XV-33 | Phase 7b | Pending |
+| XV-37, XV-38 | Phase 7c | Pending |
+| XV-35, XV-36 | Phase 7d | Pending |
 | XV-27, XV-28 | Phase 8 | Pending |
 | XV-29, XV-30 | every phase | Pending |
 

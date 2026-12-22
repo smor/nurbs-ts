@@ -141,7 +141,7 @@ describe('Auto\'s chooser decides per part from latencies measured on the device
 		v.should.equal('mesh', 'slow values from two of three drags: median 90');
 		m.verdict('m').reason.should.match(/drags took 90 ms.*35 ms bar/);
 		for (var j = 0; j < 20; j++) m.sample('m', 10, { drag : 4, measured : true }).kind.should.equal('mesh', 'final');
-		// many short drags judge a part once seven values from two drags or more are in: drags of 2 values each
+		// many short drags judge a part once seven values from three drags or more are in: drags of 2 values each
 		var q = new E.AutoChooser();
 		[38, 39, 40].forEach(function (x) { q.sample('q', x); });
 		q.pending('q').should.equal(true, 'within the band: pending');
@@ -365,6 +365,45 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, false);
 		await settle();
 		samples.length.should.equal(before);
+	});
+
+	// slice 7b (#650): a part whose first program draws while its faster one compiles (RayView.kept). Auto judges the
+	// program the part keeps: the trial's frames wait for the swap (as RaysAdapter.frameTime waits on RayView.kept), and a
+	// drag's values drawn by the first program are not timed; those drawn once the faster one is in are
+	it('a part whose faster program is still compiling is judged on the program it keeps: its trial waits for the swap, and drag values drawn before it are not timed (#650 slice 7b)', async function () {
+		var c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); return sample(k, ms, from); };
+		var rays = gpu(5), waiting = [], frameTime = rays.frameTime;
+		rays.kept = false;
+		rays.keeping = function () { return rays.drawing() && rays.kept; };
+		rays.frameTime = function () { return rays.kept ? frameTime() : new Promise(function (ok) { waiting.push(ok); }).then(rays.frameTime); };
+		var feed = feedOf(rays, c), doc = docOf(BRACKET);
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		for (var i = 0; i < 10; i++) await settle();
+		rays.drawing().should.equal(true, 'the first program draws');
+		samples.length.should.equal(0, 'no frame timed before the faster program is in');
+		// a drag while the faster program compiles: drawn, not timed
+		rays.held = [];
+		feed.gesture(true);
+		for (var v = 0; v < 3; v++) { feed.drag(doc, undefined); await settle(); }
+		rays.held.length.should.equal(0, 'no value of the first program is timed');
+		feed.gesture(false);
+		await settle();
+		// the faster program swapped in: the trial's frames come, then a drag's values are timed
+		rays.kept = true;
+		waiting.splice(0).forEach(function (ok) { ok(); });
+		for (var j = 0; j < 40 && samples.length < E.AUTO_PROBES; j++) await settle();
+		samples.length.should.equal(E.AUTO_PROBES, 'the trial, on the program kept');
+		feed.gesture(true);
+		feed.drag(doc, undefined);
+		for (var w = 0; w < 20 && rays.held.length == 0; w++) await settle();
+		rays.held.length.should.equal(1, 'a value of the program kept is timed');
+		rays.held[0](0);
+		await settle();
+		feed.gesture(false);
+		samples.length.should.equal(E.AUTO_PROBES + 1);
+		samples[samples.length - 1].from.measured.should.equal(true);
 	});
 
 	// a part's trial at `trialFrame` ms of frame, then two held drags of 4 values each whose pictures end `dragMs` after

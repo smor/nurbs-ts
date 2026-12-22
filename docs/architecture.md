@@ -375,7 +375,10 @@ exact result is drawn, with its gap to the exact volume. On SwiftShader, at 480:
 exact volume, the EIA2 krater within 0.011 % of its print mesh at 0.002 mm (the verdict's volume of a turned part reads
 its 64-facet mesh and is 0.16 % low, #612), a plate with a bore within 0.006 % of its closed form (`testRayDraw.cjs`).
 The volume's program is a second shader per tree (`RAY_VOLUME`), compiled in the background on first use; a picture's
-shader leaves `rayLength` out. The
+shader leaves `rayLength` out. The volume is drawn only once the GPU has finished the picture before it (a fence): sent
+right behind it, the driver may run the two as one batch, and the picture is then seen only when the volume is done too
+(the vine column in the rays' worker, #650 slice 7b: pictures 15 to 50 ms late on the values a second tree drew with its
+first program). The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
@@ -536,6 +539,76 @@ decide); a part judged "mesh" stays so until the page is opened again, Auto is c
 structure (another key); the gate's Chrome is a software GPU, where Auto draws the mesh, so the count of parts Auto
 draws by rays and their latencies are measured by hand on a GPU (`tools/exact-view/auto.cjs`, `latency.cjs` with
 `EXACT_VIEW=auto`).
+
+Slice 7b (#650) makes **the Booleans of several operands fast** with two levers that change no pixel. On a recent laptop
+GPU a picture's time was the root solving of every leaf's crossings and memberships (a ray meets about 3 leaf boxes of
+the TV stand's but judged 66 memberships). **Leaves culled per ray** (`RayPlans.plan`, `RayPlan.boxAt`; S. D. Roth, "Ray
+casting for modeling solids", CGIP 1982; T. L. Kay and J. T. Kajiya, SIGGRAPH 1986; A. Williams et al., JGT 2005): each
+leaf's control-point box, placed by its matrix and grown by `RAY_CULL_PAD_REL` of its diagonal and the islands' pad, is
+in the plan's values; a leaf whose box the ray's line misses gathers no crossing, and a point outside a leaf's box is out
+of it without its formula. A box holds its leaf's solid (testRayPlans checks every crossing and every point in a leaf of
+20 parts against it), so the answer is the same. A plan of one leaf, or whose boxes would pass the uniforms, is not
+culled. **The root solver written for its degree** (`RayRoots.glslFor`, C. Yuksel, HPG 2022): the same steps as the
+generic `raySolve`, in the same order, with the coefficients in variables a GPU keeps in registers, for a region's
+cubics and a revolution's sextics. Both levers make a program that draws faster and compiles longer (on a recent laptop
+GPU, measured fresh: a revolution's about 2 s more, the Booleans' culling 2 to 9 % more), so **a plan carries two
+programs** (`RayPlan.glsl`, the reference program with no lever, and `RayPlan.fast`, with both): the view draws the first
+at once, its first picture as before, then compiles the faster one in the background and swaps it in at a frame boundary
+(`RayView.kept`, `keeping`); the pictures are the same bytes where this was checked (SwiftShader, in the specs), so the
+swap shows nothing there. GLSL ES has no `precise`: another driver may order the two programs' arithmetic differently and
+differ in the last bit. A key whose faster program
+compiled goes to it at once when opened again. Auto judges a part on the program it keeps: its trial's frames wait for
+the swap (`RaysAdapter.frameTime`), and a drag's values drawn by the first program are not timed. `RayPlanOptions.reference`
+gives the plan without the levers, and testRayDraw and testRayShelfDraw hold both programs' depth, normal, leaf and
+shaded pictures and the shelf's volumes to it, byte for byte, on SwiftShader. Limits: until the faster program is in (2 to 14 s on a
+recent laptop GPU, measured 2026-12-21) a part's drags run at the reference program's speed and are not timed; the
+volume pass keeps the first program; the brief's other levers were not needed (a ray already stops at the first group
+where it enters the part, `rayResolve`; a lower pixel ratio while dragging would change the picture). Slice 7c (one
+program for every part) generalises the swap.
+
+**The rays draw in a worker** (slice 7b, the owner's decision of 2026-12-22). A driver compiles a program at its first
+draw, on the thread that draws: on the page, a part's first picture held it 3.5 to 7.6 s and the swap 4.6 to 6.2 s. The
+editor now hands the rays' canvas to a worker (`transferControlToOffscreen`; `editor/rayWorker.ts`, bundled as
+`RAY_WORKER_SOURCE`) that runs the ray view (`RayWorker.ts`, `serveRayView`): its WebGL context, its programs and the
+swap. The page keeps the DOM, the overlay, the menu and the mesh drawing, its canvas under the rays'; it speaks to the
+view through `createWorkerRayView` (`RayViewWorker.ts`), a `RayView` whose answers it must give at once (`current`,
+`keeping`, `failure`, `uniformVectors`) are the latest the worker told it, and whose others are promises. A plan's numbers
+are copied into buffers that are transferred, not cloned, and its program texts are sent once a key. A picture comes
+back by `picture`, a pick by `pickAt`; `RaysAdapter.pick` answers at once with the rays' answer once the worker has
+given it for that pixel, and with the mesh's until then (it names the same face off the outline), lighting the face when
+the rays' answer comes. The SVG motifs are read on the page (a worker has no `Image`) and handed to the worker's atlas as
+bitmaps (`SvgHost`). Context loss and restore are the worker's canvas's events, told to the adapter; `frameTime`'s fence
+is waited on in the worker; `settled()` is moved to the page's clock. Where the browser cannot hand a canvas to a worker,
+or the worker gets no WebGL 2, the rays draw on the page as before (testRaysAdapter checks both). SwiftShader gives WebGL 2
+in a worker: in the gate, testRaysAdapter covers the worker path (its picture against the page path's, its picks, a lost
+context, a worker that fails, throws or breaks, a dispose during start-up). The gate runs testRayDraw and
+testRayShelfDraw on the page path only; on the worker path (`RAYS_WORKER=1`, which nothing in the gate sets) they were
+run by hand on 2026-12-22: testRayDraw 40 of 40 (the whole file, as on the page path), testRayShelfDraw 4 of 4 (before the review's
+changes; on the page path after them, 4 of 4). #709 makes the gate run them on the worker path.
+Measured on a recent laptop GPU (2026-12-22): the page's longest stall while a part's first picture is made fell from
+3.7 to 7.6 s to 0.2 to 0.7 s, and during the swap from 3.3 to 6.5 s to 5 to 14 ms; the first picture comes as soon. Limit:
+the browser's GPU process runs every context's commands on one thread, so a program the page compiles while the worker's
+is being translated (the mesh's material with the part's looks, arriving after the plan) waits for it in a call three
+makes that waits for an answer: that is the 0.2 to 0.7 s left (with the mesh alone, 19 to 27 ms). Waiting for the mesh's
+first picture before sending the plan did not help (the mesh's material with the looks comes later still). Nor does the
+mesh drawing compiling its programs without waiting (three's `compileAsync`): its polls and its first frame's checks
+wait on the same thread, and deferred, they fell inside the worker's compile (the tulip lamp's stall rose to 3.2 s). The
+stall stays as a known limit (the owner's decision of 2026-12-22, #650). The way to remove it later is to hold the plan
+until the mesh's programs with the looks are linked, for at most 2 s: the stall would fall under 50 ms, and the rays'
+first picture would come about 1 s later.
+
+The page keeps **one picture in flight** (`RayViewWorker`): the worker answers a `render` once the GPU has finished it
+(`settled`), and a plan, size or camera given meanwhile waits, each replacing the one before, until it answers; any other
+call sends what waits first, so the worker sees the page's calls in order. Sent each, a value dragged faster than the GPU
+draws queued behind the ones before: the vine column's values reached the screen 40 to 90 ms after their input (each
+value's own frame, timed by a fence, 2026-12-22), against 26 to 40 ms now and 44 to 55 ms on the page path. The faster program is compiled only once no value has been dragged for
+`RAY_SWAP_IDLE_MS` (1.5 s, the first picture counting as one), and swapped in after a drag: compiled during one, it slowed
+the vine column's drag from 23 to 27 ms a value to 34. Limit, on a fresh shader cache only (a first open after the browser's cache was
+emptied): a program's first draw compiles it and holds the worker's thread, so a value dragged in the seconds after the
+faster program's compile starts waits for that draw, up to about 5 s on the vine column (two holds of about 5.8 s each,
+the second not attributed yet); with the cache filled, none. A second context in the same worker does not help (its
+first draw held the thread 5.8 s too, three's checks of the program off or on); the fix is a second worker that makes
+that draw on a hidden canvas, slice 7c.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

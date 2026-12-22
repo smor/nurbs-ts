@@ -6,7 +6,9 @@
 // It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
-import type { RayBox, RayData, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
+import { createWorkerRayView, workerCanvasSupported } from "./RayViewWorker.js";
+import type { WorkerRayView } from "./RayViewWorker.js";
+import type { RayBox, RayData, RayPick, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
 import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
@@ -44,6 +46,12 @@ export interface RaysOptions {
     plain? : Pick<DrawMaterial, "roughness" | "metalness">;
     /** Called when what the view shows changes: the rays drawn, or the mesh with its reason (`fallback()`). */
     onChange() : void;
+    /**
+     * Makes a worker that runs `serveRayView` (RayWorker.ts), to draw the rays in (#650 slice 7b, D-09): a program's
+     * compile at its first draw then holds the worker, not the page. Left out, or where the browser cannot draw a canvas
+     * from a worker (`workerCanvasSupported`) or the worker gets no WebGL 2, the rays draw on the page.
+     */
+    worker? : () => Worker;
 }
 
 /** The Rays adapter: a view adapter, and what the editor tells it. */
@@ -88,7 +96,8 @@ export interface RaysAdapter extends ViewAdapter {
     volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
     /**
      * How long this device takes to draw the part given last as a drag draws it (one device pixel per CSS pixel, on the
-     * drawing's size), in ms, offscreen (`RayView.frameTime`), once its program has been drawn; or why there is none
+     * drawing's size), in ms, offscreen (`RayView.frameTime`), once the program the view keeps for it is drawn (its faster
+     * program swapped in, #650 slice 7b: `RayView.kept`); or why there is none
      * (`FrameTime`: `none` where the rays cannot draw it here, `superseded` when another part was given meanwhile, `lost`
      * for a context lost meanwhile, `timeout` when the GPU did not finish in time) (#650, slice 7: what Auto measures a
      * part by).
@@ -96,6 +105,12 @@ export interface RaysAdapter extends ViewAdapter {
     frameTime() : Promise<FrameTime>;
     /** When the GPU has finished the rays' commands sent so far, as `performance.now()` (`RayView.settled`), or null. */
     finished() : Promise<number | null>;
+    /**
+     * Whether the picture on screen is drawn by the program the view keeps for the part given last (`RayView.keeping`):
+     * false while its first program draws and its faster one compiles (#650 slice 7b), so that Auto times only the program
+     * the part keeps.
+     */
+    keeping() : boolean;
     /** How many times the GPU has dropped the rays' drawing context since the adapter was made. */
     losses() : number;
     /** Why the part given last cannot be drawn by rays because its shader did not compile or link (the driver's log), or null. */
@@ -161,49 +176,134 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         if (canvas != null) canvas.style.display = v ? "block" : "none";
         options.onChange();
     };
-    // the rays' canvas and view, made once, when first needed; null on a software GPU or when the browser gives no WebGL 2
-    const make = () : RayView | null => {
-        if (view != null || failed != null || disposed || software() != null) return view;
+    // the context lost: the mesh shows at once, a picture being finished is never shown (`asked`), and the editor is told
+    // the new reason, also when the canvas was already hidden (a shader compiling)
+    const contextLost = () => {
+        if (disposed) return;
+        lost = true;
+        losses++;
+        asked++;
+        visible = false;
+        if (canvas != null) canvas.style.display = "none";
+        options.onChange();
+    };
+    // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas is
+    // shown only once it has been drawn (the mesh stands in until then); the editor is told, to plan the part it shows if
+    // it could not while the context was lost
+    const contextRestored = () => {
+        if (disposed) return;
+        lost = false;
+        view?.forget();
+        if (part != null) adapter.show( part ); else options.onChange();
+    };
+    // a canvas for the rays, put just after the drawing's
+    const canvasFor = () : HTMLCanvasElement => {
         const c = document.createElement( "canvas" );
         c.className = "rays-view";
         c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
         const first = host.querySelector( "canvas" );
         host.insertBefore( c, first != null ? first.nextSibling : host.firstChild );
+        return c;
+    };
+    const viewOptions = () => ({ maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
+        ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } });
+    // a view made: dressed as the adapter was told
+    const dressed = ( v : RayView ) => { v.looks( dress.looks, dress.box, dress.leafBoxes ); v.shading( shade ); };
+    // the rays drawn on the page, on a canvas of their own (where a worker cannot draw, or its view failed)
+    const onPage = () : RayView | null => {
+        const c = canvasFor();
         try {
-            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
-                ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } } );
-            view.looks( dress.looks, dress.box, dress.leafBoxes );
-            view.shading( shade );
+            view = createRayView( c, viewOptions() );
+            dressed( view );
             canvas = c;
             // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
             // it was added, so the renderer has marked its context lost, or made its state anew, before these run
-            // a lost context draws nothing: the mesh shows at once, a picture being finished is never shown (`asked`), and
-            // the editor is told the new reason, also when the canvas was already hidden (a shader compiling)
-            c.addEventListener( "webglcontextlost", e => {
-                e.preventDefault();
-                if (disposed) return;
-                lost = true;
-                losses++;
-                asked++;
-                visible = false;
-                c.style.display = "none";
-                options.onChange();
-            } );
-            // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas
-            // is shown only once it has been drawn (the mesh stands in until then); the editor is told, to plan the part
-            // it shows if it could not while the context was lost
-            c.addEventListener( "webglcontextrestored", () => {
-                if (disposed) return;
-                lost = false;
-                view?.forget();
-                if (part != null) adapter.show( part ); else options.onChange();
-            } );
+            c.addEventListener( "webglcontextlost", e => { e.preventDefault(); contextLost(); } );
+            c.addEventListener( "webglcontextrestored", contextRestored );
         } catch (e) {
             c.remove();
             failed = `this browser gave no WebGL 2 context (${e instanceof Error ? e.message : String( e )})`;
             options.onChange();
         }
         return view;
+    };
+    // the rays drawn in a worker (D-09): the view answers once the worker has made its own; one that cannot (no WebGL 2 in
+    // a worker, its script throws, it cannot be made) gives way to the page's, on a new canvas (a canvas given to a worker
+    // is the worker's for good); so does one that breaks later (a call throws in it), the part given again on the page
+    let starting = false;
+    const toPage = () => {
+        usePage = true;
+        if (onPage() != null && part != null && active) adapter.show( part ); else options.onChange();
+    };
+    const inWorker = ( make : () => Worker ) : RayView | null => {
+        let w : Worker;
+        try { w = make(); } catch (e) {
+            console.warn( `nurbs-ts rays: no worker could be made, the rays are drawn on the page: ${e instanceof Error ? e.message : String( e )}` );
+            toPage();
+            return view;
+        }
+        const c = canvasFor();
+        const v = createWorkerRayView( c, viewOptions(), w );
+        v.onContext( contextLost, contextRestored );
+        v.onBroken( () => {
+            if (disposed || view !== v) return;
+            view = null; canvas = null; visible = false; asked++;
+            v.dispose();
+            c.remove();
+            toPage();
+        } );
+        starting = true;
+        void v.ready.then( ok => {
+            starting = false;
+            // (disposed meanwhile: the worker, its context and its canvas let go)
+            if (disposed) { v.dispose(); c.remove(); return; }
+            if (ok) { view = v; canvas = c; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
+            v.dispose();
+            c.remove();
+            toPage();
+        } );
+        return null;
+    };
+    // a part given to its view: the program it has (uniforms) shown at once, another compiled while the mesh stays
+    const put = ( v : RayView, given : RayData, n : number ) => {
+        // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
+        // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
+        // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
+        // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
+        // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
+        // (#650, slice 6)
+        // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
+        const s = draw.size();
+        if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
+        v.update( given );
+        if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
+        // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
+        setVisible( false );
+        options.onChange();
+        void v.drawn().then( ok => {
+            if (n != asked || !active || lost) return;
+            // a shader that did not compile: the mesh stays, and `fallback()` says why
+            if (!ok) { if (v.failure() != null) options.onChange(); return; }
+            setVisible( true );
+            paint();
+        } );
+    };
+    let usePage = false;
+    // the latest pick asked of a worker's view (an answer to an older one lights nothing)
+    let picked = 0;
+    // a ray pick lit, and named as the editor names it: on the shelf, the piece the leaf is of, as the mesh's shelf names it
+    const named = ( hit : RayPick | null ) : DrawPick | null => {
+        light( hit?.leaf ?? -1, hit?.face ?? -1 );
+        const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
+        if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
+        return hit == null ? null : { kind : "face", name : hit.name };
+    };
+    // the rays' view, made once, when first needed; null on a software GPU, when the browser gives no WebGL 2, and while a
+    // worker makes its own
+    const make = () : RayView | null => {
+        if (view != null || failed != null || disposed || starting || software() != null) return view;
+        if (options.worker != null && !usePage && workerCanvasSupported()) return inWorker( options.worker );
+        return onPage();
     };
     // a picture by rays from the drawing's camera, at the drawing's size; `paint` draws it always (a new part, a face lit),
     // `follow` only when the camera or the size moved since the last picture (the drawing draws its frames for other
@@ -242,12 +342,21 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         size : () => draw.size(),
         pick( x, y ) : DrawPick | null {
             if (view == null || canvas == null || !visible) return draw.pick( x, y );
-            const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
-            light( hit?.leaf ?? -1, hit?.face ?? -1 );
-            // (on the shelf, the piece the leaf is of, as the mesh's shelf names it)
-            const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
-            if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
-            return hit == null ? null : { kind : "face", name : hit.name };
+            const r = canvas.getBoundingClientRect(), cx = x - r.left, cy = y - r.top;
+            // (drawn in a worker, the rays' answer comes later: until it has, the mesh answers, which names the same face
+            // off the outline, and the face is lit once the rays' answer comes, if this pick is still the latest)
+            const w = view as Partial<WorkerRayView>;
+            if (w.pickKnown != null && w.pickAt != null) {
+                const known = w.pickKnown( cx, cy );
+                if (known == null) {
+                    const n = ++picked;
+                    void w.pickAt( cx, cy ).then( hit => { if (n == picked && !disposed) light( hit?.leaf ?? -1, hit?.face ?? -1 ); } );
+                    return draw.pick( x, y );
+                }
+                picked++;
+                return named( known.hit );
+            }
+            return named( view.pick( cx, cy ) );
         },
         unlight() { draw.unlight(); light( -1, -1 ); },
         onFrame : listener => draw.onFrame( listener ),
@@ -270,27 +379,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if ("unsupported" in given) { setVisible( false ); options.onChange(); return; }
             const v = active ? make() : null;
             if (v == null || lost) { options.onChange(); return; }
-            // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
-            // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
-            // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
-            // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
-            // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
-            // (#650, slice 6)
-            // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
-            const s = draw.size();
-            if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
-            v.update( given );
-            if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
-            // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
-            setVisible( false );
-            options.onChange();
-            void v.drawn().then( ok => {
-                if (n != asked || !active || lost) return;
-                // a shader that did not compile: the mesh stays, and `fallback()` says why
-                if (!ok) { if (v.failure() != null) options.onChange(); return; }
-                setVisible( true );
-                paint();
-            } );
+            put( v, given, n );
         },
         looks( looks, box, leafBoxes ) {
             dress = { looks, box, ...(leafBoxes != null ? { leafBoxes } : {}) };
@@ -323,6 +412,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         moving( on ) {
             if (on == dragged) return;
             dragged = on;
+            view?.moving( on );
             repaint();
         },
         volume( n, box, island ) {
@@ -334,8 +424,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (lost) return { missed : "lost" };
             if (view == null || part == null || "unsupported" in part) return { missed : "none" };
             const v = view, given = part, before = losses;
-            // (the program of the part given must be on the canvas first: a compile is not a frame; a loss meanwhile: none)
-            const ok = await v.drawn();
+            // (the program the view keeps for the part given must be on the canvas first: a compile is not a frame, and the
+            // first program of a part with a faster one is not what the part is drawn by; a loss meanwhile: none)
+            const ok = await v.kept();
             if (losses != before) return { missed : "lost" };
             if (part !== given) return { missed : "superseded" };
             if (!ok) return { missed : "none" };
@@ -343,9 +434,14 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             return v.frameTime( s.width, s.height );
         },
         finished() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
+        keeping() { return view != null && !lost && view.keeping(); },
         losses() { return losses; },
         failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
+    // (a worker started at once: it loads, parses and makes its context while the page's first part is built, not after;
+    // started when first needed, the vase's first picture by rays came about 1 s later than on the page, measured
+    // 2026-12-22 on a recent laptop GPU)
+    if (options.worker != null) make();
     return adapter;
 }

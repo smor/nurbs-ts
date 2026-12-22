@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AUTO_WARM_TRIES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -105,6 +105,11 @@ export interface RaysTarget {
     failure?() : string | null;
     /** Whether the rays are on screen now. */
     drawing?() : boolean;
+    /**
+     * Whether the rays on screen are drawn by the program kept for the part (`RaysAdapter.keeping`): false while a part's
+     * first program draws and its faster one compiles (#650 slice 7b); a drag's values are timed only once it is true.
+     */
+    keeping?() : boolean;
 }
 
 /** What the shelf by rays reads of the editor (#650 slice 6): each piece's looks and built box, as its mesh is dressed. */
@@ -311,7 +316,11 @@ export class RaysFeed {
             this.busy.delete( key );
             // (a first round, dropped: it warms the engine's channel, the plan's caches and the GPU's program)
             if (!(await round())) return;
-            await time.call( this.rays );
+            // (and its frame, asked again while the GPU does not answer: the program's compile for a render target)
+            for (let w = 0; w < AUTO_WARM_TRIES; w++) {
+                const f = await time.call( this.rays );
+                if (!("missed" in f) || f.missed != "timeout") break;
+            }
             let retries = 0;
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const t = performance.now(), hid = pageHides();
@@ -345,7 +354,7 @@ export class RaysFeed {
         const finished = this.rays.finished;
         if (this.view != "auto" || finished == null || performance.now() - this.liveAt > AUTO_LIVE_WINDOW_MS || this.chooser.verdict( key ).kind == "mesh") return;
         void finished.call( this.rays ).then( at => {
-            if (at == null || this.shownKey != key || this.rays.drawing?.() !== true) return;
+            if (at == null || this.shownKey != key || this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return;
             this.chooser.sample( key, at - asked + AUTO_REST_MARGIN_MS, { drag : this.dragNo, measured : false } );
             this.judgedListener();
             this.demoted();
@@ -712,12 +721,13 @@ export class RaysFeed {
             this.measure( part, true );
             // under Auto, this value's latency, from its input to the GPU's end of its picture: one in flight at a time
             const finished = this.rays.finished;
-            if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true) return;
+            // (a value drawn by a part's first program while its faster one compiles is not timed: Auto judges the program kept)
+            if (this.view != "auto" || "unsupported" in part || this.sampling || finished == null || this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return;
             const key = part.key, drag = this.dragNo;
             this.sampling = true;
             void finished.call( this.rays ).then( at => {
                 this.sampling = false;
-                if (at == null) return;
+                if (at == null || this.rays.keeping?.() === false) return;
                 this.chooser.sample( key, at - input, { drag, measured : true } );
                 this.judgedListener();
                 this.demoted();

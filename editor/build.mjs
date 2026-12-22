@@ -7,9 +7,10 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const here = new URL(".", import.meta.url).pathname;
 const common = { alias: PACKAGE_ALIAS, bundle: true, minify: true, write: false, target: "es2020", logLevel: "error" };
 const worker = await build({ ...common, entryPoints: [here + "worker.ts"], format: "iife" });
+const rayWorker = await build({ ...common, entryPoints: [here + "rayWorker.ts"], format: "iife" });
 const main = await build({
   ...common, entryPoints: [here + "main.tsx"], format: "iife", jsx: "automatic", loader: { ".css": "text" },
-  define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text), "process.env.NODE_ENV": '"production"',
+  define: { WORKER_SOURCE: JSON.stringify(worker.outputFiles[0].text), RAY_WORKER_SOURCE: JSON.stringify(rayWorker.outputFiles[0].text), "process.env.NODE_ENV": '"production"',
     START_DOC: JSON.stringify(process.env.EDITOR_START ? readFileSync(process.env.EDITOR_START, "utf8") : "") },
 });
 const js = main.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");

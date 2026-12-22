@@ -91,12 +91,13 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 
 	before(async function () {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-'));
-		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' });
+		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' }, { RAY_WORKER_SOURCE : 'rayWorker.ts' });
 		// (RAYS_GPU=1: the device's own GPU, for tools/exact-view/shelf.cjs --coverage; the gate draws on SwiftShader)
 		browser = await chrome.chrome(process.env.RAYS_GPU === '1' ? ['--enable-gpu'] : undefined);
 		page = await chrome.page(browser, pageUrl);
 		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
-		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
+		// (RAYS_WORKER=1: every spec on the ray view drawn in a worker, as the editor draws it since #650 slice 7b)
+		vectors = await page.value('window.rays.make(' + W + ',' + H + ',' + (process.env.RAYS_WORKER === '1') + ')');
 		vectors.should.be.aboveOrEqual(224);
 		console.log('      the device takes ' + vectors + ' uniform vectors in a fragment shader');
 		device = await page.value('window.rays.renderer()');
@@ -132,6 +133,109 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			g.missed.length.should.equal(0, 'pixels the shader hits and the twin misses (x, y): ' + g.missed.slice(0, 8).join('; '));
 			g.worst.should.be.belowOrEqual(SHADER_GAP, 'the shader\'s float32 first crossing is the twin\'s within ' + SHADER_GAP + ' mm');
 		});
+	});
+
+	// Slice 7b's levers (#650): the leaves a ray's line cannot meet are skipped, a point outside a leaf's box is out of it,
+	// and, in the plan's faster program (`RayPlan.fast`), the roots are solved by a solver written for their degree. None
+	// may change a pixel: the depth, normal, leaf and shaded pictures with them, by the first program and by the faster
+	// one, are the reference plan's (RayPlanOptions.reference, without them), byte for byte, from a
+	// camera framing the plan's box. Booleans of extrusions, cylinders and a revolution, and a revolution alone (the solver
+	// of degree 6, with no culling: one leaf).
+	var LEVERS = [ { name : 'the TV support', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'support' },
+		{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
+		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
+		{ name : 'the pottery\'s krater', file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' } ];
+	LEVERS.forEach(function (part) {
+		it('on ' + part.name + ', the pictures with slice 7b\'s levers are the reference plan\'s, byte for byte @slow', async function () {
+			var tree = new lib.Graph().previewTree(partDoc(part), { output : part.output });
+			var fast = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN }), ref = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN, reference : true });
+			should(fast.unsupported).equal(undefined);
+			should(ref.unsupported).equal(undefined);
+			(tree.leaves.length > 1).should.equal(fast.boxAt != null, 'a plan of several leaves culls');
+			var b = fast.bounds, corners = [];
+			for (var c = 0; c < 8; c++) corners.push(c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]);
+			var cam = cameraFor(corners), shots = async function (plan) {
+				(await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')')).drawn.should.be.true();
+				await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+				var out = {};
+				for (var k of ['depth', 'normal', 'leaf', 'shaded']) out[k] = await image('rays', k);
+				return out;
+			};
+			// (each has a faster program, `fast`, its solver written for its degrees: drawn on its own)
+			fast.fast.should.be.a.String();
+			var r = await shots(ref), covered = 0, programs = [['first', fast]].concat(fast.fast != null ? [['faster', Object.assign({}, fast, { key : fast.key + ' fast', glsl : fast.fast })]] : []);
+			for (var i = 3; i < r.depth.data.length; i += 4) if (r.depth.data[i] > 0) covered++;
+			covered.should.be.above(15000);
+			for (var pr of programs) {
+				var a = await shots(pr[1]), differ = {};
+				['depth', 'normal', 'leaf', 'shaded'].forEach(function (k) {
+					var n = 0;
+					for (var p = 0; p < r[k].data.length; p += 4) if ([0, 1, 2, 3].some(function (q) { return a[k].data[p + q] != r[k].data[p + q]; })) n++;
+					differ[k] = n;
+				});
+				console.log('      ' + part.name + ': ' + covered + ' pixels covered; pixels that differ with the levers, ' + pr[0] + ' program, ' + JSON.stringify(differ));
+				differ.should.eql({ depth : 0, normal : 0, leaf : 0, shaded : 0 });
+			}
+		});
+	});
+
+	// Slice 7b (#650): a plan draws its first program at once, then the view compiles its faster one in the background and
+	// swaps it in. The first picture waits for no other compile; the two pictures are the same bytes; a
+	// frame is timed only on the program kept; and a second open of the plan, after another, draws the kept program at once
+	it('draws a plan\'s first program at once, swaps its faster one in with the same bytes, times frames on the program kept, and opens it again on that program @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), plate = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
+		egg.fast.should.be.a.String();
+		should(plate.fast).equal(undefined);
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		var raw = Object.assign(rawOf(egg), { fast : egg.fast });
+		var u = await page.value('window.rays.upgrade(' + JSON.stringify(raw) + ',' + JSON.stringify(rawOf(plate)) + ',"int raySolve6(")');
+		console.log('      the egg: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.drawnBeforeFast.should.be.true('the first picture is drawn before the faster program is handed to WebGL');
+		u.keepingAtFirst.should.be.false('the first program is not the one kept');
+		u.kept.should.be.true();
+		u.keeping.should.be.true();
+		u.covered.should.be.above(5000);
+		u.differ.should.equal(0, 'the first and the faster program draw the same bytes');
+		u.frame.should.be.a.Number();
+		u.otherDrawn.should.be.true();
+		u.againDrawn.should.be.true();
+		u.keepingAgain.should.be.true('opened again: the program kept, at once');
+		u.againFirst.should.equal(0, 'opened again: no shader of the first program');
+		u.againFast.should.be.belowOrEqual(u.fastShaders, 'opened again: the faster program\'s shaders at most as many as the first open\'s');
+	});
+
+	// the egg's plan with shader texts and a key of its own (a comment): a program an earlier spec compiled is not compiled
+	// again, nor its faster program kept already, which would hide the compile these specs count
+	var freshEgg = function (egg, tag) {
+		var mark = '\n// ' + tag + '\n';
+		return Object.assign(rawOf(egg), { key : egg.key + ' ' + tag, glsl : egg.glsl + mark, fast : egg.fast + mark });
+	};
+	// Slice 7b (#650, review): another tree given while a plan waits to compile its faster program: that faster program is
+	// not compiled while the other tree's first program compiles (the first picture waits for no other compile), nor after
+	it('compiles no faster program of a plan left for another tree while that tree\'s first program compiles @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		var raw = freshEgg(egg, 'superseded'), other = rawOf(cube);
+		var u = await page.value('window.rays.supersededUpgrade(' + JSON.stringify(raw) + ',' + JSON.stringify(other) + ',"int raySolve6(")');
+		console.log('      the egg, then the snub cube: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.otherDrawn.should.be.true();
+		u.otherMs.should.be.above(1500, 'the other tree\'s compile outlasts the rest the faster program waits for (RAY_SWAP_IDLE_MS)');
+		u.during.should.equal(0, 'no shader of the egg\'s faster program while the snub cube\'s first program compiles');
+	});
+
+	// The same, the drag coming back (review of finding 3): the egg, the cube, the egg again before the cube is drawn; the
+	// egg's faster program is still asked and kept once the input rests, not left on the first program for good
+	it('a plan given again before the other tree is drawn still gets its faster program kept @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		var u = await page.value('window.rays.returnedUpgrade(' + JSON.stringify(freshEgg(egg, 'returned')) + ',' + JSON.stringify(rawOf(cube)) + ',"int raySolve6(")');
+		console.log('      the egg, the cube, the egg again: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.kept.should.be.true('the egg\'s faster program is kept');
+		u.keeping.should.be.true();
+		u.fast.should.be.above(0, 'its shaders handed to WebGL');
 	});
 
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
@@ -355,6 +459,18 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		one.glsl.should.containEql('const int RAY_WINDOWS = 1;');
 		var cut = await page.value('window.rays.volume(' + JSON.stringify(one) + ',' + VOLUME_N + ')');
 		should(cut.first).equal(null, 'rays whose crossings outrun the windows give no volume');
+	});
+
+	// Slice 7b (#650): the volume is drawn once the GPU has finished the picture before it. Sent right behind it, a driver
+	// may run the two as one batch, and the picture is seen only once the volume is done too (the vine column in a worker:
+	// a picture's fence and its volume's ended together, 15 to 50 ms late). Its value is the same.
+	it('draws a part\'s volume only once the GPU has finished the picture before it, and measures the same volume @slow', async function () {
+		var plan = stack();
+		var r = await page.value('window.rays.volumeAfterPicture(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ')');
+		should.exist(r.first, 'the device measured a volume');
+		r.after.length.should.be.above(0, 'the volume drawn');
+		r.after.forEach(function (done, i) { done.should.be.true('the volume\'s draw ' + i + ' waited for the picture\'s fence'); });
+		r.again.volume.should.equal(r.first.volume, 'the same rays give the same volume');
 	});
 
 	it('on a plate less a row of 40 slots whose tools stand above it, seen at a grazing angle, no pixel the twin sees the part in shows the background, and the shader\'s point past a full list is the twin\'s @slow', async function () {

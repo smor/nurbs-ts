@@ -1,5 +1,5 @@
 import { Fdlibm } from "../core/Fdlibm.js";
-import { RAY_DATA_WIDTH, RAY_HAIR_ABS, RAY_HAIR_REL, RAY_ISLAND_PAD, RAY_ISLAND_PAD_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
+import { RAY_CULL_PAD_REL, RAY_DATA_WIDTH, RAY_HAIR_ABS, RAY_HAIR_REL, RAY_ISLAND_PAD, RAY_ISLAND_PAD_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
 import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
 import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
 import { CanonicalRevolution } from "./CanonicalRevolution.js";
@@ -58,6 +58,21 @@ export interface RayPlan {
     texture? : boolean,
     /** With `texture`: the texels a row of the texture holds (`RAY_DATA_WIDTH`), which the GLSL reads it by. */
     dataWidth? : number,
+    /**
+     * Where the leaves' culling boxes start in `values`, in vec4 (#650 slice 7b): two vec4 a leaf (its min and its max,
+     * each with a 0), the leaf's control-point box placed and grown (`RAY_CULL_PAD_REL`). The shader skips a leaf whose box
+     * the ray's line misses and takes a point outside a leaf's box as out of it (in its `fast` program). Undefined when it does not cull:
+     * a plan of one leaf, a `reference` plan, or a plan whose boxes would pass `maxVectors`.
+     */
+    boxAt? : number,
+    /**
+     * The same plan's faster program, with slice 7b's levers (#650): the leaves culled by their boxes (`boxAt`) and the
+     * root solver written for each degree its shapes solve (`RayRoots.glslFor`: a region's cubics, a revolution's
+     * sextics). It draws faster but compiles longer; `glsl` is the reference program (`reference`), which reads the same
+     * numbers. The view draws `glsl` first, compiles this in the background and swaps it in: the same pictures, byte for
+     * byte. Undefined where there is neither a leaf to cull nor a polynomial to solve, and for a `reference` plan.
+     */
+    fast? : string,
     unsupported? : undefined,
 }
 
@@ -89,6 +104,12 @@ export interface RayPlanOptions {
      * unchanged by an edit); computed here when left out.
      */
     leafBoxes? : ReadonlyArray<RayBounds | null>;
+    /**
+     * Write the program without slice 7b's speed levers (#650): every leaf gathered along every ray and judged at every
+     * point, and the generic root solver. The tests hold the fast program's pictures to it, byte for byte; the drawing
+     * never asks it.
+     */
+    reference? : boolean;
 }
 
 /** The nearest point of a part on a ray (`RayPlans.trace`): its distance, its leaf, the leaf's face and its outward normal (unit length, model frame). */
@@ -374,6 +395,10 @@ function faceNames( leaf : ModelPreviewLeaf ) : Array<string> {
     }
 }
 
+// the shapes' code of a plan, by its kinds (in order) and the degrees its solver writes out (`plan`): a few dozen entries at
+// most, one per set of kinds met
+const SHAPES_KEPT = new Map<string, string>();
+
 /**
  * The ray plan of a preview tree (`Model.previewTree`), or why there is none: the tree's own reason, or that it needs
  * more uniforms than the drawing has (`maxVectors`).
@@ -402,9 +427,15 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const vectors = (rows.length + values.length) / 4, max = options.maxVectors ?? MAX_VECTORS;
     const texture = vectors > max && options.dataTexture === true;
     if (vectors > max && !texture) return { unsupported : `the part has too many operands to be drawn by rays (${String( tree.leaves.length )} operands need ${String( vectors )} uniform vectors, the limit is ${String( max )})` };
+    // the leaves' boxes for culling (slice 7b), after the islands' boxes: not for one leaf (nothing to skip), nor for the
+    // reference program, nor where they would pass the uniforms (the plan is then written without culling, not refused)
+    const n = tree.leaves.length, reference = options.reference === true;
+    const cull = !reference && n > 1 && (texture || vectors + 2 * n <= max);
+    const boxAt = values.length / 4;
+    if (cull) for (const l of tree.leaves) { const b = leafBox( l ); values.push( b.min[0], b.min[1], b.min[2], 0, b.max[0], b.max[1], b.max[2], 0 ); }
     const windows = Math.max( 1, Math.min( RAY_MAX_WINDOWS, Math.ceil( hits / (RAY_MAX_HITS / 2) ) ) );
     hits = Math.min( hits, RAY_MAX_HITS );
-    const n = tree.leaves.length, N = String( n ), expr = PreviewPlans.expression( tree.form );
+    const N = String( n ), expr = PreviewPlans.expression( tree.form );
     const used = [...new Set( kinds )];
     const head = `uniform vec4 uPreviewRows[${String( rows.length / 4 )}];\nuniform vec4 uPreviewValues[${String( values.length / 4 )}];\n`
         + `const int RAY_LEAVES = ${N};\nconst int RAY_HITS = ${String( Math.max( 1, hits ) )};\nconst int RAY_WINDOWS = ${String( windows )};\n`
@@ -412,28 +443,49 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
         + `const float RAY_UNBOUNDED = ${glslFloat( RAY_UNBOUNDED )};\nconst float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
         + `const int RAY_KIND[${N}] = int[${N}]( ${kinds.map( k => String( KIND[k] ) ).join( ", " )} );\n`
         + `const int RAY_AT[${N}] = int[${N}]( ${offsets.map( String ).join( ", " )} );\n`;
+    const culled = `const float RAY_ISLAND_PAD_REL = ${glslFloat( RAY_ISLAND_PAD_REL )};\nconst int RAY_BOX_AT = ${String( boxAt )};\n`;
     // each kind's membership and crossings written once and called from one place, a switch on the leaf's kind (a call per
     // leaf would have the compiler copy a kind's whole code at each); only the kinds the tree has
-    const memberOf = "bool rayMember( int j, vec3 p ) {\n    vec3 q = previewLocal( j, p );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
+    // (`c`: with the leaves' culling, the faster program's)
+    const memberOf = ( c : boolean ) => (c ? CULL_GLSL : "") + "bool rayMember( int j, vec3 p ) {\n" + (c ? "    if (!rayLeafHolds( j, p )) return false;\n" : "")
+        + "    vec3 q = previewLocal( j, p );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
         + used.map( k => `    if (k == ${String( KIND[k] )}) return ${MEMBER[k]}( q, at );` ).join( "\n" ) + "\n    return false;\n}\n";
-    const member = islands == null ? memberOf + `bool rayInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = rayMember( j, p );\n    return ${expr};\n}\n`
+    const member = ( c : boolean ) => islands == null ? memberOf( c ) + `bool rayInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = rayMember( j, p );\n    return ${expr};\n}\n`
         // a shelf: a point is judged by the leaves of the island being traced alone (gIsland); the others' are false, as a
         // point of an island's box lies in no other island's leaves
-        : islandHead( islands, islandAt, n ) + memberOf
+        : islandHead( islands, islandAt, n ) + memberOf( c )
           + `bool rayInside( vec3 p ) {\n    bool x[${N}];\n    for (int j = 0; j < ${N}; j++) x[j] = false;\n`
           + "    for (int k = RAY_ISLAND_START[gIsland]; k < RAY_ISLAND_START[gIsland + 1]; k++) { int j = RAY_ISLAND_LEAF[k]; x[j] = rayMember( j, p ); }\n"
           + `    return ${expr};\n}\n`;
-    const hit = "void rayHit( int j, vec3 o, vec3 d ) {\n    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
+    const hit = ( c : boolean ) => "void rayHit( int j, vec3 o, vec3 d ) {\n" + (c ? "    if (!rayLeafMet( j, o, d )) return;\n" : "") + "    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    int k = RAY_KIND[j], at = RAY_AT[j];\n"
         + used.map( k => `    if (k == ${String( KIND[k] )}) { ${HIT[k]} return; }` ).join( "\n" ) + "\n}\n";
     const traced = islands == null ? TRACE_GLSL : TRACE_GLSL.slice( 0, TRACE_GLSL.indexOf( "void rayTrace(" ) ) + ISLAND_TRACE_GLSL;
-    const trace = traced.replace( "void raySort(", `${hit}void raySort(` );
-    const shapes = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
-    const own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
-    const glsl = head + PreviewPlans.GLSL + own + member + trace;
-    const key = `rays ${keys.join( "," )} ${expr}` + (islands == null ? "" : ` islands ${islands.map( g => g.leaves.join( "," ) ).join( ";" )}`) + (texture ? " texture" : "");
+    const trace = ( c : boolean ) => traced.replace( "void raySort(", `${hit( c )}void raySort(` );
+    // slice 7b's levers, in the plan's `fast` program: the leaves culled, and the root solver written for its degree
+    // (`RayRoots.glslFor`: the shapes' calls of the generic one go to it). Both make a program that draws faster and
+    // compiles longer (culling 2 to 9 % more on a recent laptop GPU, the solver up to twice as long), so the first program
+    // is the reference one, which the view draws at once; it compiles `fast` in the background and swaps it in
+    const generic = [...new Set( used.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" ), degrees = reference ? [] : [3, 6].filter( m => generic.includes( `raySolve( ${String( m )}, ` ) );
+    // (kept by the kinds and degrees: a drag plans each value, and its shapes' code is the same at each)
+    const shapesFor = ( ds : ReadonlyArray<number> ) : string => {
+        const k = `${used.join( "," )} ${ds.join( "," )}`, known = SHAPES_KEPT.get( k );
+        if (known != null) return known;
+        const out = ds.length == 0 ? generic : ds.reduce( ( g, m ) => g.split( `raySolve( ${String( m )}, ` ).join( `raySolve${String( m )}( ` ), generic )
+            .replace( RayRoots.GLSL, RayRoots.GLSL + ds.map( RayRoots.glslFor ).join( "" ) );
+        SHAPES_KEPT.set( k, out );
+        return out;
+    };
+    const programOf = ( ds : ReadonlyArray<number>, c : boolean ) : string => {
+        const shapes = shapesFor( ds ), own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
+        const g = head + (c ? culled : "") + PreviewPlans.GLSL + own + member( c ) + trace( c );
+        return texture ? textured( g, rows.length / 4 ) : g;
+    };
+    const glsl = programOf( [], false ), fast = cull || degrees.length > 0 ? programOf( degrees, cull ) : null;
+    const key = `rays ${keys.join( "," )} ${expr}` + (islands == null ? "" : ` islands ${islands.map( g => g.leaves.join( "," ) ).join( ";" )}`) + (texture ? " texture" : "")
+        + (reference ? " reference" : cull ? " cull" : "");
     const faces = tree.leaves.map( faceNames );
-    const plain = { key, glsl : texture ? textured( glsl, rows.length / 4 ) : glsl, rows : new Float32Array( rows ), values : new Float32Array( values ),
-                    kinds, offsets, form : tree.form, hits, windows, faces, facesKey : JSON.stringify( faces ) };
+    const plain = { key, glsl, rows : new Float32Array( rows ), values : new Float32Array( values ),
+                    kinds, offsets, form : tree.form, hits, windows, faces, facesKey : JSON.stringify( faces ), ...(cull ? { boxAt } : {}), ...(fast != null ? { fast } : {}) };
     if (islands == null) return { ...plain, bounds : bounds( tree ) };
     // (a shelf's volume grid spans every island; each piece's its own island's box)
     const all = islands.reduce<RayBounds | null>( ( b, g ) => b == null ? { min : [...g.box.min], max : [...g.box.max] } : join( b, g.box ), null );
@@ -545,6 +597,46 @@ return total;
 }
 #endif
 `;
+
+/**
+ * The culling of a plan's leaves (#650 slice 7b), in GLSL ES 3.00: each leaf's box (`leafBox`, two vec4 from
+ * `RAY_BOX_AT`). `rayLeafMet` says whether the ray's line meets leaf j's box (the slabs of T. L. Kay and J. T. Kajiya,
+ * "Ray tracing complex scenes", SIGGRAPH 1986), its box grown by float32's step at the ray's origin; a component of d too
+ * small to divide by leaves its slab unbounded, so that culling is only ever too cautious (A. Williams et al., "An
+ * efficient and robust ray-box intersection algorithm", JGT 10(1), 2005, handle the same case). `rayLeafHolds` says
+ * whether a point is in leaf j's box, grown by float32's step at the point. A leaf whose box the line misses has no
+ * crossing with it, and a point outside its box is out of it (every membership is exact, with no tolerance of its own):
+ * S. D. Roth's box enclosures ("Ray casting for modeling solids", CGIP 18(2), 1982). Only the line's miss culls: not a box
+ * behind the eye nor one before a window's start, as a crossing's t is found to `RAY_HAIR_REL` of the distance only.
+ */
+const CULL_GLSL = `
+bool rayLeafMet( int j, vec3 o, vec3 d ) {
+vec3 mn = uPreviewValues[RAY_BOX_AT + 2 * j].xyz, mx = uPreviewValues[RAY_BOX_AT + 2 * j + 1].xyz;
+float e = RAY_ISLAND_PAD_REL * max( max( abs( o.x ), abs( o.y ) ), abs( o.z ) ), a = -RAY_UNBOUNDED, b = RAY_UNBOUNDED;
+for (int c = 0; c < 3; c++) {
+    if (!(abs( d[c] ) > RAY_PARALLEL)) continue;
+    float t0 = (mn[c] - e - o[c]) / d[c], t1 = (mx[c] + e - o[c]) / d[c];
+    a = max( a, min( t0, t1 ) ); b = min( b, max( t0, t1 ) );
+}
+return a <= b;
+}
+bool rayLeafHolds( int j, vec3 p ) {
+float e = RAY_ISLAND_PAD_REL * max( max( abs( p.x ), abs( p.y ) ), abs( p.z ) );
+return all( greaterThanEqual( p, uPreviewValues[RAY_BOX_AT + 2 * j].xyz - e ) ) && all( lessThanEqual( p, uPreviewValues[RAY_BOX_AT + 2 * j + 1].xyz + e ) );
+}
+`;
+
+/**
+ * A leaf's box for culling (#650 slice 7b): its control-point box placed by its matrix (`bounds`'s), grown by
+ * `RAY_CULL_PAD_REL` of its diagonal and by the islands' pad. Never smaller than the leaf's solid; 0.025 ms for the TV
+ * stand's 16 leaves, where their exact boxes (`leafBoxes`) take 2 ms, which a drag would pay on every value.
+ */
+function leafBox( l : ModelPreviewLeaf ) : RayBounds {
+    const b = placedHull( l );
+    const pad = RAY_CULL_PAD_REL * Fdlibm.hypot( b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2] )
+        + RAY_ISLAND_PAD + RAY_ISLAND_PAD_REL * Math.max( ...b.min.map( Math.abs ), ...b.max.map( Math.abs ) );
+    return { min : b.min.map( v => v - pad ) as Triple, max : b.max.map( v => v + pad ) as Triple };
+}
 
 /**
  * A plan's GLSL with its numbers read from a texture (`RayPlan.texture`): each read of the two uniform arrays,
@@ -661,6 +753,16 @@ function shapeBounds( s : CanonicalShape ) : RayBounds {
     }
 }
 
+// a leaf's control-point box placed by its matrix (its eight corners)
+function placedHull( l : ModelPreviewLeaf ) : RayBounds {
+    const b = shapeBounds( l.shape ), m = l.matrix, corners : Array<Triple> = [];
+    for (let c = 0; c < 8; c++) {
+        const p : Triple = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
+        corners.push( m.map( row => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] ) as Triple );
+    }
+    return boxOf( corners );
+}
+
 /**
  * A box that holds the part, from its preview tree alone (no mesh, no solid): each leaf's box placed by its matrix (its
  * eight corners), then combined as the expression combines the leaves: a union's boxes joined, an intersection's crossed,
@@ -669,14 +771,7 @@ function shapeBounds( s : CanonicalShape ) : RayBounds {
  */
 function bounds( tree : ModelPreview ) : RayBounds | null {
     if (tree.unsupported != null) return null;
-    const leaf = ( j : number ) : RayBounds => {
-        const l = at( tree.leaves, j ), b = shapeBounds( l.shape ), m = l.matrix, corners : Array<Triple> = [];
-        for (let c = 0; c < 8; c++) {
-            const p : Triple = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
-            corners.push( m.map( row => row[0] * p[0] + row[1] * p[1] + row[2] * p[2] + row[3] ) as Triple );
-        }
-        return boxOf( corners );
-    };
+    const leaf = ( j : number ) : RayBounds => placedHull( at( tree.leaves, j ) );
     const of = ( f : CanonicalForm ) : RayBounds | null => {
         if (typeof f == "number") return leaf( f );
         const bs = (f.op == "difference" ? f.of.slice( 0, 1 ) : f.of).map( of );

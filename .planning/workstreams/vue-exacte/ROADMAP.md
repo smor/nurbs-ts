@@ -26,6 +26,8 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 - [ ] **Phase 6: Shelf by rays** (built, awaiting review) - every output in one tree, exact boxes, a volume per part
 - [ ] **Phase 7: Auto by default** - a mesh only for export, printing and the verdict; the spike's waivers removed
 - [ ] **Phase 7b: Fast Booleans** - Booleans of several operands meet the 35 ms bar; 96 or more of the 97 menu outputs by rays under Auto
+- [ ] **Phase 7c: One program for every part** - one generic program reads the part from a data texture, compiled once and kept in the browser's shader cache: no first picture waits on a compile; the specialised program takes over for drags
+- [ ] **Phase 7d: Previews over the rays** - points, curves, meshes, surfaces and planes a document previews, drawn over the ray picture and hidden by its depth; Auto no longer keeps the mesh for previews
 - [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
 
 ## Phase Details
@@ -126,10 +128,33 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 **Depends on**: Phase 7
 **Requirements**: XV-32, XV-33
 **Success Criteria** (what must be TRUE):
-  1. Under Auto, `tools/exact-view/auto.cjs` counts 96 or more of the 97 menu outputs drawn by rays on a recent laptop GPU (10 of 97 when slice 7 landed).
+  1. Under Auto, `tools/exact-view/auto.cjs` counts 96 or more of the 97 menu outputs drawn by rays on a recent laptop GPU (10 of 97 when slice 7 landed). The 97th, Helix frames, keeps the mesh for its previewed values, not for its frame: phase 7d draws it.
   2. No part is slower: every part's latency, from a slider's input to the new picture, is at most what it was before (`latency.cjs`, before and after alternated).
   3. The GPU frame of a Boolean of several operands at the drag's ratio meets the bar (07-SUMMARY, "Where the Booleans' time goes": the frame is 41 to 123 ms of the misses' time; the tree, the round trip and the plan are under 2 ms).
   4. The levers, by what the breakdown says they could win: cull per tile the leaves a ray cannot meet (most of the 507 parts' and the façade's frame); stop a ray once the Boolean's answer is settled (the assemblage's 34 windows); draw the drag's frames at a lower ratio (the frame divided by the ratio's square, a softer picture while dragging); then the volume pass, 5 to 11 ms a value, the next cost.
+**Plans:** 1 plan (`phases/07b-fast-booleans/`): 07b-01, leaves culled per ray and the root solver written for its degree (a revolution's in a second program swapped in after the first picture, D-08)
+
+### Phase 7c: One program for every part
+**Goal**: One generic program reads the part from a data texture (the tree, the leaves' kinds and their numbers). It compiles once and is kept in the browser's shader cache, so every part's first picture by rays waits on no compile. The part's specialised program compiles in the background and takes over for drags, with the same picture, and no drag is slower. Added by the owner on 2026-12-21 (recorded in #650), right after 7b. Phase 7b's background swap (a revolution's first program, then its faster one, `RayView.kept`, 07b-CONTEXT D-08) is its seed.
+**Issue:** #650, slice 7c
+**Depends on**: Phase 7b
+**Requirements**: XV-37, XV-38
+**Success Criteria** (what must be TRUE):
+  1. No shader compile between opening any menu output and its first picture by rays, measured cold (a fresh browser profile, after the generic program's one compile) and warm.
+  2. The generic program's pictures are the specialised program's, byte for byte (a picture test per shape kind and on the shelf), and the swap between them shows nothing.
+  3. No drag is slower: drags run on the specialised program once it is in, and Auto judges a part on the program it keeps (`latency.cjs` before and after, alternated).
+  4. A second ray worker (the owner's decision of 2026-12-22, recorded in #650): a program's first draw, which compiles it and holds its context's thread (up to about 6 s on a recent laptop GPU with an empty shader cache), runs in a second worker on a hidden canvas of its own; once drawn, the page shows that canvas at a frame boundary, the pictures byte for byte the same, and drags go to it. On a fresh shader cache, a value dragged while the faster program's first draw runs is drawn as soon as one dragged after it (slice 7b's limit). In one worker this cannot work: a second context's first draw held the worker's thread 5.8 s (measured 2026-12-22). Looks, SVG motifs, data textures and the shelf are set up in each worker's context, and a lost context comes back in both.
+**Plans:** not planned
+
+### Phase 7d: Previews over the rays
+**Goal**: The ray view shows everything a document can preview beside its solids (points, curves, meshes, surfaces, planes), drawn over the ray picture and hidden exactly by its per-pixel depth, so that Auto no longer falls back to the mesh for previewed values. Added by the owner on 2026-12-21 (recorded in #650), after 7c and before 8.
+**Issue:** #650, slice 7d
+**Depends on**: Phase 7c
+**Requirements**: XV-35, XV-36
+**Success Criteria** (what must be TRUE):
+  1. Under Auto, `tools/exact-view/auto.cjs` counts Helix frames drawn by rays on a recent laptop GPU (the 97th output, kept on the mesh for its previewed values until now): 97 of 97 with phase 7b's 96.
+  2. A picture test shows a point and a curve hidden behind a solid drawn by rays: the pixels where the solid's ray depth is nearer show the solid, the others the preview, from the ray picture's own depth, not from a mesh's.
+  3. Every kind a document previews (points, curves, meshes, surfaces, planes) is drawn over the rays, each with a picture test; no part is slower (`latency.cjs` before and after, alternated).
 **Plans:** not planned
 
 ### Phase 8: Generic counting
@@ -154,5 +179,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 5. Looks by rays | 0/0 | Not planned | - |
 | 6. Shelf by rays | 0/0 | Not planned | - |
 | 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
-| 7b. Fast Booleans | 0/0 | Not planned | - |
+| 7b. Fast Booleans | 1/1 | Built, not landed: 23 of 97 by rays (the shelf and Helix open); the rays in a worker; drags faster on every part | - |
+| 7c. One program for every part | 0/0 | Not planned | - |
+| 7d. Previews over the rays | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |

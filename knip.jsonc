@@ -11,6 +11,8 @@
         // outDir and rootDir; tsconfig.json has neither since it reads the packages' sources (#351), the build's has them
         "src/index.ts",
         "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
+        // the editor's ray worker, bundled on its own by editor/build.mjs and dev.mjs (#650)
+        "editor/rayWorker.ts",
         "editor/{auto,autoView,components,history,meshes,previews,rays,sample,shelf,storage,values,wires}.ts",
         "editor/controls/math.ts",
         "{editor,viewer,playground}/build.mjs",
