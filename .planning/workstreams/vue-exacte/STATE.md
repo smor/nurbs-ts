@@ -40,6 +40,13 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
+## Phase 7b built (2026-12-22)
+
+Built on `claude/650-fast-booleans`, not pushed, gate not run (`phases/07b-fast-booleans/07b-SUMMARY.md`). The rays draw
+in a worker (the owner's decision of 2026-12-22, D-09): the page's stall at a first picture fell from 3.7-7.6 s to
+0.2-0.7 s. Under Auto, 23 of 97 outputs by rays: all but Helix frames (7d) and the pottery shelf (61-62 ms, its round
+trip now the cost, not its frame). The 96 is not met; open.
+
 ## Phase 7b (2026-12-21)
 
 Phase 7b is planned (`phases/07b-fast-booleans/`) and building on `claude/650-fast-booleans`: leaves culled per ray by

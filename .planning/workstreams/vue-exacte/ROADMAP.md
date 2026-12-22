@@ -178,7 +178,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 5. Looks by rays | 0/0 | Not planned | - |
 | 6. Shelf by rays | 0/0 | Not planned | - |
 | 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
-| 7b. Fast Booleans | 0/1 | Planned (`phases/07b-fast-booleans/`), building on `claude/650-fast-booleans` | - |
+| 7b. Fast Booleans | 1/1 | Built, not landed: 23 of 97 by rays (the shelf open); the rays in a worker | - |
 | 7c. One program for every part | 0/0 | Not planned | - |
 | 7d. Previews over the rays | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |
