@@ -36,7 +36,7 @@ var trees = function () {
 	return f;
 };
 // (each document's trees are made once: a probe's time is the stand-ins', not the speed of the machine the test runs on;
-// the 40 to 60 ms the batten bracket's take on a slow one are over AUTO_BAR_MS, and the shelf went to the mesh, #705)
+// the 40 to 100 ms the batten bracket's take on a slow one are over AUTO_BAR_MS, and the shelf went to the mesh, #705)
 var shelfTrees = function () {
 	var made = new Map();
 	return function (doc) {
