@@ -466,6 +466,15 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		var next = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
 		(next.workers[1].pictures - after1).should.be.aboveOrEqual(values, 'the new front drew every value');
 		(next.workers[0].pictures - after0).should.equal(0, 'the old front drew none');
+		// a lost context in either worker (here the back one, which is not on screen) shows the mesh; once it is back, the
+		// rays are drawn again, by the front
+		await p.value('window.ra.workerOne(0, "lose")');
+		var lost = await p.value('window.ra.state()');
+		lost.drawing.should.be.false('the mesh while the back worker\'s context is lost');
+		lost.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await p.value('window.ra.workerOne(0, "restore")');
+		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('drawn again once its context is back');
+		(await p.value('window.ra.state()')).canvases.should.equal(1);
 		await p.close();
 	});
 

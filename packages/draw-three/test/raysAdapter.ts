@@ -253,6 +253,13 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
             workers : probes.map( p => ({ marked : markers.map( ( _, k ) => p.sources.filter( x => x[k] === true ).length ),
                 pictures : p.events.filter( e => e === "draw" ).length - p.targets.length }) ) };
     },
+    // one worker's context lost or given back (`index`: in the order made), resolved once the adapter has heard
+    async workerOne( index : number, t : "lose" | "restore" ) {
+        workers[index]?.postMessage( { t } );
+        const t0 = performance.now(), dropped = () => rays!.fallback()?.includes( "dropped" ) === true;
+        while ((t == "lose" ? !dropped() : dropped()) && performance.now() - t0 < 5000) await new Promise( r => setTimeout( r, 10 ) );
+        await frames();
+    },
     // a worker's compiles held for `ms` (the specs' stand-in for a GPU that is still compiling: rayWorker.ts `hold`)
     hold( index : number, ms : number ) { workers[index]?.postMessage( { t : "hold", ms } ); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted
