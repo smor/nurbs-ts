@@ -8,7 +8,9 @@
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
 import { createWorkerRayView, workerCanvasSupported } from "./RayViewWorker.js";
 import type { WorkerRayView } from "./RayViewWorker.js";
-import type { RayBox, RayData, RayPick, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
+import { createRayViewPair } from "./RayViewPair.js";
+import type { RayViewPair } from "./RayViewPair.js";
+import type { RayBox, RayData, RayGeneric, RayPick, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
 import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
@@ -52,6 +54,18 @@ export interface RaysOptions {
      * from a worker (`workerCanvasSupported`) or the worker gets no WebGL 2, the rays draw on the page.
      */
     worker? : () => Worker;
+    /**
+     * Whether the rays draw in two workers (#650 slice 7c, the owner's decision of 2026-12-22; true when left out): a
+     * program's first draw, which holds its worker's thread, runs in the one not on screen (`createRayViewPair`). Where the
+     * second worker cannot be made or cannot draw, one worker draws alone.
+     */
+    pair? : boolean;
+    /**
+     * The generic program (nurbs-ts `RayPlans.GENERIC` and `GENERIC_WIDTH`, #650 slice 7c): compiled once when the view is
+     * made, it draws every part's first picture with no compile, the part's own program taking over. Left out, each
+     * part's first picture waits for its own program, as in slice 7b.
+     */
+    generic? : RayGeneric | null;
 }
 
 /** The Rays adapter: a view adapter, and what the editor tells it. */
@@ -157,6 +171,10 @@ export function softwareRenderer( existing : HTMLCanvasElement | null = null ) :
  */
 export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
     let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
+    // two workers' view (#650 slice 7c): its canvas on screen changes when they change roles, and its other canvas
+    let pair : RayViewPair | null = null, spare : HTMLCanvasElement | null = null;
+    // the canvas the rays show on now
+    const surface = () : HTMLCanvasElement | null => pair?.front() ?? canvas;
     // (disposed: the context let go on dispose is not a loss to tell, and no view is made again)
     let active = false, visible = false, lost = false, disposed = false, losses = 0;
     // the colours a view made later starts with (the theme may change before)
@@ -173,7 +191,8 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     const setVisible = ( v : boolean ) => {
         if (v == visible) return;
         visible = v;
-        if (canvas != null) canvas.style.display = v ? "block" : "none";
+        const c = surface();
+        if (c != null) c.style.display = v ? "block" : "none";
         options.onChange();
     };
     // the context lost: the mesh shows at once, a picture being finished is never shown (`asked`), and the editor is told
@@ -184,7 +203,8 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         losses++;
         asked++;
         visible = false;
-        if (canvas != null) canvas.style.display = "none";
+        const c = surface();
+        if (c != null) c.style.display = "none";
         options.onChange();
     };
     // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas is
@@ -206,6 +226,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         return c;
     };
     const viewOptions = () => ({ maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
+        ...(options.generic != null ? { generic : options.generic } : {}),
         ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } });
     // a view made: dressed as the adapter was told
     const dressed = ( v : RayView ) => { v.looks( dress.looks, dress.box, dress.leafBoxes ); v.shading( shade ); };
@@ -242,24 +263,29 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             toPage();
             return view;
         }
-        const c = canvasFor();
-        const v = createWorkerRayView( c, viewOptions(), w );
+        // the second worker (#650 slice 7c, D-05): none made, the first draws alone
+        let w2 : Worker | null = null;
+        if (options.pair !== false) {
+            try { w2 = make(); } catch (e) { console.warn( `nurbs-ts rays: no second worker could be made, one draws alone: ${e instanceof Error ? e.message : String( e )}` ); }
+        }
+        const c = canvasFor(), c2 = w2 != null ? canvasFor() : null;
+        const two = w2 != null && c2 != null ? createRayViewPair( [c, c2], viewOptions(), [w, w2] ) : null;
+        const v : WorkerRayView = two ?? createWorkerRayView( c, viewOptions(), w );
+        const letGo = () => { v.dispose(); c.remove(); c2?.remove(); };
         v.onContext( contextLost, contextRestored );
         v.onBroken( () => {
             if (disposed || view !== v) return;
-            view = null; canvas = null; visible = false; asked++;
-            v.dispose();
-            c.remove();
+            view = null; canvas = null; pair = null; spare = null; visible = false; asked++;
+            letGo();
             toPage();
         } );
         starting = true;
         void v.ready.then( ok => {
             starting = false;
-            // (disposed meanwhile: the worker, its context and its canvas let go)
-            if (disposed) { v.dispose(); c.remove(); return; }
-            if (ok) { view = v; canvas = c; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
-            v.dispose();
-            c.remove();
+            // (disposed meanwhile: the workers, their contexts and their canvases let go)
+            if (disposed) { letGo(); return; }
+            if (ok) { view = v; canvas = c; pair = two; spare = c2; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
+            letGo();
             toPage();
         } );
         return null;
@@ -277,8 +303,12 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
         v.update( given );
         if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
-        // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
-        setVisible( false );
+        // another tree: its program compiles in the background, the mesh stays on screen until it is drawn; with the generic
+        // program (#650 slice 7c), which draws it with no compile, the picture before stays a frame, and gives way to the
+        // mesh only if the new one is not drawn by then (the generic program not compiled yet: a fresh start)
+        const quick = options.generic != null && given.code != null;
+        if (quick) requestAnimationFrame( () => { if (n == asked && !v.current() && visible) { setVisible( false ); options.onChange(); } } );
+        else setVisible( false );
         options.onChange();
         void v.drawn().then( ok => {
             if (n != asked || !active || lost) return;
@@ -341,8 +371,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         project : at => draw.project( at ),
         size : () => draw.size(),
         pick( x, y ) : DrawPick | null {
-            if (view == null || canvas == null || !visible) return draw.pick( x, y );
-            const r = canvas.getBoundingClientRect(), cx = x - r.left, cy = y - r.top;
+            const shownOn = surface();
+            if (view == null || shownOn == null || !visible) return draw.pick( x, y );
+            const r = shownOn.getBoundingClientRect(), cx = x - r.left, cy = y - r.top;
             // (drawn in a worker, the rays' answer comes later: until it has, the mesh answers, which names the same face
             // off the outline, and the face is lit once the rays' answer comes, if this pick is still the latest)
             const w = view as Partial<WorkerRayView>;
@@ -437,7 +468,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         keeping() { return view != null && !lost && view.keeping(); },
         losses() { return losses; },
         failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
-        dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
+        dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); spare?.remove(); view = null; canvas = null; pair = null; spare = null; },
     };
     // (a worker started at once: it loads, parses and makes its context while the page's first part is built, not after;
     // started when first needed, the vase's first picture by rays came about 1 s later than on the page, measured

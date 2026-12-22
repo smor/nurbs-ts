@@ -28,10 +28,11 @@ type Where = "page" | "worker" | "failing" | "no-offscreen" | "throwing" | "brea
 // the longest a worker may take to make its view (or say it cannot) on SwiftShader, in ms
 const WORKER_READY_MS = 20000;
 let where : Where = "page", worker : Worker | null = null;
-// whether the worker made was terminated
-let terminated = false;
+// every worker made (two since #650 slice 7c: the rays draw in a pair), and how many were terminated
+const workers : Array<Worker> = [];
+let terminatedCount = 0;
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number; code? : Array<number>; fast? : string }
 
 const host = document.getElementById( "host" )!;
 let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
@@ -40,6 +41,11 @@ let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
 // lost context answers)
 let shownLost = false, fence : "real" | "hold" | "fail" = "real", held = 0;
 const raysCanvas = () => host.querySelector<HTMLCanvasElement>( "canvas.rays-view" );
+// the rays' canvases by the order they were first seen (`pair`), and the probes asked of the workers
+const order = new Map<HTMLCanvasElement, number>(), made : Array<HTMLCanvasElement> = [];
+let probes0 = 0;
+// (each canvas the adapter puts in the host, in the order it is made)
+new MutationObserver( records => { for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLCanvasElement && (n.className == "rays-view" || n.className == "rays-back")) made.push( n ); } ).observe( host, { childList : true } );
 // whether a canvas was handed to a worker (asking it for a context then throws)
 const raysContextless = ( c : HTMLCanvasElement ) => { try { c.getContext( "webgl2" ); return false; } catch { return true; } };
 
@@ -74,25 +80,28 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
 
 (window as unknown as { ra : unknown }).ra = {
     // the drawing and the adapter, active; how many uniform vectors a plan may take (null: never drawn here)
-    make( software : string | null, how : Where = "page" ) {
+    // (`generic`: the generic program the adapter is made with, #650 slice 7c; none by default)
+    make( software : string | null, how : Where = "page", generic : { glsl : string, width : number } | null = null ) {
         where = how;
         if (how == "no-offscreen") delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
         const source = how == "failing" ? FAILING_WORKER : how == "throwing" ? THROWING_WORKER : how == "breaking" ? BREAKING_WORKER + RAY_WORKER_SOURCE : RAY_WORKER_SOURCE;
         const made = how == "page" ? {} : { worker : () => {
             if (how == "unmakeable") throw new Error( "this worker cannot be made" );
-            worker = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) );
-            const end = worker.terminate.bind( worker );
-            worker.terminate = () => { terminated = true; end(); };
-            return worker;
+            const w = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) );
+            worker = w;
+            workers.push( w );
+            const end = w.terminate.bind( w );
+            w.terminate = () => { terminatedCount++; end(); };
+            return w;
         } };
         draw = createDrawing( host, { maxPixelRatio : 1, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
-        rays = raysAdapter( draw, host, { software : () => software, ...made, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
+        rays = raysAdapter( draw, host, { software : () => software, ...made, ...(generic != null ? { generic } : {}), maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
         rays.activate( true );
         return rays.maxVectors();
     },
     // `make`, then, with a worker, waits until its view is made (or the page's stands in for it): its uniform vectors
-    async made( software : string | null, how : Where = "page" ) {
-        const max = this.make( software, how );
+    async made( software : string | null, how : Where = "page", generic : { glsl : string, width : number } | null = null ) {
+        const max = this.make( software, how, generic );
         if (how == "page" || software != null) return max;
         const t0 = performance.now();
         while (rays!.maxVectors() == null && performance.now() - t0 < WORKER_READY_MS) await new Promise( r => setTimeout( r, 20 ) );
@@ -109,7 +118,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     // a plan, or why there is none, given to the adapter as the editor gives it; what it shows at once
     show( raw : RawRays | { unsupported : string } ) {
         rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, ...(raw.pieces != null ? { pieces : raw.pieces } : {}),
-            ...(raw.texture === true && raw.dataWidth != null ? { texture : true, dataWidth : raw.dataWidth } : {}) } );
+            ...(raw.texture === true && raw.dataWidth != null ? { texture : true, dataWidth : raw.dataWidth } : {}),
+            ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
         return this.state();
     },
     // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes
@@ -138,13 +148,16 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         draw!.render();
         await frames();
     },
-    // the worker's draws made to throw from now on (`BREAKING_WORKER`)
-    breakWorker() { worker!.postMessage( { t : "break" } ); },
+    // `orbit`, then until the GPU has finished the rays' commands sent (the picture of that camera drawn: a worker's view
+    // sends a picture only once the one before is finished, and the latest camera with it)
+    async orbitDrawn( by : number ) { await this.orbit( by ); await rays!.finished(); },
+    // the workers' draws made to throw from now on (`BREAKING_WORKER`)
+    breakWorker() { for (const w of workers) w.postMessage( { t : "break" } ); },
     // the adapter disposed; then, `ms` later, the rays' canvases left in the page and whether the worker was terminated
     async dispose( ms : number ) {
         rays!.dispose();
         await new Promise( r => setTimeout( r, ms ) );
-        return { canvases : host.querySelectorAll( "canvas.rays-view" ).length, terminated };
+        return { canvases : host.querySelectorAll( "canvas.rays-view, canvas.rays-back" ).length, terminated : workers.length > 0 && terminatedCount == workers.length };
     },
     // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing); drawn in a
     // worker, each pixel is asked twice, the second time once the worker has answered the first (a pointer resting there)
@@ -187,7 +200,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     },
     // the worker's context lost or given back (the page holds none to do it with); resolved once the adapter has heard
     async workerContext( t : "lose" | "restore", heard : () => boolean ) {
-        worker!.postMessage( { t } );
+        // (a GPU that drops its contexts drops both workers')
+        for (const w of workers) w.postMessage( { t } );
         const t0 = performance.now();
         while (!heard() && performance.now() - t0 < 5000) await new Promise( r => setTimeout( r, 10 ) );
         await frames();
@@ -217,6 +231,30 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     // once the rays show their latest program (a shading's variant compiled), drawn
     async settled() { const ok = await rays!.settled(); await frames(); return ok; },
     capabilities() { return rays!.capabilities(); },
+    // slice 7c (#650): the two workers' state: which canvas is on screen (its order among the rays' canvases made, 0 first),
+    // how many rays canvases there are, and for each worker, how many ray shader sources holding each marker it handed
+    // WebGL, and how many pictures it drew on its canvas (not on a target)
+    async pair( markers : Array<string> ) {
+        const all = [...host.querySelectorAll<HTMLCanvasElement>( "canvas.rays-view, canvas.rays-back" )];
+        made.forEach( c => { if (!order.has( c )) order.set( c, order.size ); } );
+        for (const c of all) if (!order.has( c )) order.set( c, order.size );
+        const front = all.find( c => c.classList.contains( "rays-view" ) );
+        const probes = await Promise.all( workers.map( ( w, i ) => new Promise<{ sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }>( resolve => {
+            const id = 1000 + i + 10 * ++probes0;
+            const heard = ( e : MessageEvent<{ t : string, id : number, sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }> ) => {
+                if (e.data.t !== "probe" || e.data.id !== id) return;
+                w.removeEventListener( "message", heard );
+                resolve( e.data );
+            };
+            w.addEventListener( "message", heard );
+            w.postMessage( { t : "probe", id, markers } );
+        } ) ) );
+        return { front : front == null ? -1 : order.get( front ) ?? -1, shown : front?.style.display ?? null, canvases : all.length,
+            workers : probes.map( p => ({ marked : markers.map( ( _, k ) => p.sources.filter( x => x[k] === true ).length ),
+                pictures : p.events.filter( e => e === "draw" ).length - p.targets.length }) ) };
+    },
+    // a worker's compiles held for `ms` (the specs' stand-in for a GPU that is still compiling: rayWorker.ts `hold`)
+    hold( index : number, ms : number ) { workers[index]?.postMessage( { t : "hold", ms } ); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted
     async frameTimes( n : number ) {
         const out : Array<number | string> = [];

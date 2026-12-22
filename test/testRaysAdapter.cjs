@@ -412,6 +412,63 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await a.p.close(); await b.p.close();
 	});
 
+	// Two workers (#650 slice 7c, D-05, the owner's decision of 2026-12-22): the part's first picture by the generic program
+	// in the front worker, with no compile there; the part's own program compiled and first drawn in the back worker alone
+	// (its compile held a while: the front draws every value meanwhile); then the page shows the back worker's canvas, with
+	// the same bytes, and the next values are drawn there. The generic program here is of the bracket's kinds only (boxes
+	// and cylinders, `RayPlans.genericOf`), which SwiftShader compiles in seconds; testRayDraw holds the whole one to each
+	// part's own program, byte for byte
+	it('in two workers, the front draws the generic program\'s first picture and every value while the back compiles the part\'s own program, then the back\'s canvas takes over with the same bytes and the next values @slow', async function () {
+		var generic = { glsl : lib.RayPlans.genericOf(['box', 'cylinder']), width : lib.RayPlans.GENERIC_WIDTH };
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		var max = await p.value('window.ra.made(null, "worker", ' + JSON.stringify(generic) + ')');
+		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
+		await p.value('window.ra.turn()');
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : max });
+		var mark = '// own ' + process.pid + ' ' + Date.now();
+		var raw = Object.assign(rawOf(plan), { glsl : mark + '\n' + plan.glsl, code : Array.from(plan.code) }, plan.fast != null ? { fast : mark + '\n' + plan.fast } : {});
+		var markers = [ mark, 'rayGeneric' ];
+		var start = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		start.canvases.should.equal(2, 'two canvases for the rays');
+		start.front.should.equal(0);
+		// the back's compiles held: its own program waits; the front draws the first picture and each value
+		await p.value('window.ra.hold(1, 30000)');
+		await p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the first picture is on screen');
+		var first = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		first.front.should.equal(0, 'drawn by the front worker');
+		first.workers[0].marked[0].should.equal(0, 'the front worker compiled no program of the part\'s own');
+		first.workers[0].marked[1].should.be.above(0, 'it drew the generic program');
+		var drawsBefore = first.workers[0].pictures, values = 5;
+		for (var k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		var during = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		during.front.should.equal(0, 'still the front worker while the back one compiles');
+		(during.workers[0].pictures - drawsBefore).should.be.aboveOrEqual(values, 'the front drew every value');
+		// the hold let go: the back worker compiles the part's own program, draws it once, and takes over
+		await p.value('window.ra.hold(1, 0)');
+		var shot0 = await shot(p), t0 = Date.now(), now = during;
+		while (now.front != 1 && Date.now() - t0 < COMPILE_MS) { await new Promise(function (r) { setTimeout(r, 200); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
+		console.log('      two workers: the back took over ' + (Date.now() - t0) + ' ms after its compile was let go; ' + JSON.stringify(now));
+		now.front.should.equal(1, 'the back worker\'s canvas is on screen');
+		now.shown.should.equal('block');
+		now.workers[1].marked[0].should.be.above(0, 'the back worker compiled the part\'s own program');
+		now.workers[0].marked[0].should.equal(0, 'and the front none of it');
+		var shot1 = await shot(p), same = 0;
+		for (var i = 0; i < shot0.length; i += 4) if (shot0[i] == shot1[i] && shot0[i + 1] == shot1[i + 1] && shot0[i + 2] == shot1[i + 2]) same++;
+		console.log('      the screen before and after: ' + (shot0.length / 4 - same) + ' pixels differ');
+		same.should.equal(shot0.length / 4, 'the change of workers shows nothing');
+		(await p.value('window.ra.state()')).canvases.should.equal(1, 'one canvas on screen for the rays');
+		// the next values: drawn by the new front, none by the old
+		var after0 = now.workers[0].pictures, after1 = now.workers[1].pictures;
+		for (k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		var next = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		(next.workers[1].pictures - after1).should.be.aboveOrEqual(values, 'the new front drew every value');
+		(next.workers[0].pictures - after0).should.equal(0, 'the old front drew none');
+		await p.close();
+	});
+
 	// A worker that breaks after it has drawn (a call throws there, #650 slice 7b): every answer it owes is given, and the
 	// rays go on on the page, never left frozen on its last picture.
 	it('when a call throws in the worker after it has drawn, the rays go on on the page and nothing waits for the worker @slow', async function () {

@@ -7,7 +7,7 @@ import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState
 import flowCss from "@xyflow/react/dist/style.css";
 import { createDrawing, meshAdapter, raysAdapter, softwareRenderer } from "@nurbs-ts/draw-three";
 import type { Drawing, DrawLabel, DrawShading, RaysAdapter, ViewAdapter } from "@nurbs-ts/draw-three";
-import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials } from "../src/index.js";
+import { Graph, Expr, EngineClient, Scenes, Shelf, Pacing, Quality, Materials, RayPlans } from "../src/index.js";
 import type { GraphDocument, GraphPort, GraphValue, ModelValue, ScenePart, WireType, QualityTask, EngineView } from "../src/index.js";
 import { SAMPLES } from "./samples.js";
 import { History } from "./history.js";
@@ -755,7 +755,9 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // the software renderer, read now from the drawing's own context, while its GPU process is idle: read when Rays is
         // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
         const software = softwareRenderer( el.querySelector( "canvas" ) );
-        const rays = raysAdapter( draw, el, { software : () => software, worker : () => new Worker( RAY_WORKER_URL ), maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
+        // (the generic program, #650 slice 7c: compiled once in each ray worker, it draws every part's first picture with no
+        // compile, the part's own program taking over in the second worker)
+        const rays = raysAdapter( draw, el, { software : () => software, worker : () => new Worker( RAY_WORKER_URL ), generic : { glsl : RayPlans.GENERIC, width : RayPlans.GENERIC_WIDTH }, maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
             background : backgroundOf( el ), onChange : () => {
                 tell();
                 queueMicrotask( () => { feed.retry(); autoAsk(); } );

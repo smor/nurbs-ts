@@ -16,5 +16,7 @@ export { raysAdapter, softwareRenderer, RAYS_CAPABILITIES } from "./RaysAdapter.
 export { serveRayView } from "./RayWorker.js";
 export { createWorkerRayView, workerCanvasSupported } from "./RayViewWorker.js";
 export type { WorkerRayView } from "./RayViewWorker.js";
+export { createRayViewPair } from "./RayViewPair.js";
+export type { RayViewPair } from "./RayViewPair.js";
 export type { RaysAdapter, RaysOptions } from "./RaysAdapter.js";
 export type { ViewAdapter, ViewCapabilities, ViewPoint } from "./ViewAdapter.js";
