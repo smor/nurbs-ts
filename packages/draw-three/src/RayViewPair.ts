@@ -60,6 +60,9 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     // the key of the part's own program each worker last showed (`flip`): a worker keeps it aside while it draws another
     // tree by the generic program (RayView's `left`), and draws it again with no compile
     const ownKey : [string | null, string | null] = [null, null];
+    // the tree given to the back worker alone, which keeps its program aside: the front draws nothing of it, and the pair
+    // shows it once the back has drawn it (a drag back to a tree, drawn by its own program rather than the generic one)
+    let routing : string | null = null;
     const waiters : Array<{ key : string, resolve : ( ok : boolean ) => void }> = [];
     const settle = ( key : string | null, ok : boolean ) => {
         for (let i = waiters.length - 1; i >= 0; i--) {
@@ -113,13 +116,18 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     const look = () => {
         timer = null;
         if (disposed || broken || single || latestData == null || lost[0] || lost[1]) return;
-        const data = latestData, key = data.key, fr = front();
-        if (fr.keeping() || backKey == key) return;
+        const data = latestData, key = data.key, fr = front(), pr = fr.programs();
+        // (what the front worker told last may be of the tree before: its keeping counts only once it shows this one, or
+        // keeps it aside, where it draws it again by its own program)
+        const frontHas = (pr.shown != null && pr.shown == pr.latest && pr.latest.startsWith( key )) || ownKey[f] == key;
+        if ((frontHas && fr.keeping()) || backKey == key) return;
         const aside = ownKey[1 - f] == key, urgent = genericOk[f] !== true || data.code == null || shade == "curvature";
-        const rested = !movingNow && performance.now() - stirred >= PAIR_IDLE_MS, onGeneric = fr.programs().generic;
+        const rested = !movingNow && performance.now() - stirred >= PAIR_IDLE_MS;
         let role : RayRole = "back";
         if (!aside && !urgent && !rested) {
-            if (!(movingNow && onGeneric && data.fast != null)) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
+            // (a front that shows this tree's first program already waits for the rest; one that draws it by the generic
+            // program has its first program compiled in the back at once, during a drag)
+            if (!(movingNow && data.fast != null && !frontHas)) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
             role = "back-first";
         }
         backKey = key;
@@ -186,8 +194,29 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         loseContext( lose ) { both( v => { v.loseContext( lose ); } ); },
         pickKnown( x, y ) { return front().pickKnown( x, y ); },
         update( data ) {
-            if (latestData == null || latestData.key != data.key) { stirred = performance.now(); settle( null, false ); }
+            const fresh = latestData == null || latestData.key != data.key;
+            if (fresh) { stirred = performance.now(); settle( null, false ); }
             latestData = data;
+            // (a tree the back worker keeps aside: drawn there, and shown once drawn; its later values wait for that)
+            if (!single && !lost[0] && !lost[1] && !broken && (routing == data.key || (fresh && ownKey[1 - f] == data.key && backKey == null))) {
+                if (routing != data.key) {
+                    const key = data.key, b = back();
+                    routing = key; backKey = key;
+                    b.role( "back" );
+                    b.update( data );
+                    void b.drawn().then( ok => {
+                        if (routing == key) routing = null;
+                        if (backKey == key) backKey = null;
+                        if (b !== back() || latestKey() != key || latestData == null) return;
+                        if (ok) { void flip( key ); return; }
+                        // (not drawn there: the front draws it)
+                        front().update( latestData );
+                        schedule();
+                    } );
+                }
+                return "program";
+            }
+            routing = null;
             // (the back worker compiling this key takes the latest numbers only when it comes on screen, `flip`: a drag's values
             // are drawn once, by the front)
             const cost = front().update( data );
@@ -197,6 +226,7 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         drawn() {
             const key = latestKey();
             if (key == null) return Promise.resolve( false );
+            if (routing == key) return flippedTo( key );
             return front().drawn().then( ok => ok && latestKey() == key ? true : single || latestKey() != key ? false : front().current() ? true : flippedTo( key ) );
         },
         failure() { return front().failure(); },
@@ -204,6 +234,7 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         kept() {
             const key = latestKey();
             if (key == null) return Promise.resolve( false );
+            if (routing == key) return flippedTo( key ).then( up => up && front().keeping() );
             return front().kept().then( ok => ok && latestKey() == key ? true : single || latestKey() != key ? false : front().keeping() ? true : flippedTo( key ).then( up => up && front().keeping() ) );
         },
         moving( on ) { if (movingNow && !on) stirred = performance.now(); movingNow = on; if (on) stirred = performance.now(); both( v => { v.moving( on ); } ); },
