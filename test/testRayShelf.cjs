@@ -142,12 +142,18 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 			console.log('      ' + part.name + ': ' + check(part.doc, part.output).toExponential(2) + ' mm');
 		});
 	});
-	it('on the pottery\'s first ' + FEW + ' pots, each box holds the export mesh and stands within 0.05 mm of it @slow', function () {
-		this.timeout(budget(120000));
-		var doc = fixture(POTTERY), worst = 0, g = new lib.Graph();
-		Object.keys(doc.outputs).slice(0, FEW).forEach(function (o) { worst = Math.max(worst, check(doc, o, POT_CHORDAL, g)); });
-		console.log('      worst of ' + FEW + ': ' + worst.toExponential(2) + ' mm');
+	// (one test per pot, all 73, so that each has a time budget to itself: together they take over 10 minutes on four slow
+	// cores. A new Graph every POTS_A_GRAPH pots: one Graph for all kept what it built for each, about 50 MB a pot, and the
+	// worker reached 6 GB and was killed for lack of memory, #705)
+	var potDoc = fixture(POTTERY), POTS_A_GRAPH = 8, potGraph = null, potsBuilt = 0;
+	Object.keys(potDoc.outputs).forEach(function (o) {
+		it('on the pottery\'s ' + o + ', the box holds the export mesh and stands within 0.05 mm of it @slow', function () {
+			this.timeout(budget(120000));
+			if (potsBuilt++ % POTS_A_GRAPH == 0) potGraph = new lib.Graph();
+			console.log('      ' + o + ': ' + check(potDoc, o, POT_CHORDAL, potGraph).toExponential(2) + ' mm');
+		});
 	});
+	after(function () { potGraph = null; });
 	// The pots' boxes against the turned meridian itself, densely sampled (no mesh, no chord): a pot at the identity turns
 	// its meridian (x the radius, y the height) about z, so its box is [-R, R] x [-R, R] x [y0, y1], R the meridian's
 	// largest |x|. Each box must hold every sample and reach the samples' extremes within MERIDIAN_TOL, 1e-4 mm (4,000
@@ -178,12 +184,6 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 		});
 		console.log('      worst gap to the sampled meridian: ' + worst.toExponential(2) + ' mm');
 		worst.should.be.below(MERIDIAN_TOL);
-	});
-	it('on all 73 pots, each box holds the export mesh and stands within 0.05 mm of it @slow', function () {
-		this.timeout(budget(600000));
-		var doc = fixture(POTTERY), worst = 0, g = new lib.Graph();
-		Object.keys(doc.outputs).forEach(function (o) { worst = Math.max(worst, check(doc, o, POT_CHORDAL, g)); });
-		console.log('      worst of 73: ' + worst.toExponential(2) + ' mm');
 	});
 });
 
@@ -275,8 +275,11 @@ describe('the volume of each piece on the shelf by rays is its exact volume (#65
 	// Rays up the z axis over each piece's island box, from under it, their length counted in that island alone (the
 	// shader's gLengthIsland): the other pieces of its column are never counted. The truth is Pappus's theorem on the pot's
 	// meridian (`pappus`).
-	var LIMIT = 0.002, N = 200, doc = fixture(POTTERY), trees = null;
-	before(function () { this.timeout(budget(60000)); trees = new lib.Graph().previewTrees(doc); });
+	// One Graph for the trees and the jug's mesh: the pottery's sketches, solved for the trees, are not solved again in the
+	// jug's test, which ran past its 60 s beside two other workers (#705).
+	var LIMIT = 0.002, N = 200, doc = fixture(POTTERY), graph = null, trees = null;
+	before(function () { this.timeout(budget(60000)); graph = new lib.Graph(); trees = graph.previewTrees(doc); });
+	after(function () { graph = trees = null; });
 	var measure = function (names, seed) {
 		var s = shelfOf(trees, names, doc.view.shelf, { maxVectors : 200, dataTexture : true }), worst = 0;
 		names.forEach(function (n, pi) {
@@ -301,7 +304,7 @@ describe('the volume of each piece on the shelf by rays is its exact volume (#65
 	});
 	it('Pappus agrees with the export mesh at 0.002 mm on the jug, within the mesh\'s shortfall (a check of the truth) @slow', function () {
 		this.timeout(budget(60000));
-		var g = new lib.Graph(), ex = g.evaluate(doc, { output : 'EBA_jug', mesh : { chordal : 0.002 } }).export, v = 0;
+		var ex = graph.evaluate(doc, { output : 'EBA_jug', mesh : { chordal : 0.002 } }).export, v = 0;
 		ex.mesh.triangles.forEach(function (t) { var a = ex.mesh.vertices[t[0]], b = ex.mesh.vertices[t[1]], c = ex.mesh.vertices[t[2]]; v += lib.Vec.dot(a, lib.Vec.cross(b, c)) / 6; });
 		var p = pappus(trees.EBA_jug.leaves[0].shape);
 		console.log('      the jug: Pappus ' + p.toFixed(2) + ' mm3, export mesh ' + v.toFixed(2) + ' mm3');

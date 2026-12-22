@@ -55,6 +55,7 @@ const ALLOWED = {
     recipes : ["core", "eval", "solid"],
     view : ["core", "eval", "solid", "scene"], // ViewScene turns an Inspect view into a scene (#194)
     io : ["core", "eval", "solid"],    // file formats (STEP); a package of its own, "io"
+    laser : ["core", "eval", "solid"], // laser cutting on exact profiles (#690); a package once "brep" is one
     model : ["core", "eval", "solid"], // the feature tree: documents regenerated into solids; package "model"
     scene : ["core"],             // the scene (#194): what is shown, as glTF 2.0 data; package "scene"
     engine : ["core", "eval", "solid", "model", "scene"], // the graph engine (#193): evaluates documents for pages, workers and Node scripts; package "engine"

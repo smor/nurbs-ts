@@ -425,34 +425,32 @@ describe('pottery of ancient Italy (test/fixtures/samples/ceramics)', function (
 	// reached in a Worker the depth Node 24 reaches at --stack-size=509 to 510), half of Node's default; 500 is a little
 	// under it. Since #416 each is one revolve of its section, no longer a Boolean; the volumes are compared with those the
 	// old freeform/vessel built (test/fixtures/vessel-volumes-before.json).
-	it('the necked jars, the amphora and the krater build with a browser worker\'s stack (500 KB) (#312) @slow', function () {
-		this.timeout(budget(180000));
-		var names = ['EBA_necked_jar', 'FBA_necked_jar', 'FBA_amphora', 'EIA2_jar', 'OP_necked_jar', 'AP_necked_jar', 'AP_krater'];
-		var child = function (root, names) {
-			var lib = require(root + '/dist/index.js'), fs = require('fs');
-			var doc = JSON.parse(fs.readFileSync(root + '/test/fixtures/samples/ceramics/italy-by-period.graph.json', 'utf8'));
-			var g = new lib.Graph(), out = {};
-			names.forEach(function (n) {
+	// (one test per vessel, so that each has the time budget to itself on a slow machine, #705)
+	['EBA_necked_jar', 'FBA_necked_jar', 'FBA_amphora', 'EIA2_jar', 'OP_necked_jar', 'AP_necked_jar', 'AP_krater'].forEach(function (n) {
+		it(n + ' builds with a browser worker\'s stack (500 KB) (#312) @slow', function () {
+			this.timeout(budget(180000));
+			var child = function (root, n) {
+				var lib = require(root + '/dist/index.js'), fs = require('fs');
+				var doc = JSON.parse(fs.readFileSync(root + '/test/fixtures/samples/ceramics/italy-by-period.graph.json', 'utf8'));
+				var out;
 				try {
-					var r = g.evaluate(doc, { output : n });
-					out[n] = { verdict : r.verdict, manifold : r.result.report.manifold, volume : r.result.report.volume };
-				} catch (e) { out[n] = { error : String(e && e.message) }; }
-			});
-			process.stdout.write(JSON.stringify(out));
-		};
-		var script = '(' + child.toString() + ')(' + JSON.stringify(path.join(__dirname, '..')) + ', ' + JSON.stringify(names) + ')';
-		var run = require('child_process').spawnSync(process.execPath, ['--stack-size=500', '-e', script], { encoding : 'utf8', maxBuffer : 1 << 24 });
-		run.status.should.equal(0, run.stderr);
-		var out = JSON.parse(run.stdout);
-		names.forEach(function (n) {
-			(out[n].error === undefined).should.be.true(n + ': ' + out[n].error);
-			made(out[n].verdict, n + ': ' + (out[n].verdict.reasons || []).join('; '));
-			out[n].manifold.closedManifold.should.be.true(n);
-			out[n].manifold.genus.should.equal(0, n);
+					var r = new lib.Graph().evaluate(doc, { output : n });
+					out = { verdict : r.verdict, manifold : r.result.report.manifold, volume : r.result.report.volume };
+				} catch (e) { out = { error : String(e && e.message) }; }
+				process.stdout.write(JSON.stringify(out));
+			};
+			var script = '(' + child.toString() + ')(' + JSON.stringify(path.join(__dirname, '..')) + ', ' + JSON.stringify(n) + ')';
+			var run = require('child_process').spawnSync(process.execPath, ['--stack-size=500', '-e', script], { encoding : 'utf8', maxBuffer : 1 << 24 });
+			run.status.should.equal(0, run.stderr);
+			var out = JSON.parse(run.stdout);
+			(out.error === undefined).should.be.true(n + ': ' + out.error);
+			made(out.verdict, n + ': ' + (out.verdict.reasons || []).join('; '));
+			out.manifold.closedManifold.should.be.true(n);
+			out.manifold.genus.should.equal(0, n);
 			// the same solid as at the normal stack, to 1e-9 (a stack-dependent change shows here), and still the old pot
 			var normal = new Graph().evaluate(doc, { output : n }).result.report.volume;
-			out[n].volume.should.be.approximately(normal, 1e-9 * normal, n + ': at the normal stack');
-			out[n].volume.should.be.approximately(before[n].old_volume_mm3, volumeTolerance(n) * before[n].old_volume_mm3, n);
+			out.volume.should.be.approximately(normal, 1e-9 * normal, n + ': at the normal stack');
+			out.volume.should.be.approximately(before[n].old_volume_mm3, volumeTolerance(n) * before[n].old_volume_mm3, n);
 		});
 	});
 

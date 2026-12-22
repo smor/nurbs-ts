@@ -53,18 +53,26 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		names.forEach(function (n) { trees[n] = all[n]; });
 		return { doc : doc, names : names, shelf : shelfSupport.shelfOf(trees, names, doc.view.shelf, options) };
 	};
-	it('on a shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots, ' + (SHELF_POTS ? 'two of them' : 'each pot') + ' framed alone, each differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
-		// (on SwiftShader: the program of three pots, then about 40 s a pot compared, its built part made at 0.001 mm)
-		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;
-		this.timeout(budget(120000 + (SHELF_POTS ? 2 : f.names.length) * 80000));
-		var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
+	// (one test for the program and one per pot, so that each has the time budget to itself where SwiftShader has few
+	// cores, #705: there the program of three pots takes about 95 s to compile, and a pot 100 to 200 s, most of it its built
+	// part made at 0.001 mm)
+	var few = null;
+	var drawFew = async function () {
+		few = few || shelfFew({ maxVectors : vectors - OWN, dataTexture : true });
+		var plan = few.shelf.plan, u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
 		u.drawn.should.be.true('the shelf\'s program is compiled and drawn');
-		console.log('      the shelf of ' + f.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
+		console.log('      the shelf of ' + few.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
 			+ u.drawnMs.toFixed(0) + ' ms after the plan, on ' + device);
-		var framed = SHELF_POTS ? ['EBA_jug', 'EBA_amphora'] : f.names;
-		for (var k = 0; k < f.names.length; k++) {
-			var name = f.names[k];
-			if (framed.indexOf(name) < 0) continue;
+		return few;
+	};
+	it('the shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots compiles as one program and is drawn, before its pots are framed alone @slow', async function () {
+		this.timeout(budget(280000));
+		await drawFew();
+	});
+	(SHELF_POTS ? ['EBA_jug', 'EBA_amphora'] : Object.keys(docOf(POTTERY).outputs)).forEach(function (name) {
+		it('on a shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots, ' + name + ' framed alone differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
+			this.timeout(budget(280000));
+			var f = await drawFew(), k = f.names.indexOf(name);
 			var m = f.shelf.layout.move[name], leaf = f.shelf.piece.indexOf(k);
 			var exact = await exactOf({ name : name, file : POTTERY, output : name, chordal : 0.001 });
 			for (var i = 0; i < exact.positions.length; i++) exact.positions[i] += m[i % 3];
@@ -80,7 +88,7 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 			r.part.should.be.above(15000, name);
 			(r.differing / r.part).should.be.belowOrEqual(LIMIT, name);
 			r.offEdge.should.equal(0, name + ': pixels off the edges (x, y, why, the built part\'s depth, the rays\'): ' + r.off.join('; '));
-		}
+		});
 	});
 
 	// The same three pots framed whole (cameraFor over the shelf's box, 640 x 480, SwiftShader): the pots covered 8,228

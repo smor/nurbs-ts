@@ -35,7 +35,16 @@ var trees = function () {
 	f.asked = 0;
 	return f;
 };
-var shelfTrees = function () { return function (doc) { var t = new lib.Graph().previewTrees(doc); return new Promise(function (ok) { setImmediate(function () { ok({ trees : t, ms : 2 }); }); }); }; };
+// (each document's trees are made once: a probe's time is the stand-ins', not the speed of the machine the test runs on;
+// the 40 to 100 ms the batten bracket's take on a slow one are over AUTO_BAR_MS, and the shelf went to the mesh, #705)
+var shelfTrees = function () {
+	var made = new Map();
+	return function (doc) {
+		var k = JSON.stringify(doc);
+		if (!made.has(k)) made.set(k, new lib.Graph().previewTrees(doc));
+		return new Promise(function (ok) { setImmediate(function () { ok({ trees : made.get(k), ms : 2 }); }); });
+	};
+};
 // a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
 // answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`finished`, held with `hold`).
 // Like the real adapter, each show, and each change of activation, calls its `onChange`, which feedOf wires as main.tsx

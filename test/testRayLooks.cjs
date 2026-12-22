@@ -348,7 +348,7 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 });
 
 describe('looks by rays: each face lit in its looks as the mesh view lights it (#650, slice 5)', function () {
-	// (per test: the longest, the curvature of four parts, takes about 90 s on SwiftShader; within the gate watchdog's quiet limit)
+	// (per test: the longest, the egg's curvature, takes about 200 s on four cores with SwiftShader; within the gate watchdog's quiet limit)
 	this.timeout(budget(300000));
 	var dir, browser, page;
 
@@ -530,10 +530,11 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 		}
 	});
 
-	it('curvature by rays: at sample pixels of the egg, the torus and a cylinder (off edges, 2 mm from the poles), the mean curvature by probes is the exact surface\'s within 2 % and 2e-4 /mm, and the shading has the mesh view\'s colours @slow', async function () {
-		for (var c of [ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() },
-			// (the ring seen steeply from above, so that its bore's far wall fills more of the picture)
-			{ name : 'a ring\'s bore (concave)', doc : boreDoc(), concave : true, camera : { position : [ 0, -45, 75 ], target : [ 0, 0, 10 ], near : 30, far : 130 } } ]) {
+	// (one test per shape, so that each has the time budget to itself where Chrome draws in software on few cores, #705)
+	[ { name : 'the catalogue\'s egg', doc : primitive('egg') }, { name : 'the catalogue\'s torus', doc : primitive('torus') }, { name : 'a cylinder', doc : cylinderDoc() },
+		// (the ring seen steeply from above, so that its bore's far wall fills more of the picture)
+		{ name : 'a ring\'s bore (concave)', doc : boreDoc(), concave : true, camera : { position : [ 0, -45, 75 ], target : [ 0, 0, 10 ], near : 30, far : 130 } } ].forEach(function (c) {
+		it('curvature by rays: at sample pixels of ' + c.name + ' (off edges, 2 mm from the poles), the mean curvature by probes is the exact surface\'s within 2 % and 2e-4 /mm, and the shading has the mesh view\'s colours @slow', async function () {
 			var a = await analysisSamples(c.doc, 'curvature', c.camera), concave = 0, judged = 0, unknown = 0, worst = 0, bad = [], far = 0;
 			a.samples.forEach(function (s) {
 				if (Math.hypot(s.p[0], s.p[1]) < POLE_DISTANCE || !isFinite(s.H)) return;
@@ -553,7 +554,7 @@ describe('looks by rays: each face lit in its looks as the mesh view lights it (
 			bad.length.should.equal(0);
 			// against the mesh view's curvature from the same exact surfaces (where the scene carries them)
 			if (a.b.raw.exact != null) judge('curvature, ' + c.name, compareFaces(a.pics, a.b.plan));
-		}
+		});
 	});
 
 	it('an SVG motif edited 20 times: each view\'s atlas holds only the ten SVGs the pot wears, at full size, and both views paint them alike @slow', async function () {
