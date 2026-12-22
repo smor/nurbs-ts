@@ -1,8 +1,12 @@
 // The page of the ray view's spec (#650, test/testRayDraw.cjs): a ray view of the part's operands and, beside it, the built
 // part's view mesh drawn by the GPU preview's pass (`createPreview` with a plan of one mesh), each on its own canvas, from
-// the same camera. Exposes `window.rays`.
-import { createPreview, createRayView } from "../src/index.js";
-import type { Preview, PreviewCamera, PreviewOutput, RayView } from "../src/index.js";
+// the same camera. Exposes `window.rays`. Made with `worker`, the ray views draw in a worker (rayWorker.ts, as the editor's
+// since #650 slice 7b) and the page reads their pictures and picks through it.
+import { createPreview, createRayView, createWorkerRayView } from "../src/index.js";
+import type { DrawImage, Preview, PreviewCamera, PreviewOutput, RayOutput, RayView, RayViewOptions, WorkerRayView } from "../src/index.js";
+
+// the worker's source (rayWorker.ts), bundled by the spec (pages.bundle's `workers`)
+declare const RAY_WORKER_SOURCE : string;
 
 interface RawRays { key : string; glsl : string; fast? : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
@@ -25,7 +29,35 @@ WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingC
 };
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
     ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
-let rays : RayView | null = null, exact : Preview | null = null;
+let rays : RayView | null = null, exact : Preview | null = null, inWorker = false;
+const workers : Array<Worker> = [];
+// a ray view on the page, or in a worker of its own (once the worker has made its view)
+const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : Promise<RayView> => {
+    if (!inWorker) return createRayView( canvas, options );
+    const w = new Worker( URL.createObjectURL( new Blob( [RAY_WORKER_SOURCE], { type : "text/javascript" } ) ) );
+    workers.push( w );
+    const v : WorkerRayView = createWorkerRayView( canvas, options, w );
+    if (!(await v.ready)) throw new Error( "the worker made no ray view: " + String( v.failed() ) );
+    return v;
+};
+// a view's picture: at once on the page, through the worker in one
+const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | DrawImage => inWorker ? (v as WorkerRayView).picture( output ) : v.image( output );
+// the shader sources handed WebGL so far, each by whether it holds each marker, and the events (a source's index, or a
+// draw), in order: the page's own, or the first worker's
+let probed = 0;
+const probe = ( markers : Array<string> ) : Promise<{ sources : Array<Array<boolean>>, events : Array<number | "draw"> }> => {
+    if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice() } );
+    const w = workers[0]!, id = ++probed;
+    return new Promise( resolve => {
+        const heard = ( e : MessageEvent<{ t : string, id : number, sources : Array<Array<boolean>>, events : Array<number | "draw"> }> ) => {
+            if (e.data.t !== "probe" || e.data.id !== id) return;
+            w.removeEventListener( "message", heard );
+            resolve( e.data );
+        };
+        w.addEventListener( "message", heard );
+        w.postMessage( { t : "probe", id, markers } );
+    } );
+};
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
     canvas.style.width = `${width}px`; canvas.style.height = `${height}px`; canvas.style.display = "block";
@@ -40,8 +72,9 @@ const base64 = ( data : Uint8Array ) => {
 
 (window as unknown as { rays : unknown }).rays = {
     // the two views, `width` by `height` pixels each; how many uniform vectors a fragment shader may take
-    make( width : number, height : number ) {
-        rays = createRayView( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
+    async make( width : number, height : number, worker = false ) {
+        inWorker = worker;
+        rays = await viewOf( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
         rays.size( width, height );
         exact = createPreview( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", dim : 1 } );
         exact.size( width, height );
@@ -58,11 +91,11 @@ const base64 = ( data : Uint8Array ) => {
     },
     // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once and, with
     // `picture`, how many pixels its depth picture covers, read in the same turn (no program is swapped in between)
-    updateNow( raw : RawRays, picture = false ) {
+    async updateNow( raw : RawRays, picture = false ) {
         const cost = rays!.update( dataOf( raw ) );
         const current = rays!.current();
         if (!picture) return { cost, current };
-        const im = rays!.image( "depth" );
+        const im = await pictureOf( rays!, "depth" );
         let covered = 0;
         for (let i = 3; i < im.data.length; i += 4) if ((im.data[i] ?? 0) > 0) covered++;
         return { cost, current, covered };
@@ -76,7 +109,7 @@ const base64 = ( data : Uint8Array ) => {
     },
     // the frame of a view given no plan yet: why there is none
     async frameTimeUnplanned() {
-        const v = createRayView( canvasOf( 32, 32 ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
+        const v = await viewOf( canvasOf( 32, 32 ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
         const t = await v.frameTime( 32, 32 );
         v.dispose();
         return "ms" in t ? t.ms : t.missed;
@@ -99,12 +132,12 @@ const base64 = ( data : Uint8Array ) => {
     // plan a, then at once plan b, which supersedes it while it compiles; once b is drawn and a's compile has had time to
     // settle, how many times a shader holding `marker` (a's) was handed to WebGL
     async superseded( a : RawRays, b : RawRays, marker : string ) {
-        const before = sources.length;
+        const before = (await probe( [] )).sources.length;
         rays!.update( dataOf( a ) );
         rays!.update( dataOf( b ) );
         const drawn = await rays!.drawn();
         await new Promise( resolve => setTimeout( resolve, 1500 ) );
-        return { drawn, built : sources.slice( before ).filter( x => x.includes( marker ) ).length };
+        return { drawn, built : (await probe( [marker] )).sources.slice( before ).filter( x => x[0] ).length };
     },
     // the ms from a plan's update to its first picture drawn and finished (`drawn`), and to the program kept drawn
     // (`kept`: its faster program swapped in, where it has one; not waited for with `waitKept` false) (#650 slice 7b,
@@ -127,16 +160,18 @@ const base64 = ( data : Uint8Array ) => {
     // after plan `other` and then this plan again, whether its first picture is at once by the kept program and how many
     // shaders of the first program and of the faster one were handed to WebGL for it
     async upgrade( raw : RawRays, other : RawRays, marker : string ) {
-        const at = events.length, built = ( from : number ) => sources.slice( from ).filter( x => x.includes( "rayTrace" ) );
+        // (each source by whether it is a ray program, and whether the faster one)
+        const marks = [ "rayTrace", marker ], at = (await probe( marks )).events.length;
         rays!.update( dataOf( raw ) );
         const drawn = await rays!.drawn(), keepingAtFirst = rays!.keeping();
         // (the events since: whether a draw came before the faster program's source was handed to WebGL)
-        const since = events.slice( at ), fastAt = since.findIndex( e => e !== "draw" && sources[e]!.includes( "rayTrace" ) && sources[e]!.includes( marker ) );
+        const p1 = await probe( marks ), since = p1.events.slice( at );
+        const fastAt = since.findIndex( e => e !== "draw" && p1.sources[e]![0] === true && p1.sources[e]![1] === true );
         const drawnBeforeFast = fastAt < 0 || since.slice( 0, fastAt ).includes( "draw" );
-        const first = rays!.image( "depth" );
+        const first = await pictureOf( rays!, "depth" );
         const t0 = performance.now(), kept = await rays!.kept(), keptMs = performance.now() - t0, keeping = rays!.keeping();
-        const fastShaders = built( 0 ).filter( x => x.includes( marker ) ).length;
-        const faster = rays!.image( "depth" );
+        const fastShaders = (await probe( marks )).sources.filter( x => x[0] === true && x[1] === true ).length;
+        const faster = await pictureOf( rays!, "depth" );
         let covered = 0, differ = 0;
         for (let i = 0; i < first.data.length; i += 4) {
             if ((first.data[i + 3] ?? 0) > 0) covered++;
@@ -145,22 +180,22 @@ const base64 = ( data : Uint8Array ) => {
         const frame = await rays!.frameTime( 64, 48 );
         rays!.update( dataOf( other ) );
         const otherDrawn = await rays!.drawn();
-        const again = sources.length;
+        const again = (await probe( marks )).sources.length;
         rays!.update( dataOf( raw ) );
         const againDrawn = await rays!.drawn(), keepingAgain = rays!.keeping();
-        const shaders = built( again );
+        const shaders = (await probe( marks )).sources.slice( again ).filter( x => x[0] === true );
         return { drawn, drawnBeforeFast, fastShaders, keepingAtFirst, kept, keptMs, keeping, covered, differ, frame : "ms" in frame ? frame.ms : frame.missed, otherDrawn, againDrawn, keepingAgain,
-            againFast : shaders.filter( x => x.includes( marker ) ).length, againFirst : shaders.filter( x => !x.includes( marker ) ).length };
+            againFast : shaders.filter( x => x[1] === true ).length, againFirst : shaders.filter( x => x[1] !== true ).length };
     },
     // a ray view of its own with the ground grid, drawing the plan from the camera: how many pixels of its shaded picture
     // are not the background (white)
     async grid( raw : RawRays, c : PreviewCamera, width : number, height : number ) {
-        const canvas = canvasOf( width, height ), view = createRayView( canvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : true } );
+        const canvas = canvasOf( width, height ), view = await viewOf( canvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : true } );
         view.size( width, height );
         view.update( dataOf( raw ) );
         const drawn = await view.drawn();
         view.camera( c );
-        const im = view.image( "shaded" );
+        const im = await pictureOf( view, "shaded" );
         let marked = 0;
         for (let i = 0; i < im.data.length; i += 4) if ((im.data[i] ?? 0) < 255 || (im.data[i + 1] ?? 0) < 255 || (im.data[i + 2] ?? 0) < 255) marked++;
         view.dispose();
@@ -176,11 +211,11 @@ const base64 = ( data : Uint8Array ) => {
     },
     camera( c : PreviewCamera ) { rays!.camera( c ); exact!.camera( c ); rays!.render(); exact!.render(); },
     // a picture of one view, as its size and its RGBA bytes in base64
-    image( which : "rays" | "exact", output : PreviewOutput ) {
-        const im = which == "rays" ? rays!.image( output ) : exact!.image( output );
+    async image( which : "rays" | "exact", output : PreviewOutput ) {
+        const im = which == "rays" ? await pictureOf( rays!, output ) : exact!.image( output );
         return { width : im.width, height : im.height, data : base64( im.data ) };
     },
-    pick( x : number, y : number ) { return rays!.pick( x, y ); },
+    pick( x : number, y : number ) { return inWorker ? (rays as WorkerRayView).pickAt( x, y ) : rays!.pick( x, y ); },
     // the GPU the page draws on, as WebGL names it
     renderer() {
         const gl = document.createElement( "canvas" ).getContext( "webgl2" );

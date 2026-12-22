@@ -8,9 +8,16 @@ var ROOT = path.join(__dirname, '..', '..', '..', '..');
 var TOKENS = { placement : '#3d24a8', curve : '#0a9275', text : '#a81f6e', solid : '#8fa7bf', ink : '#1b2430', panel : '#ffffff' };
 var PLAIN = { color : '#8fa7bf', roughness : 0.45, metalness : 0.15 };
 
-/** Writes `<dir>/<name>.html`, the bundle of `entry` (relative to packages/draw-three/test) in a host of `width` by `height` pixels on `background`; returns its URL. */
-var bundle = function (entry, dir, name, view) {
-	var out = esbuild.buildSync({ entryPoints : [ path.join(__dirname, '..', entry) ], bundle : true, format : 'iife', write : false, logLevel : 'error', target : 'es2020' });
+/**
+ * Writes `<dir>/<name>.html`, the bundle of `entry` (relative to packages/draw-three/test) in a host of `width` by `height`
+ * pixels on `background`; returns its URL. `workers` (`{ NAME : entry }`) bundles each entry too, its source given to the
+ * page as the string constant NAME (a page makes its worker from it, as the editor does).
+ */
+var bundle = function (entry, dir, name, view, workers) {
+	var one = function (e) { return esbuild.buildSync({ entryPoints : [ path.join(__dirname, '..', e) ], bundle : true, format : 'iife', write : false, logLevel : 'error', target : 'es2020' }).outputFiles[0].text; };
+	var define = {};
+	Object.keys(workers || {}).forEach(function (k) { define[k] = JSON.stringify(one(workers[k])); });
+	var out = esbuild.buildSync({ entryPoints : [ path.join(__dirname, '..', entry) ], bundle : true, format : 'iife', write : false, logLevel : 'error', target : 'es2020', define : define });
 	var file = path.join(dir, name + '.html');
 	fs.writeFileSync(file, '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:' + view.background + '}#host{width:' + view.width + 'px;height:' + view.height + 'px;position:relative}</style></head>' +
 		'<body><div id="host"></div><script>' + out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script></body></html>');

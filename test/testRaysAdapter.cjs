@@ -46,7 +46,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 
 	before(async function () {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-adapter-'));
-		page = pages.bundle('raysAdapter.ts', dir, 'rays-adapter', { width : W, height : H, background : '#ffffff' });
+		page = pages.bundle('raysAdapter.ts', dir, 'rays-adapter', { width : W, height : H, background : '#ffffff' }, { RAY_WORKER_SOURCE : 'rayWorker.ts' });
 		png = await import(url.pathToFileURL(path.join(ROOT, 'scripts/check-page/png.mjs')).href);
 		spec = await pages.specOf(BRACKET);
 		// the editor's own planner and words (editor/rays.ts), bundled for Node
@@ -59,10 +59,12 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 	});
 	after(async function () { if (browser) await chrome.close(browser); if (dir) fs.rmSync(dir, { recursive : true, force : true }); });
 
-	var open = async function (software) {
+	// (`where`: the page draws the rays itself, the default; in a worker, as the editor does since #650 slice 7b; or asks a
+	// worker that makes no view, or asks one where the browser cannot hand it a canvas)
+	var open = async function (software, where) {
 		var p = await chrome.page(browser, page);
 		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
-		var max = await p.value('window.ra.make(' + JSON.stringify(software) + ')');
+		var max = await p.value('window.ra.make(' + JSON.stringify(software) + ',' + JSON.stringify(where || 'page') + ')');
 		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
 		await p.value('window.ra.turn()');
 		return { p : p, max : max };
@@ -367,5 +369,61 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + '], [2, 2]])');
 		named[0][0].should.equal('piece:the bracket', 'the leaf under the centre is of the piece');
 		should(named[1][0]).equal(null, 'the background names nothing');
+	});
+
+	// The rays drawn in a worker (#650 slice 7b, D-09, the owner's decision of 2026-12-22): the compile at a program's first
+	// draw then holds the worker, not the page. SwiftShader gives WebGL 2 in a worker, so the gate reads this path too.
+	it('drawn in a worker, the rays show the page path\'s picture, pick the faces it picks, and the context comes back after a loss @slow', async function () {
+		var a = await open(null, 'page'), b = await open(null, 'worker');
+		var raw = fresh(planOf(BRACKET, a.max));
+		b.max.should.equal(a.max, 'the worker\'s view takes as many uniform vectors as the page\'s');
+		await a.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		await b.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await a.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var done = await b.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the worker\'s rays reach the screen');
+		var st = await b.p.value('window.ra.state()');
+		st.inWorker.should.be.true('the rays\' canvas was handed to the worker');
+		should(st.fallback).equal(null);
+		var onPage = await shot(a.p), inWorker = await shot(b.p);
+		var d = differ(onPage, inWorker);
+		console.log('      in the worker: on screen in ' + Math.round(done.ms) + ' ms; ' + (100 * d).toFixed(3) + ' % of the screenshot differs from the page path\'s');
+		d.should.be.below(0.001, 'the worker draws the page path\'s picture');
+		// the picks of both paths on a grid: the same names
+		var grid = [];
+		for (var i = 0; i < COLUMNS; i += 2) for (var j = 0; j < ROWS; j += 2) grid.push([ Math.round((i + 0.5) * W / COLUMNS), Math.round((j + 0.5) * H / ROWS) ]);
+		var pa = await a.p.value('window.ra.picks(' + JSON.stringify(grid) + ')'), pb = await b.p.value('window.ra.picks(' + JSON.stringify(grid) + ')');
+		var differs = grid.filter(function (_, k) { return pa[k][0] !== pb[k][0]; });
+		var faces = new Set(pb.map(function (n) { return n[0]; }).filter(function (n) { return n != null; }));
+		console.log('      ' + grid.length + ' picks: ' + differs.length + ' differ from the page path\'s, ' + faces.size + ' faces named');
+		differs.should.eql([], 'the worker\'s picks are the page path\'s');
+		faces.size.should.be.aboveOrEqual(5);
+		// the context lost in the worker: the mesh, with the reason; back, the same picture
+		await b.p.value('window.ra.lose()');
+		var lost = await b.p.value('window.ra.state()');
+		lost.drawing.should.be.false();
+		lost.canvas.should.equal('none');
+		lost.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await b.p.value('window.ra.restore()');
+		(await b.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('drawn again once the worker\'s context is back');
+		var back = await shot(b.p);
+		console.log('      after the loss: ' + (100 * differ(inWorker, back)).toFixed(3) + ' % differs from before');
+		differ(inWorker, back).should.be.below(0.001, 'the picture after the restore is the one before the loss');
+		await a.p.close(); await b.p.close();
+	});
+
+	it('where a worker cannot draw (it makes no view, or the browser cannot hand it a canvas), the rays draw on the page as before @slow', async function () {
+		for (var where of ['failing', 'no-offscreen']) {
+			var o = await open(null, where);
+			await o.p.value('window.ra.show(' + JSON.stringify(fresh(planOf(BRACKET, o.max))) + ')');
+			var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')'), st = await o.p.value('window.ra.state()');
+			console.log('      ' + where + ': drawn ' + done.drawing + ' in ' + Math.round(done.ms) + ' ms, ' + st.canvases + ' rays canvas, in a worker ' + st.inWorker);
+			done.drawing.should.be.true(where + ': the rays are drawn');
+			st.inWorker.should.be.false(where + ': on the page');
+			st.canvases.should.equal(1, where + ': one canvas for the rays (the one handed to the worker is gone)');
+			should(st.fallback).equal(null);
+			o.max.should.be.above(24, where + ': a plan may take uniforms');
+			await o.p.close();
+		}
 	});
 });

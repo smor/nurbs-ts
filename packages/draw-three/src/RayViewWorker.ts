@@ -18,6 +18,11 @@ export interface WorkerRayView extends RayView {
     onContext( lost : () => void, restored : () => void ) : void;
     /** Loses or restores the worker's context as a GPU would (the specs' hook: the page holds no context to do it with). */
     loseContext( lose : boolean ) : void;
+    /**
+     * The worker's answer for a pick at this CSS pixel, if it has given one since the picture last changed (the plan, the
+     * camera, the size or the looks): `{ hit }`, or null when not known yet (ask `pickAt`).
+     */
+    pickKnown( x : number, y : number ) : { hit : RayPick | null } | null;
 }
 
 /** Whether this browser can draw a canvas from a worker: OffscreenCanvas, with `transferControlToOffscreen`. */
@@ -39,6 +44,10 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     // the worker's latest state, and the plan key it is of (`current` and `keeping` hold for that key alone)
     let state = { data : "", current : false, keeping : false, failure : null as string | null }, latest = "";
     let lastPick : RayPick | null = null, called = 0;
+    // the picks answered since the picture last changed (`epoch`), by their CSS pixel
+    let epoch = 0;
+    const picks = new Map<string, RayPick | null>();
+    const changedPicture = () => { epoch++; picks.clear(); };
     const replies = new Map<number, ( v : unknown ) => void>();
     let onLost = () => {}, onRestored = () => {};
     const post = ( m : RayToWorker, transfer : Array<Transferable> = [] ) => { worker.postMessage( m, transfer ); };
@@ -70,7 +79,8 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         ready,
         failed() { return failure; },
         onContext( l, r ) { onLost = l; onRestored = r; },
-        loseContext( lose ) { post( { t : lose ? "lose" : "restore" } ); },
+        loseContext( lose ) { changedPicture(); post( { t : lose ? "lose" : "restore" } ); },
+        pickKnown( x, y ) { const k = `${String( x )},${String( y )}`; return picks.has( k ) ? { hit : picks.get( k ) ?? null } : null; },
         update( data : RayData ) {
             // (the numbers copied into buffers of their own and transferred; the program texts once a key)
             const rows = new Float32Array( data.rows ), values = new Float32Array( data.values );
@@ -78,6 +88,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             const { glsl, fast, ...rest } = data;
             const sent : RayWorkerData = { ...rest, rows, values, ...(same ? {} : { glsl, ...(fast != null ? { fast } : {}) }) };
             sentKey = data.key;
+            changedPicture();
             const cost = state.data == data.key && state.current ? "uniforms" : "program";
             latest = data.key;
             if (cost == "program") state = { ...state, current : false, keeping : false };
@@ -90,8 +101,8 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         current() { return ours() && state.current; },
         keeping() { return ours() && state.keeping; },
         programs() : RayPrograms { return { latest, shown : state.current ? state.data : null, drawn : state.current, keeping : view.keeping(), failure : view.failure() }; },
-        camera( c ) { void call( "camera", [c] ); },
-        size( width, height, pixelRatio ) { void call( "size", [width, height, pixelRatio ?? options.pixelRatio ?? devicePixelRatio] ); },
+        camera( c ) { changedPicture(); void call( "camera", [c] ); },
+        size( width, height, pixelRatio ) { changedPicture(); void call( "size", [width, height, pixelRatio ?? options.pixelRatio ?? devicePixelRatio] ); },
         render() { void call( "render" ); },
         frameTime( width, height ) { return call( "frameTime", [width, height] ); },
         // (the worker's clock moved to the page's)
@@ -102,10 +113,13 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         shading( mode, o ) { void call( "shading", [mode, o] ); },
         volume( n, box, island ) { return call( "volume", [n, box, island] ); },
         pick( x, y ) { void view.pickAt( x, y ); return lastPick; },
-        pickAt( x, y ) { return call<RayPick | null>( "pickAt", [x, y] ).then( p => { lastPick = p; return p; } ); },
-        forget() { sentKey = null; state = { data : "", current : false, keeping : false, failure : null }; void call( "forget" ); },
+        pickAt( x, y ) {
+            const at = epoch;
+            return call<RayPick | null>( "pickAt", [x, y] ).then( p => { lastPick = p; if (at == epoch) picks.set( `${String( x )},${String( y )}`, p ); return p; } );
+        },
+        forget() { changedPicture(); sentKey = null; state = { data : "", current : false, keeping : false, failure : null }; void call( "forget" ); },
         colors( c, b ) { void call( "colors", [c, b] ); },
-        looks( looks, box, leafBoxes ) { void call( "looks", [looks, box, leafBoxes] ); },
+        looks( looks, box, leafBoxes ) { changedPicture(); void call( "looks", [looks, box, leafBoxes] ); },
         highlight( leaf, face ) { void call( "highlight", [leaf, face] ); },
         uniformVectors() { return lost ? null : vectors; },
         dispose() { void call( "dispose" ).then( () => { worker.terminate(); } ); },

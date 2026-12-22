@@ -91,12 +91,13 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 
 	before(async function () {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-rays-'));
-		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' });
+		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' }, { RAY_WORKER_SOURCE : 'rayWorker.ts' });
 		// (RAYS_GPU=1: the device's own GPU, for tools/exact-view/shelf.cjs --coverage; the gate draws on SwiftShader)
 		browser = await chrome.chrome(process.env.RAYS_GPU === '1' ? ['--enable-gpu'] : undefined);
 		page = await chrome.page(browser, pageUrl);
 		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
-		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
+		// (RAYS_WORKER=1: every spec on the ray view drawn in a worker, as the editor draws it since #650 slice 7b)
+		vectors = await page.value('window.rays.make(' + W + ',' + H + ',' + (process.env.RAYS_WORKER === '1') + ')');
 		vectors.should.be.aboveOrEqual(224);
 		console.log('      the device takes ' + vectors + ' uniform vectors in a fragment shader');
 		device = await page.value('window.rays.renderer()');

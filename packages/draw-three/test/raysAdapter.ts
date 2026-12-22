@@ -1,12 +1,22 @@
 // The page of the Rays adapter's spec (#650, slice 2, testRaysAdapter.cjs): main's mesh drawing (`createDrawing`) with the
 // Rays adapter laid over it, as the editor makes them, the software renderer given by the spec (null: draw the rays even
-// on SwiftShader, so that the gate can read them; a name: the fallback). Exposes `window.ra`.
+// on SwiftShader, so that the gate can read them; a name: the fallback). Exposes `window.ra`. Made with a worker, the rays
+// draw in it as the editor's do (#650 slice 7b, rayWorker.ts), or the page falls back to drawing them itself.
 import { createDrawing, raysAdapter } from "../src/index.js";
 import type { Drawing, RayShading, RaysAdapter } from "../src/index.js";
 import { FOV, TAN_HALF_FOV, fitCamera } from "../../../editor/fit.js";
 import { revive } from "./revive.js";
 import { AUTO_PROBES, AutoChooser } from "../../../editor/auto.js";
 import type { Spec } from "./revive.js";
+
+// the rays' worker's source (rayWorker.ts), bundled by the spec (pages.bundle's `workers`)
+declare const RAY_WORKER_SOURCE : string;
+// a worker that makes no ray view, as one with no WebGL 2 answers
+const FAILING_WORKER = `onmessage = e => { if (e.data.t == "init") postMessage( { t : "failed", error : "no WebGL 2 in this worker" } ); };`;
+// how the rays draw: on the page; in a worker; in a worker that makes no view; or asked in a worker where the browser
+// cannot hand a canvas to one
+type Where = "page" | "worker" | "failing" | "no-offscreen";
+let where : Where = "page", worker : Worker | null = null;
 
 interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
 
@@ -17,6 +27,8 @@ let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
 // lost context answers)
 let shownLost = false, fence : "real" | "hold" | "fail" = "real", held = 0;
 const raysCanvas = () => host.querySelector<HTMLCanvasElement>( "canvas.rays-view" );
+// whether a canvas was handed to a worker (asking it for a context then throws)
+const raysContextless = ( c : HTMLCanvasElement ) => { try { c.getContext( "webgl2" ); return false; } catch { return true; } };
 const raysGl = () => raysCanvas()?.getContext( "webgl2" ) ?? null;
 // the extension that loses and restores the rays' context, kept from before the loss (a lost context gives none)
 let loser : WEBGL_lose_context | null = null;
@@ -47,9 +59,13 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
 
 (window as unknown as { ra : unknown }).ra = {
     // the drawing and the adapter, active; how many uniform vectors a plan may take (null: never drawn here)
-    make( software : string | null ) {
+    make( software : string | null, how : Where = "page" ) {
+        where = how;
+        if (how == "no-offscreen") delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
+        const source = how == "failing" ? FAILING_WORKER : RAY_WORKER_SOURCE;
+        const made = how == "page" ? {} : { worker : () => { worker = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) ); return worker; } };
         draw = createDrawing( host, { maxPixelRatio : 1, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
-        rays = raysAdapter( draw, host, { software : () => software, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
+        rays = raysAdapter( draw, host, { software : () => software, ...made, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
         rays.activate( true );
         return rays.maxVectors();
     },
@@ -67,10 +83,13 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
             ...(raw.texture === true && raw.dataWidth != null ? { texture : true, dataWidth : raw.dataWidth } : {}) } );
         return this.state();
     },
-    // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes told
+    // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes
+    // told, and whether the rays draw in a worker (the canvas handed to one: the page can take no context of it)
     state() {
-        const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" );
-        return { drawing : rays!.drawing(), fallback : rays!.fallback(), canvas : c == null ? null : c.style.display, changes, shownLost, maxVectors : rays!.maxVectors() };
+        const c = host.querySelectorAll<HTMLCanvasElement>( "canvas.rays-view" );
+        const last = c.length > 0 ? c[c.length - 1]! : null;
+        return { drawing : rays!.drawing(), fallback : rays!.fallback(), canvas : last == null ? null : last.style.display, canvases : c.length, changes, shownLost, maxVectors : rays!.maxVectors(),
+            inWorker : worker != null && last != null && raysContextless( last ), where };
     },
     // waits until the rays are on screen, or their shader failed, or `ms` pass, a frame after; the time it took
     async drawn( ms : number ) {
@@ -83,9 +102,16 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     screenDraws() { const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" ); return { draws : [...screenDraws], buffer : c == null ? null : `${String( c.width )} x ${String( c.height )}` }; },
     // the drawing's frame turned by a camera change: the rays follow it (they paint on the drawing's frames)
     async turn() { draw!.render(); await frames(); },
-    // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing)
-    picks( points : Array<[number, number]> ) {
+    // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing); drawn in a
+    // worker, each pixel is asked twice, the second time once the worker has answered the first (a pointer resting there)
+    async picks( points : Array<[number, number]> ) {
         const r = host.getBoundingClientRect();
+        if (where == "worker") {
+            for (const [x, y] of points) rays!.pick( r.left + x, r.top + y );
+            // (the worker answers in order: a volume asked after the picks is answered after them)
+            await new Promise( res => setTimeout( res, 0 ) );
+            await rays!.frameTime();
+        }
         return points.map( ( [x, y] ) => {
             const a = rays!.pick( r.left + x, r.top + y ), m = draw!.pick( r.left + x, r.top + y );
             return [a == null ? null : a.kind == "face" ? a.name : a.kind == "piece" ? `piece:${a.name}` : a.kind, m == null ? null : m.kind == "face" ? whole( m.name ) : m.kind];
@@ -107,8 +133,21 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         return { held : held > 0, ms : performance.now() - t0 };
     },
     // the rays' context lost (as a GPU drops it), or given back; resolved once the browser has told the page, a frame after
-    async lose() { await this.contextEvent( "webglcontextlost", ext => { ext.loseContext(); } ); },
-    async restore() { await this.contextEvent( "webglcontextrestored", ext => { ext.restoreContext(); } ); },
+    async lose() {
+        if (where == "worker") { await this.workerContext( "lose", () => rays!.fallback()?.includes( "dropped" ) === true ); return; }
+        await this.contextEvent( "webglcontextlost", ext => { ext.loseContext(); } );
+    },
+    async restore() {
+        if (where == "worker") { await this.workerContext( "restore", () => rays!.fallback()?.includes( "dropped" ) !== true ); return; }
+        await this.contextEvent( "webglcontextrestored", ext => { ext.restoreContext(); } );
+    },
+    // the worker's context lost or given back (the page holds none to do it with); resolved once the adapter has heard
+    async workerContext( t : "lose" | "restore", heard : () => boolean ) {
+        worker!.postMessage( { t } );
+        const t0 = performance.now();
+        while (!heard() && performance.now() - t0 < 5000) await new Promise( r => setTimeout( r, 10 ) );
+        await frames();
+    },
     async contextEvent( type : string, act : ( ext : WEBGL_lose_context ) => void ) {
         const c = raysCanvas()!;
         if (loser == null) loser = raysGl()!.getExtension( "WEBGL_lose_context" );

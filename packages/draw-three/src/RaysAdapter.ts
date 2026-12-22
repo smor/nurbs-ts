@@ -7,7 +7,8 @@
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
 import { createWorkerRayView, workerCanvasSupported } from "./RayViewWorker.js";
-import type { RayBox, RayData, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
+import type { WorkerRayView } from "./RayViewWorker.js";
+import type { RayBox, RayData, RayPick, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
 import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
@@ -245,7 +246,40 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         } );
         return null;
     };
+    // a part given to its view: the program it has (uniforms) shown at once, another compiled while the mesh stays
+    const put = ( v : RayView, given : RayData, n : number ) => {
+        // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
+        // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
+        // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
+        // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
+        // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
+        // (#650, slice 6)
+        // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
+        const s = draw.size();
+        if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
+        v.update( given );
+        if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
+        // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
+        setVisible( false );
+        options.onChange();
+        void v.drawn().then( ok => {
+            if (n != asked || !active || lost) return;
+            // a shader that did not compile: the mesh stays, and `fallback()` says why
+            if (!ok) { if (v.failure() != null) options.onChange(); return; }
+            setVisible( true );
+            paint();
+        } );
+    };
     let usePage = false;
+    // the latest pick asked of a worker's view (an answer to an older one lights nothing)
+    let picked = 0;
+    // a ray pick lit, and named as the editor names it: on the shelf, the piece the leaf is of, as the mesh's shelf names it
+    const named = ( hit : RayPick | null ) : DrawPick | null => {
+        light( hit?.leaf ?? -1, hit?.face ?? -1 );
+        const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
+        if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
+        return hit == null ? null : { kind : "face", name : hit.name };
+    };
     // the rays' view, made once, when first needed; null on a software GPU, when the browser gives no WebGL 2, and while a
     // worker makes its own
     const make = () : RayView | null => {
@@ -290,12 +324,21 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         size : () => draw.size(),
         pick( x, y ) : DrawPick | null {
             if (view == null || canvas == null || !visible) return draw.pick( x, y );
-            const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
-            light( hit?.leaf ?? -1, hit?.face ?? -1 );
-            // (on the shelf, the piece the leaf is of, as the mesh's shelf names it)
-            const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
-            if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
-            return hit == null ? null : { kind : "face", name : hit.name };
+            const r = canvas.getBoundingClientRect(), cx = x - r.left, cy = y - r.top;
+            // (drawn in a worker, the rays' answer comes later: until it has, the mesh answers, which names the same face
+            // off the outline, and the face is lit once the rays' answer comes, if this pick is still the latest)
+            const w = view as Partial<WorkerRayView>;
+            if (w.pickKnown != null && w.pickAt != null) {
+                const known = w.pickKnown( cx, cy );
+                if (known == null) {
+                    const n = ++picked;
+                    void w.pickAt( cx, cy ).then( hit => { if (n == picked && !disposed) light( hit?.leaf ?? -1, hit?.face ?? -1 ); } );
+                    return draw.pick( x, y );
+                }
+                picked++;
+                return named( known.hit );
+            }
+            return named( view.pick( cx, cy ) );
         },
         unlight() { draw.unlight(); light( -1, -1 ); },
         onFrame : listener => draw.onFrame( listener ),
@@ -318,27 +361,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if ("unsupported" in given) { setVisible( false ); options.onChange(); return; }
             const v = active ? make() : null;
             if (v == null || lost) { options.onChange(); return; }
-            // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
-            // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
-            // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
-            // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
-            // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
-            // (#650, slice 6)
-            // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
-            const s = draw.size();
-            if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
-            v.update( given );
-            if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
-            // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
-            setVisible( false );
-            options.onChange();
-            void v.drawn().then( ok => {
-                if (n != asked || !active || lost) return;
-                // a shader that did not compile: the mesh stays, and `fallback()` says why
-                if (!ok) { if (v.failure() != null) options.onChange(); return; }
-                setVisible( true );
-                paint();
-            } );
+            put( v, given, n );
         },
         looks( looks, box, leafBoxes ) {
             dress = { looks, box, ...(leafBoxes != null ? { leafBoxes } : {}) };
@@ -397,5 +420,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
+    // (a worker started at once: it loads, parses and makes its context while the page's first part is built, not after;
+    // started when first needed, the vase's first picture by rays came about 1 s later than on the page, measured
+    // 2026-12-22 on a recent laptop GPU)
+    if (options.worker != null) make();
     return adapter;
 }

@@ -28,6 +28,8 @@ export type RayFromWorker =
     | { t : "changed" } | { t : "svg", id : number, doc : string } | { t : "lost" } | { t : "restored", vectors : number | null };
 
 /** The methods of a view the page may call, by name, with their plain-data arguments. */
+// the kinds of message the view answers
+const KINDS = new Set( ["init", "call", "svg", "lose", "restore"] );
 const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "dispose"] );
 
 /**
@@ -58,6 +60,8 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
     let loser : WEBGL_lose_context | null = null;
     const vectors = () => view?.uniformVectors() ?? null;
     scope.addEventListener( "message", e => {
+        // (a message of another kind is another listener's: a spec's probe)
+        if (!KINDS.has( (e.data as { t : string }).t )) return;
         const m = e.data;
         if (m.t == "init") {
             canvas = m.canvas;

@@ -561,6 +561,28 @@ volume pass keeps the first program; the brief's other levers were not needed (a
 where it enters the part, `rayResolve`; a lower pixel ratio while dragging would change the picture). Slice 7c (one
 program for every part) generalises the swap.
 
+**The rays draw in a worker** (slice 7b, the owner's decision of 2026-12-22). A driver compiles a program at its first
+draw, on the thread that draws: on the page, a part's first picture held it 3.5 to 7.6 s and the swap 4.6 to 6.2 s. The
+editor now hands the rays' canvas to a worker (`transferControlToOffscreen`; `editor/rayWorker.ts`, bundled as
+`RAY_WORKER_SOURCE`) that runs the ray view (`RayWorker.ts`, `serveRayView`): its WebGL context, its programs and the
+swap. The page keeps the DOM, the overlay, the menu and the mesh drawing, its canvas under the rays'; it speaks to the
+view through `createWorkerRayView` (`RayViewWorker.ts`), a `RayView` whose answers it must give at once (`current`,
+`keeping`, `failure`, `uniformVectors`) are the latest the worker told it, and whose others are promises. A plan's numbers
+are copied into buffers that are transferred, not cloned, and its program texts are sent once a key. A picture comes
+back by `picture`, a pick by `pickAt`; `RaysAdapter.pick` answers at once with the rays' answer once the worker has
+given it for that pixel, and with the mesh's until then (it names the same face off the outline), lighting the face when
+the rays' answer comes. The SVG motifs are read on the page (a worker has no `Image`) and handed to the worker's atlas as
+bitmaps (`SvgHost`). Context loss and restore are the worker's canvas's events, told to the adapter; `frameTime`'s fence
+is waited on in the worker; `settled()` is moved to the page's clock. Where the browser cannot hand a canvas to a worker,
+or the worker gets no WebGL 2, the rays draw on the page as before (testRaysAdapter checks both; SwiftShader gives WebGL 2
+in a worker, so the gate reads the worker path too: testRayDraw and testRayShelfDraw run on it with `RAYS_WORKER=1`).
+Measured on a recent laptop GPU (2026-12-22): the page's longest stall while a part's first picture is made fell from
+3.7 to 7.6 s to 0.2 to 0.7 s, and during the swap from 3.3 to 6.5 s to 5 to 14 ms; the first picture comes as soon. Limit:
+the browser's GPU process runs every context's commands on one thread, so a program the page compiles while the worker's
+is being translated (the mesh's material with the part's looks, arriving after the plan) waits for it in a call three
+makes that waits for an answer: that is the 0.2 to 0.7 s left. The way out is the mesh drawing compiling its programs
+without waiting (`KHR_parallel_shader_compile`, three's `compileAsync`), not yet done.
+
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate

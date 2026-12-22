@@ -23,12 +23,13 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 
 	before(async function () {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-shelf-'));
-		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' });
+		var pageUrl = pages.bundle('rays.ts', dir, 'rays', { width : W, height : 2 * H, background : '#fff' }, { RAY_WORKER_SOURCE : 'rayWorker.ts' });
 		// (RAYS_GPU=1: the device's own GPU, for tools/exact-view/shelf.cjs --coverage; the gate draws on SwiftShader)
 		browser = await chrome.chrome(process.env.RAYS_GPU === '1' ? ['--enable-gpu'] : undefined);
 		page = await chrome.page(browser, pageUrl);
 		await page.send('Emulation.setDeviceMetricsOverride', { width : W, height : 2 * H, deviceScaleFactor : 1, mobile : false });
-		vectors = await page.value('window.rays.make(' + W + ',' + H + ')');
+		// (RAYS_WORKER=1: the ray view drawn in a worker, as the editor draws it since #650 slice 7b)
+		vectors = await page.value('window.rays.make(' + W + ',' + H + ',' + (process.env.RAYS_WORKER === '1') + ')');
 		device = await page.value('window.rays.renderer()');
 		image = draw.imageOf(page);
 	});
