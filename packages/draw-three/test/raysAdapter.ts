@@ -13,12 +13,20 @@ import type { Spec } from "./revive.js";
 declare const RAY_WORKER_SOURCE : string;
 // a worker that makes no ray view, as one with no WebGL 2 answers
 const FAILING_WORKER = `onmessage = e => { if (e.data.t == "init") postMessage( { t : "failed", error : "no WebGL 2 in this worker" } ); };`;
-// how the rays draw: on the page; in a worker; in a worker that makes no view; or asked in a worker where the browser
-// cannot hand a canvas to one
-type Where = "page" | "worker" | "failing" | "no-offscreen";
+// the rays' worker with its answers held back while the page says so (`ra.hold`), as a worker whose context is held by a
+// program's first draw answers nothing (#650 slice 7b); sent once it is let go, in their order
+const HOLDING_WORKER = `let held = false; const queue = [], send = self.postMessage.bind( self );
+self.postMessage = ( m, t ) => { if (held) queue.push( [m, t] ); else send( m, t ); };
+self.addEventListener( "message", e => { if (e.data && e.data.t == "hold") { held = e.data.on; if (!held) for (const [m, t] of queue.splice( 0 )) send( m, t ); } } );
+`;
+// how the rays draw: on the page; in a worker; in a worker that makes no view; asked in a worker where the browser
+// cannot hand a canvas to one; or in a worker whose answers the page can hold back
+type Where = "page" | "worker" | "failing" | "no-offscreen" | "holding";
 // the longest a worker may take to make its view (or say it cannot) on SwiftShader, in ms
 const WORKER_READY_MS = 20000;
 let where : Where = "page", worker : Worker | null = null;
+// the displays the rays' canvas was given, once `ra.displays` started listening
+let displayLog : Array<string> | null = null;
 
 interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
 
@@ -66,7 +74,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     make( software : string | null, how : Where = "page" ) {
         where = how;
         if (how == "no-offscreen") delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
-        const source = how == "failing" ? FAILING_WORKER : RAY_WORKER_SOURCE;
+        const source = how == "failing" ? FAILING_WORKER : how == "holding" ? HOLDING_WORKER + RAY_WORKER_SOURCE : RAY_WORKER_SOURCE;
         const made = how == "page" ? {} : { worker : () => { worker = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) ); return worker; } };
         draw = createDrawing( host, { maxPixelRatio : 1, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
         rays = raysAdapter( draw, host, { software : () => software, ...made, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
@@ -114,6 +122,25 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     screenDraws() { const c = host.querySelector<HTMLCanvasElement>( "canvas.rays-view" ); return { draws : [...screenDraws], buffer : c == null ? null : `${String( c.width )} x ${String( c.height )}` }; },
     // the drawing's frame turned by a camera change: the rays follow it (they paint on the drawing's frames)
     async turn() { draw!.render(); await frames(); },
+    // the camera turned a little about the part (a new picture by rays), and two frames after
+    async orbit( by : number ) {
+        const c = draw!.currentCamera(), dx = c.position[0] - c.target[0], dy = c.position[1] - c.target[1];
+        draw!.camera( { ...c, position : [c.target[0] + dx - by * dy, c.target[1] + dy + by * dx, c.position[2]] } );
+        draw!.render();
+        await frames();
+    },
+    // the worker's answers held back (on) or let go (`HOLDING_WORKER`)
+    hold( on : boolean ) { worker!.postMessage( { t : "hold", on } ); },
+    // every display the rays' canvas was given since the last call, in order
+    displays() {
+        if (displayLog == null) {
+            displayLog = [];
+            const c = raysCanvas()!;
+            new MutationObserver( () => { displayLog!.push( c.style.display ); } ).observe( c, { attributes : true, attributeFilter : ["style"] } );
+            return [];
+        }
+        return displayLog.splice( 0 );
+    },
     // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing); drawn in a
     // worker, each pixel is asked twice, the second time once the worker has answered the first (a pointer resting there)
     async picks( points : Array<[number, number]> ) {

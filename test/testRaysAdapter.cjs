@@ -412,6 +412,38 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await a.p.close(); await b.p.close();
 	});
 
+	// A worker held (#650 slice 7b): a program's first draw compiles it there and holds the worker's context, up to 6.4 s
+	// on a recent laptop GPU; a value dragged meanwhile showed the rays' last picture standing still. The mesh shows instead,
+	// live under the camera, once a picture has gone unanswered for RAY_HELD_MS, and the rays come back with the answer.
+	it('drawn in a worker that stops answering, shows the mesh until it answers, then the rays; pictures answered on time never show the mesh @slow', async function () {
+		var o = await open(null, 'holding');
+		await o.p.value('window.ra.show(' + JSON.stringify(fresh(planOf(BRACKET, o.max))) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the worker\'s rays reach the screen');
+		await o.p.value('window.ra.displays()');
+		// answered on time: ten turns of the camera, each a new picture, and the canvas never hidden
+		for (var k = 0; k < 10; k++) await o.p.value('window.ra.orbit(0.02)');
+		await o.p.value('new Promise(r => setTimeout(r, 500))');
+		var onTime = await o.p.value('window.ra.displays()');
+		console.log('      answered on time: displays given ' + JSON.stringify(onTime));
+		onTime.filter(function (d) { return d === 'none'; }).should.eql([], 'no picture answered on time shows the mesh');
+		// held: a picture asked and not answered shows the mesh, the adapter still drawing the rays
+		await o.p.value('window.ra.hold(true)');
+		await o.p.value('window.ra.orbit(0.02)');
+		await o.p.value('new Promise(r => setTimeout(r, 400))');
+		var held = await o.p.value('window.ra.state()');
+		console.log('      held: the canvas ' + held.canvas + ', drawing ' + held.drawing);
+		held.canvas.should.equal('none', 'the mesh shows while the worker is held');
+		held.drawing.should.be.true('the rays are still the view\'s: only their picture waits');
+		should(held.fallback).equal(null);
+		// let go: the rays again
+		await o.p.value('window.ra.hold(false)');
+		await o.p.value('new Promise(r => setTimeout(r, 400))');
+		var back = await o.p.value('window.ra.state()');
+		back.canvas.should.equal('block', 'the rays show again once the worker answers');
+		(await o.p.value('window.ra.displays()')).should.eql(['none', 'block'], 'hidden once, shown once');
+		await o.p.close();
+	});
+
 	it('where a worker cannot draw (it makes no view, or the browser cannot hand it a canvas), the rays draw on the page as before @slow', async function () {
 		for (var where of ['failing', 'no-offscreen']) {
 			var o = await open(null, where);

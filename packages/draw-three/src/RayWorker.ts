@@ -103,7 +103,8 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
         }
         if (m.m == "dispose") { v.dispose(); view = null; send( { t : "reply", id : m.id, v : null } ); return; }
         const f = (v as unknown as Record<string, ( ...a : Array<unknown> ) => unknown>)[m.m];
-        const out = f?.apply( v, m.a );
+        // (a render answered once the GPU has finished it: the page sends the next picture only then, `RayViewWorker`)
+        const out = m.m == "render" ? (f?.apply( v, m.a ), v.settled()) : f?.apply( v, m.a );
         if (m.m == "forget") texts = null;
         if (m.m == "shading" || m.m == "looks" || m.m == "forget") { state(); watch( v ); }
         void Promise.resolve( out ).then( r => {

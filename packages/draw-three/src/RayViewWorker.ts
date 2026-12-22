@@ -8,6 +8,14 @@ import type { RayData, RayPick, RayPrograms, RayView, RayViewOptions } from "./R
 import type { RayFromWorker, RayToWorker, RayWorkerData, RayWorkerOptions } from "./RayWorker.js";
 import { readSvgBitmap } from "./SvgMotifs.js";
 
+/**
+ * How long a picture asked of the worker may go unanswered before the view counts as held (`onHeld`), in ms. A picture
+ * answers once the GPU has finished it: 15 to 20 ms on a recent laptop GPU while a value is dragged (2026-12-22), up to
+ * 6.4 s while a program's first draw compiles it (ANGLE on Metal finishes a program there). 100 ms is past five frames of
+ * a quick part, and sooner than a held picture is felt as stuck.
+ */
+export const RAY_HELD_MS = 100;
+
 /** A ray view drawn in a worker: a `RayView`, and what only a worker's view has. */
 export interface WorkerRayView extends RayView {
     /** Resolves once the worker has made its view (true), or could not (false: `failed` says why). */
@@ -16,6 +24,11 @@ export interface WorkerRayView extends RayView {
     failed() : string | null;
     /** Called when the worker's context is lost, and when it is restored (the canvas element hears neither). */
     onContext( lost : () => void, restored : () => void ) : void;
+    /**
+     * Called with true when a picture asked has gone unanswered for `RAY_HELD_MS` (the worker's context is held, a
+     * program's first draw compiling it), and with false once the worker answers again.
+     */
+    onHeld( held : ( on : boolean ) => void ) : void;
     /** Loses or restores the worker's context as a GPU would (the specs' hook: the page holds no context to do it with). */
     loseContext( lose : boolean ) : void;
     /**
@@ -75,55 +88,92 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     const init : RayWorkerOptions = { ...plain, pixelRatio : options.pixelRatio ?? devicePixelRatio };
     post( { t : "init", canvas : offscreen, options : init }, [offscreen] );
     const ours = () => state.data == latest;
+    // one picture in flight (#650 slice 7b): a picture is asked of the worker only once the one before is finished on
+    // the GPU (its answer). Asked meanwhile, the latest plan, size and camera wait, each replacing the one before, and are
+    // sent together when it answers: a value dragged faster than the GPU draws is drawn as the latest, and no queue of
+    // older pictures builds up behind it (sent each, the vine column's values were drawn 40 to 90 ms after their input,
+    // 2026-12-22). Any other call sends what waits first, so the worker sees every call in the order the page made it.
+    let drawing = false, heldTimer : ReturnType<typeof setTimeout> | undefined, isHeld = false, onHeldChange : ( on : boolean ) => void = () => {};
+    const waiting : { data? : RayData, size? : Array<unknown>, camera? : Array<unknown>, render? : boolean } = {};
+    const sendUpdate = ( data : RayData ) => {
+        // (the numbers copied into buffers of their own and transferred; the program texts once a key)
+        const rows = new Float32Array( data.rows ), values = new Float32Array( data.values );
+        const same = sentKey == data.key;
+        const { glsl, fast, ...rest } = data;
+        const sent : RayWorkerData = { ...rest, rows, values, ...(same ? {} : { glsl, ...(fast != null ? { fast } : {}) }) };
+        sentKey = data.key;
+        void call( "update", [sent], [rows.buffer, values.buffer] );
+    };
+    const sendRender = () => {
+        drawing = true;
+        heldTimer = setTimeout( () => { isHeld = true; onHeldChange( true ); }, RAY_HELD_MS );
+        void call( "render" ).then( () => {
+            drawing = false;
+            clearTimeout( heldTimer );
+            if (isHeld) { isHeld = false; onHeldChange( false ); }
+            flush();
+        } );
+    };
+    // what waits sent, in the order a picture needs it (the plan, then the size and camera it is drawn at)
+    const flush = () => {
+        const { data, size, camera, render } = waiting;
+        delete waiting.data; delete waiting.size; delete waiting.camera; delete waiting.render;
+        if (data != null) sendUpdate( data );
+        if (size != null) void call( "size", size );
+        if (camera != null) void call( "camera", camera );
+        if (render === true) { if (drawing) waiting.render = true; else sendRender(); }
+    };
+    // a call that is not a picture's: what waits goes first
+    const inOrder = <T>( m : string, a : Array<unknown> = [] ) : Promise<T> => { flush(); return call<T>( m, a ); };
     const view : WorkerRayView = {
         ready,
         failed() { return failure; },
         onContext( l, r ) { onLost = l; onRestored = r; },
+        onHeld( h ) { onHeldChange = h; },
         loseContext( lose ) { changedPicture(); post( { t : lose ? "lose" : "restore" } ); },
         pickKnown( x, y ) { const k = `${String( x )},${String( y )}`; return picks.has( k ) ? { hit : picks.get( k ) ?? null } : null; },
         update( data : RayData ) {
-            // (the numbers copied into buffers of their own and transferred; the program texts once a key)
-            const rows = new Float32Array( data.rows ), values = new Float32Array( data.values );
-            const same = sentKey == data.key;
-            const { glsl, fast, ...rest } = data;
-            const sent : RayWorkerData = { ...rest, rows, values, ...(same ? {} : { glsl, ...(fast != null ? { fast } : {}) }) };
-            sentKey = data.key;
             changedPicture();
             const cost = state.data == data.key && state.current ? "uniforms" : "program";
             latest = data.key;
             if (cost == "program") state = { ...state, current : false, keeping : false };
-            void call( "update", [sent], [rows.buffer, values.buffer] );
+            // (a plan of another tree goes at once: its program starts compiling, and what waits is older)
+            if (drawing && cost == "uniforms") waiting.data = data; else { flush(); sendUpdate( data ); }
             return cost;
         },
-        drawn() { return call<boolean>( "drawn" ); },
-        moving( on ) { void call( "moving", [on] ); },
-        kept() { return call<boolean>( "kept" ); },
+        drawn() { return inOrder<boolean>( "drawn" ); },
+        moving( on ) { void inOrder( "moving", [on] ); },
+        kept() { return inOrder<boolean>( "kept" ); },
         failure() { return ours() ? state.failure : null; },
         current() { return ours() && state.current; },
         keeping() { return ours() && state.keeping; },
         programs() : RayPrograms { return { latest, shown : state.current ? state.data : null, drawn : state.current, keeping : view.keeping(), failure : view.failure() }; },
-        camera( c ) { changedPicture(); void call( "camera", [c] ); },
-        size( width, height, pixelRatio ) { changedPicture(); void call( "size", [width, height, pixelRatio ?? options.pixelRatio ?? devicePixelRatio] ); },
-        render() { void call( "render" ); },
-        frameTime( width, height ) { return call( "frameTime", [width, height] ); },
+        camera( c ) { changedPicture(); if (drawing) waiting.camera = [c]; else void call( "camera", [c] ); },
+        size( width, height, pixelRatio ) {
+            changedPicture();
+            const a = [width, height, pixelRatio ?? options.pixelRatio ?? devicePixelRatio];
+            if (drawing) waiting.size = a; else void call( "size", a );
+        },
+        render() { if (drawing) waiting.render = true; else { flush(); sendRender(); } },
+        frameTime( width, height ) { return inOrder( "frameTime", [width, height] ); },
         // (the worker's clock moved to the page's)
-        settled() { return call<number | null>( "settled" ).then( at => at == null ? null : at - performance.timeOrigin ); },
-        motifs() { return call( "motifs" ); },
+        settled() { return inOrder<number | null>( "settled" ).then( at => at == null ? null : at - performance.timeOrigin ); },
+        motifs() { return inOrder( "motifs" ); },
         image() { throw new Error( "a worker's ray view gives its pictures by `picture`" ); },
-        picture( output ) { return call<DrawImage>( "picture", [output] ); },
-        shading( mode, o ) { void call( "shading", [mode, o] ); },
-        volume( n, box, island ) { return call( "volume", [n, box, island] ); },
+        picture( output ) { return inOrder<DrawImage>( "picture", [output] ); },
+        shading( mode, o ) { void inOrder( "shading", [mode, o] ); },
+        volume( n, box, island ) { return inOrder( "volume", [n, box, island] ); },
         pick( x, y ) { void view.pickAt( x, y ); return lastPick; },
         pickAt( x, y ) {
             const at = epoch;
-            return call<RayPick | null>( "pickAt", [x, y] ).then( p => { lastPick = p; if (at == epoch) picks.set( `${String( x )},${String( y )}`, p ); return p; } );
+            return inOrder<RayPick | null>( "pickAt", [x, y] ).then( p => { lastPick = p; if (at == epoch) picks.set( `${String( x )},${String( y )}`, p ); return p; } );
         },
-        forget() { changedPicture(); sentKey = null; state = { data : "", current : false, keeping : false, failure : null }; void call( "forget" ); },
-        colors( c, b ) { void call( "colors", [c, b] ); },
-        looks( looks, box, leafBoxes ) { changedPicture(); void call( "looks", [looks, box, leafBoxes] ); },
-        highlight( leaf, face ) { void call( "highlight", [leaf, face] ); },
+        forget() { changedPicture(); flush(); sentKey = null; state = { data : "", current : false, keeping : false, failure : null }; void call( "forget" ); },
+        colors( c, b ) { void inOrder( "colors", [c, b] ); },
+        looks( looks, box, leafBoxes ) { changedPicture(); void inOrder( "looks", [looks, box, leafBoxes] ); },
+        highlight( leaf, face ) { void inOrder( "highlight", [leaf, face] ); },
         uniformVectors() { return lost ? null : vectors; },
-        dispose() { void call( "dispose" ).then( () => { worker.terminate(); } ); },
+        dispose() { clearTimeout( heldTimer ); void inOrder( "dispose" ).then( () => { worker.terminate(); } ); },
     };
     return view;
 }

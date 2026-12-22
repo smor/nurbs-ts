@@ -170,10 +170,14 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> } = { looks : null, box : null };
     let shade : RayShading = "studio";
 
+    // the worker held (a picture asked and not answered for `RAY_HELD_MS`): the mesh shows through, live under the camera,
+    // instead of the rays' last picture standing still, until the worker answers (#650 slice 7b)
+    let held = false;
+    const display = () => { if (canvas != null) canvas.style.display = visible && !held ? "block" : "none"; };
     const setVisible = ( v : boolean ) => {
         if (v == visible) return;
         visible = v;
-        if (canvas != null) canvas.style.display = v ? "block" : "none";
+        display();
         options.onChange();
     };
     // the context lost: the mesh shows at once, a picture being finished is never shown (`asked`), and the editor is told
@@ -234,6 +238,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         const c = canvasFor();
         const v = createWorkerRayView( c, viewOptions(), make() );
         v.onContext( contextLost, contextRestored );
+        v.onHeld( on => { held = on; display(); } );
         starting = true;
         void v.ready.then( ok => {
             starting = false;
