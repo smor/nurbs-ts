@@ -412,8 +412,30 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await a.p.close(); await b.p.close();
 	});
 
-	it('where a worker cannot draw (it makes no view, or the browser cannot hand it a canvas), the rays draw on the page as before @slow', async function () {
-		for (var where of ['failing', 'no-offscreen']) {
+	// A worker that breaks after it has drawn (a call throws there, #650 slice 7b): every answer it owes is given, and the
+	// rays go on on the page, never left frozen on its last picture.
+	it('when a call throws in the worker after it has drawn, the rays go on on the page and nothing waits for the worker @slow', async function () {
+		var o = await open(null, 'breaking');
+		var raw = fresh(planOf(BRACKET, o.max));
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the worker\'s rays reach the screen');
+		(await o.p.value('window.ra.state()')).inWorker.should.be.true();
+		await o.p.value('window.ra.breakWorker()');
+		await o.p.value('window.ra.orbit(0.02)');
+		// (Auto's measure asked of the broken worker: answered, not left waiting)
+		var timed = await o.p.value('Promise.race([window.ra.frameTimes(1).then(r => r.frames), new Promise(r => setTimeout(() => r("waited"), 5000))])');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')'), st = await o.p.value('window.ra.state()');
+		console.log('      broken: a frame asked answered ' + JSON.stringify(timed) + '; drawn ' + done.drawing + ' in ' + Math.round(done.ms) + ' ms, in a worker ' + st.inWorker + ', ' + st.canvases + ' rays canvas');
+		timed.should.not.equal('waited', 'a frame asked of the broken worker is answered');
+		done.drawing.should.be.true('the rays are drawn again, on the page');
+		st.inWorker.should.be.false('on the page');
+		st.canvases.should.equal(1, 'the broken worker\'s canvas is gone');
+		should(st.fallback).equal(null);
+		await o.p.close();
+	});
+
+	it('where a worker cannot draw (it makes no view, the browser cannot hand it a canvas, its script throws, or it cannot be made), the rays draw on the page as before @slow', async function () {
+		for (var where of ['failing', 'no-offscreen', 'throwing', 'unmakeable']) {
 			var o = await open(null, where);
 			await o.p.value('window.ra.show(' + JSON.stringify(fresh(planOf(BRACKET, o.max))) + ')');
 			var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')'), st = await o.p.value('window.ra.state()');

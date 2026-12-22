@@ -228,12 +228,26 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         return view;
     };
     // the rays drawn in a worker (D-09): the view answers once the worker has made its own; one that cannot (no WebGL 2 in
-    // a worker) gives way to the page's, on a new canvas (a canvas given to a worker is the worker's for good)
+    // a worker, its script throws, it cannot be made) gives way to the page's, on a new canvas (a canvas given to a worker
+    // is the worker's for good); so does one that breaks later (a call throws in it), the part given again on the page
     let starting = false;
+    const toPage = () => {
+        usePage = true;
+        if (onPage() != null && part != null && active) adapter.show( part ); else options.onChange();
+    };
     const inWorker = ( make : () => Worker ) : RayView | null => {
+        let w : Worker;
+        try { w = make(); } catch { toPage(); return view; }
         const c = canvasFor();
-        const v = createWorkerRayView( c, viewOptions(), make() );
+        const v = createWorkerRayView( c, viewOptions(), w );
         v.onContext( contextLost, contextRestored );
+        v.onBroken( () => {
+            if (disposed || view !== v) return;
+            view = null; canvas = null; visible = false; asked++;
+            v.dispose();
+            c.remove();
+            toPage();
+        } );
         starting = true;
         void v.ready.then( ok => {
             starting = false;
@@ -241,8 +255,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (ok) { view = v; canvas = c; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
             v.dispose();
             c.remove();
-            usePage = true;
-            if (onPage() != null && part != null && active) adapter.show( part ); else options.onChange();
+            toPage();
         } );
         return null;
     };

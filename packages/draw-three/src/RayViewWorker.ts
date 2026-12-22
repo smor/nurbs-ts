@@ -14,6 +14,12 @@ export interface WorkerRayView extends RayView {
     ready : Promise<boolean>;
     /** Why the worker could not make its view (no WebGL 2 in a worker), or null. */
     failed() : string | null;
+    /**
+     * Called once if the worker breaks: its script throws, a message cannot be read, or a call throws there. Every call
+     * waiting for an answer then gets its neutral answer (false, null, a missed frame), and every later call too; the
+     * caller draws the rays another way (the adapter, on the page).
+     */
+    onBroken( broken : ( reason : string ) => void ) : void;
     /** Called when the worker's context is lost, and when it is restored (the canvas element hears neither). */
     onContext( lost : () => void, restored : () => void ) : void;
     /** Loses or restores the worker's context as a GPU would (the specs' hook: the page holds no context to do it with). */
@@ -40,6 +46,7 @@ export function workerCanvasSupported() : boolean {
  */
 export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayViewOptions, worker : Worker ) : WorkerRayView {
     const offscreen = canvas.transferControlToOffscreen();
+    let drawing = false;
     let vectors : number | null = null, failure : string | null = null, lost = false, sentKey : string | null = null;
     // the worker's latest state, and the plan key it is of (`current` and `keeping` hold for that key alone)
     let state = { data : "", current : false, keeping : false, failure : null as string | null }, latest = "";
@@ -48,25 +55,45 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     let epoch = 0;
     const picks = new Map<string, RayPick | null>();
     const changedPicture = () => { epoch++; picks.clear(); };
-    const replies = new Map<number, ( v : unknown ) => void>();
-    let onLost = () => {}, onRestored = () => {};
-    const post = ( m : RayToWorker, transfer : Array<Transferable> = [] ) => { worker.postMessage( m, transfer ); };
-    const call = <T>( m : string, a : Array<unknown> = [], transfer : Array<Transferable> = [] ) : Promise<T> => {
+    // the calls waiting for the worker's answer, each with the answer it gets if the worker breaks first
+    const replies = new Map<number, { resolve : ( v : unknown ) => void, neutral : unknown }>();
+    let onLost = () => {}, onRestored = () => {}, onBrokenNow : ( reason : string ) => void = () => {};
+    // why the worker broke, once it has (no call is sent to it after)
+    let broken : string | null = null;
+    const post = ( m : RayToWorker, transfer : Array<Transferable> = [] ) => { if (broken == null) worker.postMessage( m, transfer ); };
+    const call = <T>( m : string, a : Array<unknown> = [], transfer : Array<Transferable> = [], neutral : unknown = null ) : Promise<T> => {
+        if (broken != null) return Promise.resolve( neutral as T );
         const id = ++called;
         post( { t : "call", id, m, a }, transfer );
-        return new Promise<T>( resolve => { replies.set( id, v => { resolve( v as T ); } ); } );
+        return new Promise<T>( resolve => { replies.set( id, { resolve : v => { resolve( v as T ); }, neutral } ); } );
     };
     let resolveReady : ( ok : boolean ) => void = () => {};
     const ready = new Promise<boolean>( resolve => { resolveReady = resolve; } );
+    // the worker broken: as a view that failed to start (`failed`), and every answer it owes given now
+    const breakDown = ( reason : string ) => {
+        if (broken != null) return;
+        broken = reason;
+        failure ??= reason;
+        drawing = false;
+        resolveReady( false );
+        for (const r of replies.values()) r.resolve( r.neutral );
+        replies.clear();
+        onBrokenNow( reason );
+    };
+    worker.addEventListener( "error", e => { e.preventDefault(); breakDown( `the rays' worker failed (${e.message || "an error in its script"})` ); } );
+    worker.addEventListener( "messageerror", () => { breakDown( "the rays' worker sent a message the page could not read" ); } );
     worker.addEventListener( "message", ( e : MessageEvent<RayFromWorker> ) => {
         const m = e.data;
         switch (m.t) {
             case "ready": vectors = m.vectors; resolveReady( true ); break;
             case "failed": failure = m.error; resolveReady( false ); break;
-            case "reply": replies.get( m.id )?.( m.v ); replies.delete( m.id ); break;
+            case "reply":
+                if (m.error != null) { breakDown( `the rays' worker failed in ${m.m ?? "a call"} (${m.error})` ); break; }
+                replies.get( m.id )?.resolve( m.v ); replies.delete( m.id ); break;
             case "state": state = { data : m.data, current : m.current, keeping : m.keeping, failure : m.failure }; break;
             case "changed": options.changed?.(); break;
-            case "svg": void readSvgBitmap( m.doc ).then( image => { post( { t : "svg", id : m.id, image }, image != null ? [image] : [] ); } ); break;
+            // (a motif that cannot be read is answered too, as unreadable: the worker's atlas never waits for it)
+            case "svg": void readSvgBitmap( m.doc ).then( image => { post( { t : "svg", id : m.id, image }, image != null ? [image] : [] ); }, () => { post( { t : "svg", id : m.id, image : null } ); } ); break;
             case "lost": lost = true; onLost(); break;
             case "restored": lost = false; vectors = m.vectors; onRestored(); break;
         }
@@ -80,7 +107,6 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     // sent together when it answers: a value dragged faster than the GPU draws is drawn as the latest, and no queue of
     // older pictures builds up behind it (sent each, the vine column's values were drawn 40 to 90 ms after their input,
     // 2026-12-22). Any other call sends what waits first, so the worker sees every call in the order the page made it.
-    let drawing = false;
     const waiting : { data? : RayData, size? : Array<unknown>, camera? : Array<unknown>, render? : boolean } = {};
     const sendUpdate = ( data : RayData ) => {
         // (the numbers copied into buffers of their own and transferred; the program texts once a key)
@@ -108,11 +134,12 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         if (render === true) { if (drawing) waiting.render = true; else sendRender(); }
     };
     // a call that is not a picture's: what waits goes first
-    const inOrder = <T>( m : string, a : Array<unknown> = [] ) : Promise<T> => { flush(); return call<T>( m, a ); };
+    const inOrder = <T>( m : string, a : Array<unknown> = [], neutral : unknown = null ) : Promise<T> => { flush(); return call<T>( m, a, [], neutral ); };
     const view : WorkerRayView = {
         ready,
         failed() { return failure; },
         onContext( l, r ) { onLost = l; onRestored = r; },
+        onBroken( b ) { onBrokenNow = b; },
         loseContext( lose ) { changedPicture(); post( { t : lose ? "lose" : "restore" } ); },
         pickKnown( x, y ) { const k = `${String( x )},${String( y )}`; return picks.has( k ) ? { hit : picks.get( k ) ?? null } : null; },
         update( data : RayData ) {
@@ -124,9 +151,9 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             if (drawing && cost == "uniforms") waiting.data = data; else { flush(); sendUpdate( data ); }
             return cost;
         },
-        drawn() { return inOrder<boolean>( "drawn" ); },
+        drawn() { return inOrder<boolean>( "drawn", [], false ); },
         moving( on ) { void inOrder( "moving", [on] ); },
-        kept() { return inOrder<boolean>( "kept" ); },
+        kept() { return inOrder<boolean>( "kept", [], false ); },
         failure() { return ours() ? state.failure : null; },
         current() { return ours() && state.current; },
         keeping() { return ours() && state.keeping; },
@@ -138,12 +165,12 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             if (drawing) waiting.size = a; else void call( "size", a );
         },
         render() { if (drawing) waiting.render = true; else { flush(); sendRender(); } },
-        frameTime( width, height ) { return inOrder( "frameTime", [width, height] ); },
+        frameTime( width, height ) { return inOrder( "frameTime", [width, height], { missed : "none" } ); },
         // (the worker's clock moved to the page's)
         settled() { return inOrder<number | null>( "settled" ).then( at => at == null ? null : at - performance.timeOrigin ); },
-        motifs() { return inOrder( "motifs" ); },
+        motifs() { return inOrder( "motifs", [], { cells : 0, cell : 0, failure : broken ?? "the rays' worker failed" } ); },
         image() { throw new Error( "a worker's ray view gives its pictures by `picture`" ); },
-        picture( output ) { return inOrder<DrawImage>( "picture", [output] ); },
+        picture( output ) { return inOrder<DrawImage>( "picture", [output], { width : 0, height : 0, data : new Uint8Array( 0 ) } ); },
         shading( mode, o ) { void inOrder( "shading", [mode, o] ); },
         volume( n, box, island ) { return inOrder( "volume", [n, box, island] ); },
         pick( x, y ) { void view.pickAt( x, y ); return lastPick; },

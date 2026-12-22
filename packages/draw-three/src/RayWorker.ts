@@ -23,13 +23,13 @@ export type RayToWorker =
 /** What the worker sends the page. */
 export type RayFromWorker =
     | { t : "ready", vectors : number | null } | { t : "failed", error : string }
-    | { t : "reply", id : number, v : unknown }
+    | { t : "reply", id : number, v : unknown, m? : string, error? : string }
     | { t : "state", data : string, current : boolean, keeping : boolean, failure : string | null }
     | { t : "changed" } | { t : "svg", id : number, doc : string } | { t : "lost" } | { t : "restored", vectors : number | null };
 
-/** The methods of a view the page may call, by name, with their plain-data arguments. */
 // the kinds of message the view answers
 const KINDS = new Set( ["init", "call", "svg", "lose", "restore"] );
+/** The methods of a view the page may call, by name, with their plain-data arguments. */
 const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "moving", "dispose"] );
 
 /**
@@ -90,6 +90,13 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
         }
         const v = view;
         if (v == null || !CALLS.has( m.m )) { send( { t : "reply", id : m.id, v : null } ); return; }
+        // (a call that throws, here or in its promise, is answered with the error: the page then draws another way, and no
+        // answer it waits for is left unsent)
+        const fail = ( err : unknown ) => { send( { t : "reply", id : m.id, v : null, m : m.m, error : err instanceof Error ? err.message : String( err ) } ); };
+        try { answer( v, m ); } catch (err) { fail( err ); }
+    } );
+    // a call of the page's on the view, answered
+    const answer = ( v : RayView, m : { id : number, m : string, a : Array<unknown> } ) => {
         if (m.m == "update") {
             const d = m.a[0] as RayWorkerData;
             if (d.glsl != null) texts = { key : d.key, glsl : d.glsl, ...(d.fast != null ? { fast : d.fast } : {}) };
@@ -115,6 +122,6 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
             // may have swapped the faster program in)
             state();
             send( { t : "reply", id : m.id, v : value }, transfer as Array<Transferable> );
-        } );
-    } );
+        }, ( err : unknown ) => { send( { t : "reply", id : m.id, v : null, m : m.m, error : err instanceof Error ? err.message : String( err ) } ); } );
+    };
 }

@@ -13,20 +13,23 @@ import type { Spec } from "./revive.js";
 declare const RAY_WORKER_SOURCE : string;
 // a worker that makes no ray view, as one with no WebGL 2 answers
 const FAILING_WORKER = `onmessage = e => { if (e.data.t == "init") postMessage( { t : "failed", error : "no WebGL 2 in this worker" } ); };`;
-// the rays' worker with its answers held back while the page says so (`ra.hold`), as a worker whose context is held by a
-// program's first draw answers nothing (#650 slice 7b); sent once it is let go, in their order
-const HOLDING_WORKER = `let held = false; const queue = [], send = self.postMessage.bind( self );
-self.postMessage = ( m, t ) => { if (held) queue.push( [m, t] ); else send( m, t ); };
-self.addEventListener( "message", e => { if (e.data && e.data.t == "hold") { held = e.data.on; if (!held) for (const [m, t] of queue.splice( 0 )) send( m, t ); } } );
+// a worker whose script throws as it loads
+const THROWING_WORKER = `throw new Error( "a worker that throws as it loads" );`;
+// the rays' worker, whose draws throw once the page says so (`ra.breakWorker`): a call that throws in the worker
+const BREAKING_WORKER = `let breakNow = false;
+self.addEventListener( "message", e => { if (e.data && e.data.t == "break") breakNow = true; } );
+const realDraw = WebGL2RenderingContext.prototype.drawArrays;
+WebGL2RenderingContext.prototype.drawArrays = function ( ...a ) { if (breakNow) throw new Error( "a draw that throws" ); return realDraw.apply( this, a ); };
 `;
 // how the rays draw: on the page; in a worker; in a worker that makes no view; asked in a worker where the browser
-// cannot hand a canvas to one; or in a worker whose answers the page can hold back
-type Where = "page" | "worker" | "failing" | "no-offscreen" | "holding";
+// cannot hand a canvas to one; in a worker whose script throws; in one whose draws throw once asked; or asked of a worker
+// that cannot be made (its constructor throws)
+type Where = "page" | "worker" | "failing" | "no-offscreen" | "throwing" | "breaking" | "unmakeable";
 // the longest a worker may take to make its view (or say it cannot) on SwiftShader, in ms
 const WORKER_READY_MS = 20000;
 let where : Where = "page", worker : Worker | null = null;
-// the displays the rays' canvas was given, once `ra.displays` started listening
-let displayLog : Array<string> | null = null;
+// whether the worker made was terminated
+let terminated = false;
 
 interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
 
@@ -74,8 +77,14 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     make( software : string | null, how : Where = "page" ) {
         where = how;
         if (how == "no-offscreen") delete (HTMLCanvasElement.prototype as Partial<HTMLCanvasElement>).transferControlToOffscreen;
-        const source = how == "failing" ? FAILING_WORKER : how == "holding" ? HOLDING_WORKER + RAY_WORKER_SOURCE : RAY_WORKER_SOURCE;
-        const made = how == "page" ? {} : { worker : () => { worker = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) ); return worker; } };
+        const source = how == "failing" ? FAILING_WORKER : how == "throwing" ? THROWING_WORKER : how == "breaking" ? BREAKING_WORKER + RAY_WORKER_SOURCE : RAY_WORKER_SOURCE;
+        const made = how == "page" ? {} : { worker : () => {
+            if (how == "unmakeable") throw new Error( "this worker cannot be made" );
+            worker = new Worker( URL.createObjectURL( new Blob( [source], { type : "text/javascript" } ) ) );
+            const end = worker.terminate.bind( worker );
+            worker.terminate = () => { terminated = true; end(); };
+            return worker;
+        } };
         draw = createDrawing( host, { maxPixelRatio : 1, exposure : 1.05, fov : FOV, tanHalfFov : TAN_HALF_FOV, solid : { color : "#8fa7bf", roughness : 0.45, metalness : 0.15 } } );
         rays = raysAdapter( draw, host, { software : () => software, ...made, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
         rays.activate( true );
@@ -129,17 +138,13 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         draw!.render();
         await frames();
     },
-    // the worker's answers held back (on) or let go (`HOLDING_WORKER`)
-    hold( on : boolean ) { worker!.postMessage( { t : "hold", on } ); },
-    // every display the rays' canvas was given since the last call, in order
-    displays() {
-        if (displayLog == null) {
-            displayLog = [];
-            const c = raysCanvas()!;
-            new MutationObserver( () => { displayLog!.push( c.style.display ); } ).observe( c, { attributes : true, attributeFilter : ["style"] } );
-            return [];
-        }
-        return displayLog.splice( 0 );
+    // the worker's draws made to throw from now on (`BREAKING_WORKER`)
+    breakWorker() { worker!.postMessage( { t : "break" } ); },
+    // the adapter disposed; then, `ms` later, the rays' canvases left in the page and whether the worker was terminated
+    async dispose( ms : number ) {
+        rays!.dispose();
+        await new Promise( r => setTimeout( r, ms ) );
+        return { canvases : host.querySelectorAll( "canvas.rays-view" ).length, terminated };
     },
     // the names the Rays adapter's pick and the mesh's pick give at each of these CSS pixels (null for nothing); drawn in a
     // worker, each pixel is asked twice, the second time once the worker has answered the first (a pointer resting there)
