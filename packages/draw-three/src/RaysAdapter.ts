@@ -237,7 +237,11 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     };
     const inWorker = ( make : () => Worker ) : RayView | null => {
         let w : Worker;
-        try { w = make(); } catch { toPage(); return view; }
+        try { w = make(); } catch (e) {
+            console.warn( `nurbs-ts rays: no worker could be made, the rays are drawn on the page: ${e instanceof Error ? e.message : String( e )}` );
+            toPage();
+            return view;
+        }
         const c = canvasFor();
         const v = createWorkerRayView( c, viewOptions(), w );
         v.onContext( contextLost, contextRestored );
