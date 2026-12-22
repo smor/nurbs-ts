@@ -143,7 +143,7 @@ Tests in `test/testShellBoolean.cjs`:
 
 Volumes are measured on the shells' exact faces, not on the mesh (`ShellBuilder.volume`). It integrates the flux of
 the position over each trimmed face, turned into an integral round its loops by Green's theorem, with Gauss–Legendre
-sums over knot spans. The mesh's chords cut inside every curved face, which puts its volume 0.3% under on these
+sums over knot spans; a face with no loops (a lone sphere) runs round its whole domain instead (#587). The mesh's chords cut inside every curved face, which puts its volume 0.3% under on these
 fillets. The shells' volumes are 3e-7 off on the rounded box and 7e-6 after a drill; the edges' 1e-3 tolerance
 accounts for that.
 

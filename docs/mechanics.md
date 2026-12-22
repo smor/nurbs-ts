@@ -70,8 +70,10 @@ theorem turns each face's surface integral into a line integral round its loops,
 faces and the p-curves are evaluated, by Gauss–Legendre quadrature, with no mesh: it is `ShellBuilder.volume` carried
 to the ten moments up to the second order (∫x dV = ½∮x² nx dA, ∫x² dV = ⅓∮x³ nx dA, ∫xy dV = ½∮x²y nx dA, ...;
 Mirtich, "Fast and accurate computation of polyhedral mass properties", Journal of Graphics Tools, 1996, for the chain
-of reductions). Polynomial faces and p-curves take enough points to be exact; rational ones take 12 per knot span. The
-principal axes come from Jacobi rotations of the tensor.
+of reductions). A face with no loops (a lone sphere, ellipsoid, capsule or egg: a surface closed on itself, with no
+edges) is its whole domain, so its line integral runs round the domain's rectangle (#587). Polynomial faces and
+p-curves take enough points to be exact; rational ones take 12 per knot span. The principal axes come from Jacobi
+rotations of the tensor.
 
 **Accuracy.** The integrals follow the shell's p-curves, which are fitted to half the shell's tolerance. At the graph's
 default tolerance (0.01 mm) a cylinder's volume and moments are within about 1e-4 of the exact ones; a shell fitted to
