@@ -348,7 +348,7 @@ describe('looks by rays: the style of each face the rays draw (#650, slice 5)', 
 });
 
 describe('looks by rays: each face lit in its looks as the mesh view lights it (#650, slice 5)', function () {
-	// (per test; within the gate watchdog's quiet limit)
+	// (per test: the longest, the egg's curvature, takes about 200 s on four cores with SwiftShader; within the gate watchdog's quiet limit)
 	this.timeout(budget(300000));
 	var dir, browser, page;
 
