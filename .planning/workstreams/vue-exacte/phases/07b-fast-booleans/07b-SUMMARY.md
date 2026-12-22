@@ -72,9 +72,10 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
   TV support, the six windows one by one, 507 flywheel, krater, the shelf of three with its volumes; on the page path and,
   by hand, on the worker path (`RAYS_WORKER=1`). Checked on SwiftShader only: GLSL ES has no `precise`, so another
   driver may differ in the last bit.
-- On the final tree, run by hand one spec file at a time: testRayDraw with `RAYS_WORKER=1`, 37 of 37 (38 with the
-  review's spec, run alone on that path too). Under `taskpolicy -b` the
-  run took 2 h, and the five specs that wait for the faster program (the four identities and the swap spec) passed 32 and
+- On the final tree (1ceb4acb), run by hand at nice 15, one file after the other: testRayDraw on the page path 40 of 40,
+  and with `RAYS_WORKER=1` 40 of 40 (25 min each). Before 1ceb4acb the worker path gave 38 of 40: two specs whose compile
+  the stand-in for KHR_parallel_shader_compile finished before the page's next call; they now hold it. Earlier, under
+  `taskpolicy -b`, a worker-path run took 2 h, and the five specs that wait for the faster program (the four identities and the swap spec) passed 32 and
   timed out at 600 s; each passed alone at nice 15, in 104 to 292 s (the 507 flywheel the slowest). testRaysAdapter: 15
   passing at nice 15 (under `taskpolicy -b`, 14 and one timing failure). testEditorAuto: 31 passing at nice 15 (under
   `taskpolicy -b`, 29 and two timing failures). Earlier in the slice: testRayShelfDraw on the worker path 4, testRayPlans

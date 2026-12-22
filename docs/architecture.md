@@ -583,8 +583,8 @@ or the worker gets no WebGL 2, the rays draw on the page as before (testRaysAdap
 in a worker: in the gate, testRaysAdapter covers the worker path (its picture against the page path's, its picks, a lost
 context, a worker that fails, throws or breaks, a dispose during start-up). The gate runs testRayDraw and
 testRayShelfDraw on the page path only; on the worker path (`RAYS_WORKER=1`, which nothing in the gate sets) they were
-run by hand on 2026-12-22: testRayDraw 38 of 38 (one file at a time, the specs that wait for a faster program each
-alone), testRayShelfDraw 4 of 4. #709 makes the gate run them on the worker path.
+run by hand on 2026-12-22: testRayDraw 40 of 40 (the whole file, as on the page path), testRayShelfDraw 4 of 4 (before the review's
+changes; on the page path after them, 4 of 4). #709 makes the gate run them on the worker path.
 Measured on a recent laptop GPU (2026-12-22): the page's longest stall while a part's first picture is made fell from
 3.7 to 7.6 s to 0.2 to 0.7 s, and during the swap from 3.3 to 6.5 s to 5 to 14 ms; the first picture comes as soon. Limit:
 the browser's GPU process runs every context's commands on one thread, so a program the page compiles while the worker's
