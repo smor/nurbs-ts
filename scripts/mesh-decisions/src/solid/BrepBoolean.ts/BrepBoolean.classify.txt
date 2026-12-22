@@ -1,0 +1,1 @@
+Decides whether a region is inside another solid by a majority vote of ray parity against that solid's tessellation, over a few of its largest triangles; exactly: one point-in-solid test against the exact B-rep (winding number, #356).

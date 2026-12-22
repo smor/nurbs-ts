@@ -933,6 +933,39 @@ describe("Gates: the two test levels", function(){
 			r.stderr.should.not.match(/out of the check script/);
 		});
 
+		it('check-ratchets holds the functions that decide with a mesh to a list that only shrinks, empty included (#570) @slow', function(){
+			var check = function(){ return node(dir, 'check-ratchets.mjs', [ 'main' ]); };
+			var listed = 'scripts/mesh-decisions/src/solid/A.ts/';
+			// a base without the folder compares nothing: the first pull request adds it
+			commit();
+			git(dir, 'checkout', '-q', '-b', 'work');
+			write(dir, 'scripts/mesh-decisions/README.md', 'list\n');
+			write(dir, listed + 'A.inside.txt', 'decides inside on the mesh; exactly: point-in-solid\n');
+			check().status.should.equal(0);
+			commit();
+			git(dir, 'checkout', '-q', 'main');
+			git(dir, 'merge', '-q', 'work');
+			git(dir, 'checkout', '-q', 'work');
+			// removing an entry passes; adding one is refused, by name
+			fs.rmSync(path.join(dir, listed + 'A.inside.txt'));
+			check().status.should.equal(0);
+			write(dir, listed + 'A.overlap.txt', 'decides overlap on the mesh; exactly: intersect the faces\n');
+			var r = check();
+			r.status.should.equal(1);
+			r.stderr.should.match(/scripts\/mesh-decisions\/src\/solid\/A\.ts\/A\.overlap\.txt was added to the functions that decide with a mesh: the list may only shrink/);
+			// once the base's list is empty (its README alone), adding a file is still refused
+			fs.rmSync(path.join(dir, listed + 'A.overlap.txt'));
+			commit();
+			git(dir, 'checkout', '-q', 'main');
+			git(dir, 'merge', '-q', 'work');
+			git(dir, 'checkout', '-q', 'work');
+			check().status.should.equal(0);
+			write(dir, listed + 'A.inside.txt', 'decides inside on the mesh; exactly: point-in-solid\n');
+			r = check();
+			r.status.should.equal(1);
+			r.stderr.should.match(/A\.inside\.txt was added to the functions that decide with a mesh/);
+		});
+
 		it('check-ratchets accepts a gate that runs audit:tools quietly with --silent or -s', function(){
 			commit();
 			git(dir, 'checkout', '-q', '-b', 'work');

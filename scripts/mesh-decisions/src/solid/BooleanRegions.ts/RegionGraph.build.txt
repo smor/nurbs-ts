@@ -1,0 +1,1 @@
+Builds the graph of a Boolean's face regions from regions of tessellation triangles and their cut edges; exactly: from the trimmed regions' boundary loops of exact curves.

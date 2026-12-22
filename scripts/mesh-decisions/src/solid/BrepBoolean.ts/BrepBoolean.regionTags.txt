@@ -1,0 +1,1 @@
+Finds the cut edges around a region from the edges of its triangles; exactly: read them from the region's boundary loop of exact curves.

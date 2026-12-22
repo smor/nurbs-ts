@@ -1,0 +1,1 @@
+Builds the result from regions of the faces' tessellations and decides where a seam's midpoint lies by ray parity against the other solids' meshes (MeshBVH.contains); exactly: point-in-solid on the exact B-rep, and keep trimmed face regions bounded by the exact intersection curves (docs/exact-booleans.md).

@@ -1,0 +1,1 @@
+Measures how deep an overlap goes on the meshes; exactly: the deepest point of the exact intersection, by distance to the exact faces.

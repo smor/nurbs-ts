@@ -7,10 +7,11 @@
 // the determinism rule, that the ratchets script still checks the strictness counts (audit-strictness.mjs), and the
 // counts the standard tools are held to: eslint-suppressions.json and quality-baseline.json (audit-tools.mjs), and the
 // files outside the drawing adapter that may import three.js (scripts/three-imports.json, #195): its `notYetMoved` part
-// may only shrink, and a file added to `allowed` needs docs/packages.md to name it, in backticks.
+// may only shrink, and a file added to `allowed` needs docs/packages.md to name it, in backticks; and the functions that
+// still decide with a mesh (scripts/mesh-decisions/, #570), which may only shrink.
 // Exits non-zero, naming each loosened gate.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 
 const base = process.argv[2] ?? process.env.RATCHET_BASE ?? "origin/main";
@@ -217,6 +218,41 @@ if (threeWasText !== null) {
             if (!(f in (tWas.allowed ?? {})) && !docs.includes(`\`${f}\``)) problems.push(`${f} was allowed to import three.js with no note in docs/packages.md`);
         }
     }
+}
+
+// the functions that still decide with a mesh (#570, scripts/check-mesh-decisions.mjs): the list may only shrink, and
+// nobody adds a file to it (AGENTS.md, Ratchets). A base without the folder compares nothing (the first PR adds it).
+const MESH_LIST = "scripts/mesh-decisions/";
+// at the base, from git; now, from the working tree (an untracked file counts: the gate runs before a commit too)
+const meshFiles = rev => {
+    if (rev === null) {
+        const out = [];
+        const walk = d => {
+            if (!existsSync(d)) return;
+            for (const e of readdirSync(d, { withFileTypes: true })) {
+                const p = d + "/" + e.name;
+                if (e.isDirectory()) walk(p);
+                else if (e.name.endsWith(".txt")) out.push(p);
+            }
+        };
+        walk(MESH_LIST.replace(/\/$/, ""));
+        return out;
+    }
+    try {
+        return execFileSync("git", [ "ls-tree", "-r", "--name-only", rev, "--", MESH_LIST ], { encoding: "utf8", stdio: [ "ignore", "pipe", "ignore" ] })
+            .split("\n").filter(f => f.endsWith(".txt"));
+    } catch {
+        return [];
+    }
+};
+// the folder's README.md keeps it in git once its last entry is gone, so an empty list is still held
+const meshAtBase = (() => {
+    try { return execFileSync("git", [ "ls-tree", "--name-only", base, "--", MESH_LIST ], { encoding: "utf8", stdio: [ "ignore", "pipe", "ignore" ] }).trim() !== ""; }
+    catch { return false; }
+})();
+const meshWas = new Set(meshFiles(base));
+if (meshAtBase) {
+    for (const f of meshFiles(null)) if (!meshWas.has(f)) problems.push(`${f} was added to the functions that decide with a mesh: the list may only shrink; decide on the exact geometry instead`);
 }
 
 if (problems.length) {
