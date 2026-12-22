@@ -8,7 +8,7 @@ import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
 import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
 import type { ShelfSpec } from "./shelf.js";
-import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AutoChooser } from "./auto.js";
+import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AUTO_WARM_TRIES, AutoChooser } from "./auto.js";
 // a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
 const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
@@ -316,7 +316,11 @@ export class RaysFeed {
             this.busy.delete( key );
             // (a first round, dropped: it warms the engine's channel, the plan's caches and the GPU's program)
             if (!(await round())) return;
-            await time.call( this.rays );
+            // (and its frame, asked again while the GPU does not answer: the program's compile for a render target)
+            for (let w = 0; w < AUTO_WARM_TRIES; w++) {
+                const f = await time.call( this.rays );
+                if (!("missed" in f) || f.missed != "timeout") break;
+            }
             let retries = 0;
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const t = performance.now(), hid = pageHides();

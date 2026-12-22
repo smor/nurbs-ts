@@ -89,6 +89,14 @@ export const AUTO_TRIAL_BAND_MS = 8;
  * `FENCE_WAIT_MS`), past any bar, so that a part whose pictures never finish keeps the mesh rather than stay on trial.
  */
 export const AUTO_NO_ANSWER_MS = 2000;
+/**
+ * How many times the trial's first frame, dropped, is asked again while the GPU does not answer it (#650 slice 7b): the
+ * first frame offscreen compiles the program kept for a render target (three builds it apart from the canvas's). On a
+ * recent laptop GPU (2026-12-22) the vase's faster program took 5.9 s there, three times `FENCE_WAIT_MS`, and the probes
+ * after a single dropped frame waited on that compile and counted `AUTO_NO_ANSWER_MS` each (the vase, the fern, the
+ * tulip and the 507's wheel judged at about 2000 ms).
+ */
+export const AUTO_WARM_TRIES = 6;
 
 /**
  * What Auto has decided for a part: on `trial` (drawn by rays while its first latencies are measured), drawn by `rays`, or
