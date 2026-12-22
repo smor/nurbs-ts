@@ -41,6 +41,8 @@ import { AutoView, RAYS_NO_VIEW_MESH } from "./autoView.js";
 import { shelfSource, treeSource } from "./previewTrees.js";
 
 declare const WORKER_SOURCE : string;
+// the rays' worker (editor/rayWorker.ts, #650 slice 7b): the ray view draws there, so a compile never holds the page
+declare const RAY_WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
 declare const START_DOC : string;
 
@@ -115,6 +117,7 @@ interface Result extends Mesh { seq : number; ok : boolean; ms : number; error? 
 // the engine, in a worker of its own (editor/worker.ts); the editor's one view of it evaluates the document on display
 // (one URL for both engines, so that the bundle holds the worker's source once)
 const WORKER_URL = URL.createObjectURL( new Blob( [WORKER_SOURCE], { type : "text/javascript" } ) );
+const RAY_WORKER_URL = URL.createObjectURL( new Blob( [RAY_WORKER_SOURCE], { type : "text/javascript" } ) );
 const engine = new EngineClient( new Worker( WORKER_URL ) );
 // The editor's builds while a slider is held are "moving" ones (#476). Only a live drag sends them (quick builds): a slow
 // drag sends nothing, and the GPU preview draws each value instead (#497). They keep the editing profile's view mesh, so
@@ -752,7 +755,7 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // the software renderer, read now from the drawing's own context, while its GPU process is idle: read when Rays is
         // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
         const software = softwareRenderer( el.querySelector( "canvas" ) );
-        const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
+        const rays = raysAdapter( draw, el, { software : () => software, worker : () => new Worker( RAY_WORKER_URL ), maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
             background : backgroundOf( el ), onChange : () => {
                 tell();
                 queueMicrotask( () => { feed.retry(); autoAsk(); } );

@@ -10,6 +10,8 @@ import * as THREE from "three";
 
 /** The side of a cell, in pixels, while the atlas fits the device's largest texture and SVG_AREA at that side. */
 const CELL = 256;
+/** The side, in pixels, of the picture a worker's atlas is given of each SVG (`readSvgBitmap`): an atlas cell's largest. */
+export const SVG_READ_SIDE = CELL;
 /**
  * The largest area of the atlas's canvas, in pixels: 4096 x 4096, the largest a 2D canvas may have on Safari for iOS (its
  * limit is 16,777,216 pixels; desktop browsers allow more). Past it a browser gives no 2D context at all.
@@ -92,20 +94,61 @@ export function svgsOf( looks : ReadonlyArray<{ kind : string, values : { [k : s
 }
 
 /**
+ * Where an atlas draws (#650 slice 7b): a canvas of a size, and an SVG document read into a picture (null when it cannot
+ * be read). In a page, a canvas element and an image (`pageSvgHost`); in a worker, which has neither, an OffscreenCanvas
+ * and pictures the page reads for it (`RayWorker`).
+ */
+export interface SvgHost {
+    canvas( width : number, height : number ) : HTMLCanvasElement | OffscreenCanvas;
+    read( document : string ) : Promise<CanvasImageSource | null>;
+}
+
+/** The page's `SvgHost`, or null where there is no page (Node, a worker). */
+export function pageSvgHost() : SvgHost | null {
+    if (typeof document == "undefined" || typeof Image == "undefined") return null;
+    return {
+        canvas( width, height ) { const c = document.createElement( "canvas" ); c.width = width; c.height = height; return c; },
+        read( d ) {
+            const img = new Image();
+            const read = new Promise<CanvasImageSource | null>( resolve => { img.onload = () => { resolve( img ); }; img.onerror = () => { resolve( null ); }; } );
+            img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent( d );
+            return read;
+        },
+    };
+}
+
+/**
+ * The picture of an SVG document a worker's atlas draws (`SvgHost.read`), read on the page at `SVG_READ_SIDE` pixels a
+ * side (an atlas cell's largest side, so a cell of that side is drawn from the same pixels as on the page); null when the
+ * page cannot read it.
+ */
+export async function readSvgBitmap( d : string ) : Promise<ImageBitmap | null> {
+    const host = pageSvgHost(), img = host == null ? null : await host.read( d );
+    if (img == null) return null;
+    const c = document.createElement( "canvas" );
+    c.width = SVG_READ_SIDE; c.height = SVG_READ_SIDE;
+    const g = c.getContext( "2d" );
+    if (g == null) return null;
+    g.drawImage( img, 0, 0, SVG_READ_SIDE, SVG_READ_SIDE );
+    return createImageBitmap( c );
+}
+
+/**
  * Makes an atlas of SVG motifs for one renderer.
  *
  * @param maxTextureSize the renderer's largest texture side (MAX_TEXTURE_SIZE)
  * @param changed called after a cell is drawn, or the atlas changed: the view is to be drawn again
+ * @param host where it draws (the page's by default; none: plain bands)
  */
-export function createSvgAtlas( maxTextureSize : number, changed : () => void ) : SvgAtlas {
-    const browser = typeof document != "undefined" && typeof Image != "undefined";
+export function createSvgAtlas( maxTextureSize : number, changed : () => void, host : SvgHost | null = pageSvgHost() ) : SvgAtlas {
+    const browser = host != null;
     // the SVGs kept, in cell order; each one's image once read (null while it loads, false when it could not be read)
     let order : Array<string> = [];
-    const images = new Map<string, HTMLImageElement | null | false>();
-    let layout = svgLayout( 1, maxTextureSize ), canvas : HTMLCanvasElement | null = null, pending : Array<Promise<void>> = [];
+    const images = new Map<string, CanvasImageSource | null | false>();
+    let layout = svgLayout( 1, maxTextureSize ), canvas : HTMLCanvasElement | OffscreenCanvas | null = null, pending : Array<Promise<void>> = [];
     let version = 0, failure : string | null = browser ? null : "no browser to draw SVG in";
     const grid = new THREE.Vector4( layout.columns, layout.rows, layout.cell, 0 );
-    const textureOf = ( c : HTMLCanvasElement | null ) : THREE.Texture => {
+    const textureOf = ( c : HTMLCanvasElement | OffscreenCanvas | null ) : THREE.Texture => {
         if (c == null) {
             // (no canvas: one clear texel, read by no motif)
             const clear = new THREE.DataTexture( new Uint8Array( 4 ), 1, 1 );
@@ -121,15 +164,14 @@ export function createSvgAtlas( maxTextureSize : number, changed : () => void ) 
     // draws every image read into its cell, on a canvas of the layout's size; a new texture when the size changed (a
     // texture's size is fixed once it is on the GPU)
     const paint = () => {
-        if (!browser || failure != null) return;
+        if (host == null || failure != null) return;
         const w = layout.columns * layout.cell, h = layout.rows * layout.cell;
         let fresh = false;
         if (canvas == null || canvas.width != w || canvas.height != h) {
-            canvas ??= document.createElement( "canvas" );
-            canvas.width = w; canvas.height = h;
+            if (canvas == null) canvas = host.canvas( w, h ); else { canvas.width = w; canvas.height = h; }
             fresh = true;
         }
-        const g = canvas.getContext( "2d" );
+        const g = typeof OffscreenCanvas != "undefined" && canvas instanceof OffscreenCanvas ? canvas.getContext( "2d" ) : (canvas as HTMLCanvasElement).getContext( "2d" );
         if (g == null) {
             // (past the browser's canvas limits: the friezes are drawn as plain bands, and the reason is kept and said once)
             failure = `the browser gave no canvas of ${String( w )} x ${String( h )} pixels for the SVG motifs`;
@@ -150,14 +192,13 @@ export function createSvgAtlas( maxTextureSize : number, changed : () => void ) 
         changed();
     };
     const load = ( s : string ) => {
-        if (images.has( s )) return;
+        if (images.has( s ) || host == null) return;
         images.set( s, null );
-        const img = new Image();
-        pending.push( new Promise<void>( resolve => {
-            img.onload = () => { if (images.has( s )) { images.set( s, img ); paint(); } resolve(); };
-            img.onerror = () => { if (images.has( s )) { images.set( s, false ); changed(); } resolve(); };
+        pending.push( host.read( documentOf( s ) ).then( img => {
+            if (!images.has( s )) return;
+            images.set( s, img ?? false );
+            if (img != null) paint(); else changed();
         } ) );
-        img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent( documentOf( s ) );
     };
     const relayout = () => { layout = svgLayout( order.length, maxTextureSize ); paint(); };
     return {

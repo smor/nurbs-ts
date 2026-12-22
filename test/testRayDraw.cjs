@@ -182,7 +182,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	// swaps it in. The first picture waits for no other compile; the two pictures are the same bytes; a
 	// frame is timed only on the program kept; and a second open of the plan, after another, draws the kept program at once
 	it('draws a plan\'s first program at once, swaps its faster one in with the same bytes, times frames on the program kept, and opens it again on that program @slow', async function () {
-		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), plate = lib.RayPlans.plan(new lib.Graph().previewTree(partDoc({ file : BRACKET })), { maxVectors : vectors - OWN });
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), plate = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
 		egg.fast.should.be.a.String();
 		should(plate.fast).equal(undefined);
 		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');

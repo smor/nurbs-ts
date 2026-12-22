@@ -26,6 +26,22 @@ function address(arg) {
 // gets a test on a number never used before: the driver keeps compiled programs across Chrome profiles and runs, so
 // without it a "first compile" is often the cache's 0.1 s. The test is never true and only costs a compare.
 function hook(fresh) {
+  // the same counts in a worker that draws on an OffscreenCanvas (the rays since #650 slice 7b, D-09): its draws are timed
+  // there and told to the page, which counts them as its own; every worker the page makes runs this first (the engine's
+  // draws nothing)
+  var inWorker = 'const draw = WebGL2RenderingContext.prototype.drawArrays;' +
+    'WebGL2RenderingContext.prototype.drawArrays = function (...a) {' +
+    '  if (!(this.canvas instanceof OffscreenCanvas)) return draw.apply(this, a);' +
+    '  if (!self.__timeDraws) { draw.apply(this, a); self.postMessage({ __draw : 1 }); return; }' +
+    '  const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); self.postMessage({ __draw : 1, gpu : performance.now() - t });' +
+    '};' +
+    (fresh ?
+    'let nonce = ' + (Date.now() % 1e9 + 5e8) + ';' +
+    'const source = WebGL2RenderingContext.prototype.shaderSource;' +
+    'WebGL2RenderingContext.prototype.shaderSource = function (sh, src) {' +
+    '  if (this.canvas instanceof OffscreenCanvas && this.getShaderParameter(sh, this.SHADER_TYPE) == this.FRAGMENT_SHADER) src = src.replace(/void\\s+main\\s*\\(\\s*\\)\\s*\\{/, (m) => m + " if (gl_FragCoord.x < -" + (nonce++) + ".5) discard;");' +
+    '  return source.call(this, sh, src);' +
+    '};' : '');
   return '(() => {' +
     'window.__draws = 0; window.__gpu = [];' +
     'const preview = (gl) => gl.canvas && gl.canvas.classList && (gl.canvas.classList.contains("gpu-preview") || gl.canvas.classList.contains("rays-view"));' +
@@ -35,6 +51,15 @@ function hook(fresh) {
     '  window.__last = { gl : this, a, prog : this.getParameter(this.CURRENT_PROGRAM) }; window.__draws++;' +
     '  if (!window.__timeDraws) return draw.apply(this, a);' +
     '  const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); window.__gpu.push(performance.now() - t);' +
+    '};' +
+    'const W = window.Worker;' +
+    'window.Worker = function (url, o) {' +
+    // (the worker's source read here: a worker of a file:// page may not import the page's blob URLs)
+    '  const x = new XMLHttpRequest(); x.open("GET", String(url), false); x.send();' +
+    '  const src = "self.__timeDraws = " + (window.__timeDraws === true) + ";" + ' + JSON.stringify(inWorker) + ' + x.responseText;' +
+    '  const w = new W(URL.createObjectURL(new Blob([src], { type : "text/javascript" })), o);' +
+    '  w.addEventListener("message", e => { if (e.data != null && e.data.__draw === 1) { window.__draws++; if (e.data.gpu != null) window.__gpu.push(e.data.gpu); e.stopImmediatePropagation(); } });' +
+    '  return w;' +
     '};' +
     (fresh ?
     'let nonce = ' + (Date.now() % 1e9) + ';' +

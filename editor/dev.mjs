@@ -32,6 +32,8 @@ const SETTLE_MS = 80;
 const PORT_TRIES = 10;
 // the worker's source is put into the page's bundle after each build, in place of this string
 const WORKER_MARK = "__EDITOR_DEV_WORKER_SOURCE__";
+// the rays' worker's source (editor/rayWorker.ts), put in the same way
+const RAY_WORKER_MARK = "__EDITOR_DEV_RAY_WORKER_SOURCE__";
 /** What rebuilds build/lib from the packages' sources (the first steps of `npm run build`). */
 const PACKAGES_COMMAND = "npx tsc -b packages/constraints packages/sketch && node scripts/bundle-packages.mjs";
 
@@ -65,7 +67,7 @@ export async function start( opts = {} ) {
     const log = opts.log ?? console.log;
     const watchDirs = opts.watch ?? ["editor", "src", "packages/draw-three/src"].map( d => path.join( root, d ) );
     const packages = opts.packages ?? { dirs : ["packages/sketch/src", "packages/constraints/src"].map( d => path.join( root, d ) ), command : PACKAGES_COMMAND };
-    const entries = opts.entries ?? { main : path.join( here, "main.tsx" ), worker : path.join( here, "worker.ts" ) };
+    const entries = opts.entries ?? { main : path.join( here, "main.tsx" ), worker : path.join( here, "worker.ts" ), rayWorker : path.join( here, "rayWorker.ts" ) };
     const template = opts.template ?? path.join( here, "index.html" );
 
     // the bundled packages are made by `npm run build`; a fresh checkout has none yet
@@ -85,9 +87,11 @@ export async function start( opts = {} ) {
     // the maps are served beside the page, not inlined: inline, the kernel's sources made every reload about 32 MB
     const common = { alias : PACKAGE_ALIAS, bundle : true, minify : false, write : false, target : "es2020", logLevel : "silent", sourcemap : "linked", outdir : path.join( root, ".editor-dev" ) };
     const worker = await context( { ...common, entryPoints : { worker : entries.worker }, format : "iife" } );
+    // (a caller's entries without the rays' worker: the page gets an empty one, and its rays draw on the page)
+    const rayWorker = entries.rayWorker == null ? null : await context( { ...common, entryPoints : { rayWorker : entries.rayWorker }, format : "iife" } );
     const main = await context( {
         ...common, entryPoints : { main : entries.main }, format : "iife", jsx : "automatic", loader : { ".css" : "text" },
-        define : { WORKER_SOURCE : JSON.stringify( WORKER_MARK ), "process.env.NODE_ENV" : '"development"',
+        define : { WORKER_SOURCE : JSON.stringify( WORKER_MARK ), RAY_WORKER_SOURCE : JSON.stringify( RAY_WORKER_MARK ), "process.env.NODE_ENV" : '"development"',
             START_DOC : JSON.stringify( process.env.EDITOR_START ? readFileSync( process.env.EDITOR_START, "utf8" ) : "" ) },
     } );
 
@@ -126,11 +130,13 @@ export async function start( opts = {} ) {
                     const r = await run( packages.command );
                     if (r.code != 0) { packagesDue = true; throw { errors : [{ text : "the packages did not build (" + packages.command + "):\n" + r.out }] }; }
                 }
-                const [w, m] = await Promise.all( [worker.rebuild(), main.rebuild()] );
+                const [w, m, rw] = await Promise.all( [worker.rebuild(), main.rebuild(), rayWorker?.rebuild() ?? Promise.resolve( null )] );
                 const out = ( r, ext ) => r.outputFiles.find( f => f.path.endsWith( ext ) ).text;
                 maps.set( "/main.js.map", out( m, ".js.map" ) ); maps.set( "/worker.js.map", out( w, ".js.map" ) );
                 const workerJs = out( w, ".js" ).replace( /\/\/# sourceMappingURL=worker\.js\.map\s*$/, `//# sourceMappingURL=${address}worker.js.map` );
-                const js = out( m, ".js" ).split( JSON.stringify( WORKER_MARK ) ).join( JSON.stringify( workerJs ) ).replace( /<\/script/gi, "<\\/script" );
+                const rayJs = rw == null ? "" : out( rw, ".js" ).replace( /\/\/# sourceMappingURL=rayWorker\.js\.map\s*$/, `//# sourceMappingURL=${address}rayWorker.js.map` );
+                if (rw != null) maps.set( "/rayWorker.js.map", out( rw, ".js.map" ) );
+                const js = out( m, ".js" ).split( JSON.stringify( WORKER_MARK ) ).join( JSON.stringify( workerJs ) ).split( JSON.stringify( RAY_WORKER_MARK ) ).join( JSON.stringify( rayJs ) ).replace( /<\/script/gi, "<\\/script" );
                 // the page is read at each build: the editor's style is in it
                 const page = readFileSync( template, "utf8" ).replace( "<!--BUNDLE-->", () => "<script>" + js + "</script>" + CLIENT );
                 const first = html === "", before = html;
@@ -153,7 +159,7 @@ export async function start( opts = {} ) {
 
     await rebuild();
     if (html === "") {
-        await Promise.all( [worker.dispose(), main.dispose()] );
+        await Promise.all( [worker.dispose(), main.dispose(), rayWorker?.dispose()] );
         for (const c of clients) c.end();
         await new Promise( r => server.close( r ) );
         throw new Error( "editor:dev: the first build failed\n" + failed );
@@ -217,7 +223,7 @@ export async function start( opts = {} ) {
             for (const c of clients) c.end();
             // the check is waited for, not only signalled: the server reaps its own child, so none is left a zombie for
             // the machine's init to reap (some, like a container's, reap late)
-            await Promise.all( [stopChild( tsc ), new Promise( r => server.close( r ) ), worker.dispose(), main.dispose()] );
+            await Promise.all( [stopChild( tsc ), new Promise( r => server.close( r ) ), worker.dispose(), main.dispose(), rayWorker?.dispose()] );
         },
     };
 }

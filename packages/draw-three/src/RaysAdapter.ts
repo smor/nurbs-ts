@@ -6,6 +6,7 @@
 // It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
+import { createWorkerRayView, workerCanvasSupported } from "./RayViewWorker.js";
 import type { RayBox, RayData, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
@@ -44,6 +45,12 @@ export interface RaysOptions {
     plain? : Pick<DrawMaterial, "roughness" | "metalness">;
     /** Called when what the view shows changes: the rays drawn, or the mesh with its reason (`fallback()`). */
     onChange() : void;
+    /**
+     * Makes a worker that runs `serveRayView` (RayWorker.ts), to draw the rays in (#650 slice 7b, D-09): a program's
+     * compile at its first draw then holds the worker, not the page. Left out, or where the browser cannot draw a canvas
+     * from a worker (`workerCanvasSupported`) or the worker gets no WebGL 2, the rays draw on the page.
+     */
+    worker? : () => Worker;
 }
 
 /** The Rays adapter: a view adapter, and what the editor tells it. */
@@ -168,49 +175,83 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         if (canvas != null) canvas.style.display = v ? "block" : "none";
         options.onChange();
     };
-    // the rays' canvas and view, made once, when first needed; null on a software GPU or when the browser gives no WebGL 2
-    const make = () : RayView | null => {
-        if (view != null || failed != null || disposed || software() != null) return view;
+    // the context lost: the mesh shows at once, a picture being finished is never shown (`asked`), and the editor is told
+    // the new reason, also when the canvas was already hidden (a shader compiling)
+    const contextLost = () => {
+        if (disposed) return;
+        lost = true;
+        losses++;
+        asked++;
+        visible = false;
+        if (canvas != null) canvas.style.display = "none";
+        options.onChange();
+    };
+    // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas is
+    // shown only once it has been drawn (the mesh stands in until then); the editor is told, to plan the part it shows if
+    // it could not while the context was lost
+    const contextRestored = () => {
+        if (disposed) return;
+        lost = false;
+        view?.forget();
+        if (part != null) adapter.show( part ); else options.onChange();
+    };
+    // a canvas for the rays, put just after the drawing's
+    const canvasFor = () : HTMLCanvasElement => {
         const c = document.createElement( "canvas" );
         c.className = "rays-view";
         c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none";
         const first = host.querySelector( "canvas" );
         host.insertBefore( c, first != null ? first.nextSibling : host.firstChild );
+        return c;
+    };
+    const viewOptions = () => ({ maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
+        ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } });
+    // a view made: dressed as the adapter was told
+    const dressed = ( v : RayView ) => { v.looks( dress.looks, dress.box, dress.leafBoxes ); v.shading( shade ); };
+    // the rays drawn on the page, on a canvas of their own (where a worker cannot draw, or its view failed)
+    const onPage = () : RayView | null => {
+        const c = canvasFor();
         try {
-            view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
-                ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } } );
-            view.looks( dress.looks, dress.box, dress.leafBoxes );
-            view.shading( shade );
+            view = createRayView( c, viewOptions() );
+            dressed( view );
             canvas = c;
             // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
             // it was added, so the renderer has marked its context lost, or made its state anew, before these run
-            // a lost context draws nothing: the mesh shows at once, a picture being finished is never shown (`asked`), and
-            // the editor is told the new reason, also when the canvas was already hidden (a shader compiling)
-            c.addEventListener( "webglcontextlost", e => {
-                e.preventDefault();
-                if (disposed) return;
-                lost = true;
-                losses++;
-                asked++;
-                visible = false;
-                c.style.display = "none";
-                options.onChange();
-            } );
-            // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas
-            // is shown only once it has been drawn (the mesh stands in until then); the editor is told, to plan the part
-            // it shows if it could not while the context was lost
-            c.addEventListener( "webglcontextrestored", () => {
-                if (disposed) return;
-                lost = false;
-                view?.forget();
-                if (part != null) adapter.show( part ); else options.onChange();
-            } );
+            c.addEventListener( "webglcontextlost", e => { e.preventDefault(); contextLost(); } );
+            c.addEventListener( "webglcontextrestored", contextRestored );
         } catch (e) {
             c.remove();
             failed = `this browser gave no WebGL 2 context (${e instanceof Error ? e.message : String( e )})`;
             options.onChange();
         }
         return view;
+    };
+    // the rays drawn in a worker (D-09): the view answers once the worker has made its own; one that cannot (no WebGL 2 in
+    // a worker) gives way to the page's, on a new canvas (a canvas given to a worker is the worker's for good)
+    let starting = false;
+    const inWorker = ( make : () => Worker ) : RayView | null => {
+        const c = canvasFor();
+        const v = createWorkerRayView( c, viewOptions(), make() );
+        v.onContext( contextLost, contextRestored );
+        starting = true;
+        void v.ready.then( ok => {
+            starting = false;
+            if (disposed) return;
+            if (ok) { view = v; canvas = c; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
+            v.dispose();
+            c.remove();
+            usePage = true;
+            if (onPage() != null && part != null && active) adapter.show( part ); else options.onChange();
+        } );
+        return null;
+    };
+    let usePage = false;
+    // the rays' view, made once, when first needed; null on a software GPU, when the browser gives no WebGL 2, and while a
+    // worker makes its own
+    const make = () : RayView | null => {
+        if (view != null || failed != null || disposed || starting || software() != null) return view;
+        if (options.worker != null && !usePage && workerCanvasSupported()) return inWorker( options.worker );
+        return onPage();
     };
     // a picture by rays from the drawing's camera, at the drawing's size; `paint` draws it always (a new part, a face lit),
     // `follow` only when the camera or the size moved since the last picture (the drawing draws its frames for other

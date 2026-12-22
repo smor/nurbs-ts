@@ -13,6 +13,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { LOOK_BOX_ROW, LOOK_ROWS, PLAIN_FEATURES, featureDefines, featureKey, lookData, lookGlsl } from "./RayLooks.js";
 import type { LookFeatures } from "./RayLooks.js";
 import { createSvgAtlas, svgsOf } from "./SvgMotifs.js";
+import type { SvgHost } from "./SvgMotifs.js";
 import type { PreviewCamera, PreviewOutput } from "./Preview.js";
 import type { DrawImage, DrawLook, DrawMaterial } from "./Types.js";
 
@@ -82,7 +83,18 @@ export interface RayViewOptions {
     plain? : Pick<DrawMaterial, "roughness" | "metalness">;
     /** Called when the picture is to be drawn again by itself: an SVG motif the looks wear has been read (`motifs`). */
     changed? : () => void;
+    /** The pixel ratio a `size` without one draws at (capped by `maxPixelRatio`); the page's `devicePixelRatio` when left out (a worker has none). */
+    pixelRatio? : number;
+    /** Where the SVG motifs are drawn (`SvgHost`): the page's when left out; in a worker, one the page reads them for (#650 slice 7b). */
+    svgHost? : SvgHost | null;
 }
+
+/**
+ * What a ray view's programs are (`RayView.programs`, #650 slice 7b): the latest plan's key, the key of the program shown
+ * (null for none), whether it has been drawn and finished, whether it is the program kept (`keeping`), and why the latest
+ * plan's program cannot be drawn (null when it can). A worker's view sends it to the page after each change.
+ */
+export interface RayPrograms { latest : string; shown : string | null; drawn : boolean; keeping : boolean; failure : string | null }
 
 /** A box of the model's frame, in mm. */
 export interface RayBox { min : [number, number, number], max : [number, number, number] }
@@ -120,6 +132,8 @@ export interface RayView {
     kept() : Promise<boolean>;
     /** Whether the canvas shows the program the view keeps for the latest plan (`kept` has resolved true). */
     keeping() : boolean;
+    /** The programs' state (`RayPrograms`). */
+    programs() : RayPrograms;
     camera( c : PreviewCamera ) : void;
     /**
      * Sets the picture's size in CSS pixels; with `pixelRatio`, the device pixels drawn per CSS pixel (at most the view's
@@ -168,6 +182,10 @@ export interface RayView {
     // length counts that island alone)
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
+    /** `image`, as a promise: a worker's view (`createWorkerRayView`) answers it, where `image` cannot. */
+    picture( output : RayOutput ) : Promise<DrawImage>;
+    /** `pick`, as a promise: a worker's view answers it; its `pick` gives the latest answer it has. */
+    pickAt( x : number, y : number ) : Promise<RayPick | null>;
     /**
      * Drops the programs, drawn or compiling, once a lost context is restored (they went with it): the next `update`
      * compiles its plan again, and `current()` is false until that program has been drawn and finished by the GPU; the
@@ -643,11 +661,13 @@ interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; 
  * @param canvas the canvas to draw on
  * @param options the colours, the field of view and whether the ground grid is drawn
  */
-export function createRayView( canvas : HTMLCanvasElement, options : RayViewOptions ) : RayView {
+export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, options : RayViewOptions ) : RayView {
+    // (the ratio a size without one draws at: the option's, else the page's; a worker has no devicePixelRatio)
+    const deviceRatio = () : number => options.pixelRatio ?? (typeof devicePixelRatio == "number" ? devicePixelRatio : 1);
     // (opaque, and no antialiasing of its own: a data picture holds one ray's value per pixel, and the shaded picture
     // antialiases its edges with more rays)
     const renderer = new THREE.WebGLRenderer( { canvas : canvas, antialias : false, alpha : false } );
-    renderer.setPixelRatio( Math.min( devicePixelRatio, options.maxPixelRatio ) );
+    renderer.setPixelRatio( Math.min( deviceRatio(), options.maxPixelRatio ) );
     // lit as the mesh view is (View.ts): through a filmic curve at its exposure, in the room environment
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = options.exposure ?? 1;
@@ -662,8 +682,11 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         return environment;
     };
     // the SVG motifs the looks draw, in this renderer's atlas (SvgMotifs.ts); one read later is drawn at the next render
-    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { options.changed?.(); } );
-    const cam = new THREE.PerspectiveCamera( options.fov, canvas.clientWidth / Math.max( 1, canvas.clientHeight ), DEFAULT_NEAR, DEFAULT_FAR );
+    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { options.changed?.(); }, options.svgHost );
+    // the canvas's size in CSS pixels: an element's own, or (an OffscreenCanvas, in a worker) the size last given (`size`)
+    const given = { width : canvas.width, height : canvas.height };
+    const css = () : { width : number, height : number } => "clientWidth" in canvas ? { width : canvas.clientWidth, height : canvas.clientHeight } : given;
+    const cam = new THREE.PerspectiveCamera( options.fov, css().width / Math.max( 1, css().height ), DEFAULT_NEAR, DEFAULT_FAR );
     cam.up.set( 0, 0, 1 );
     const shared = {
         uOutput : { value : 0 }, uPlain : { value : color }, uPlainRM : { value : new THREE.Vector2( plain.roughness, plain.metalness ) }, uBackground : { value : background }, uEye : { value : new THREE.Vector3() },
@@ -1029,6 +1052,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             return keeping.done.then( ok => ok && shown?.key == latest );
         },
         keeping() { return view.current() && shown != null && (shown.fast || fastFailed.has( shown.key )); },
+        programs() { return { latest, shown : shown?.key ?? null, drawn : shownDrawn, keeping : view.keeping(), failure }; },
         camera( c ) {
             const up = c.up ?? [0, 0, 1];
             cam.up.set( up[0], up[1], up[2] );
@@ -1039,9 +1063,10 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             cam.updateMatrixWorld();
         },
         size( width, height, pixelRatio ) {
-            const ratio = Math.min( pixelRatio ?? devicePixelRatio, options.maxPixelRatio );
+            const ratio = Math.min( pixelRatio ?? deviceRatio(), options.maxPixelRatio );
             if (renderer.getPixelRatio() != ratio) renderer.setPixelRatio( ratio );
             renderer.setSize( width, height, false );
+            given.width = width; given.height = height;
             cam.aspect = width / Math.max( 1, height );
             cam.updateProjectionMatrix();
         },
@@ -1110,7 +1135,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             return { volume : sum * ((b.max[0] - b.min[0]) / n) * ((b.max[1] - b.min[1]) / n), n };
         },
         pick( x, y ) {
-            const w = canvas.clientWidth, h = canvas.clientHeight;
+            const { width : w, height : h } = css();
             if (shown == null || !(w > 0 && h > 0)) return null;
             shared.uPick.value = 1;
             shared.uPickNdc.value.set( x / w * 2 - 1, 1 - y / h * 2 );
@@ -1121,6 +1146,8 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             const leaf = (px[0] ?? 0) - 1, face = (px[1] ?? 0) - 1;
             return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
         },
+        picture( output ) { return Promise.resolve( view.image( output ) ); },
+        pickAt( x, y ) { return Promise.resolve( view.pick( x, y ) ); },
         forget() {
             if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
             if (pending != null) release( pending.program.material, pending.program.own );
