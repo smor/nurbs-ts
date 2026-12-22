@@ -551,11 +551,13 @@ cubics and a revolution's sextics. Both levers make a program that draws faster 
 GPU, measured fresh: a revolution's about 2 s more, the Booleans' culling 2 to 9 % more), so **a plan carries two
 programs** (`RayPlan.glsl`, the reference program with no lever, and `RayPlan.fast`, with both): the view draws the first
 at once, its first picture as before, then compiles the faster one in the background and swaps it in at a frame boundary
-(`RayView.kept`, `keeping`); the pictures are the same bytes, so the swap shows nothing. A key whose faster program
+(`RayView.kept`, `keeping`); the pictures are the same bytes where this was checked (SwiftShader, in the specs), so the
+swap shows nothing there. GLSL ES has no `precise`: another driver may order the two programs' arithmetic differently and
+differ in the last bit. A key whose faster program
 compiled goes to it at once when opened again. Auto judges a part on the program it keeps: its trial's frames wait for
 the swap (`RaysAdapter.frameTime`), and a drag's values drawn by the first program are not timed. `RayPlanOptions.reference`
 gives the plan without the levers, and testRayDraw and testRayShelfDraw hold both programs' depth, normal, leaf and
-shaded pictures and the shelf's volumes to it, byte for byte. Limits: until the faster program is in (2 to 14 s on a
+shaded pictures and the shelf's volumes to it, byte for byte, on SwiftShader. Limits: until the faster program is in (2 to 14 s on a
 recent laptop GPU, measured 2026-12-21) a part's drags run at the reference program's speed and are not timed; the
 volume pass keeps the first program; the brief's other levers were not needed (a ray already stops at the first group
 where it enters the part, `rayResolve`; a lower pixel ratio while dragging would change the picture). Slice 7c (one
@@ -574,8 +576,12 @@ given it for that pixel, and with the mesh's until then (it names the same face 
 the rays' answer comes. The SVG motifs are read on the page (a worker has no `Image`) and handed to the worker's atlas as
 bitmaps (`SvgHost`). Context loss and restore are the worker's canvas's events, told to the adapter; `frameTime`'s fence
 is waited on in the worker; `settled()` is moved to the page's clock. Where the browser cannot hand a canvas to a worker,
-or the worker gets no WebGL 2, the rays draw on the page as before (testRaysAdapter checks both; SwiftShader gives WebGL 2
-in a worker, so the gate reads the worker path too: testRayDraw and testRayShelfDraw run on it with `RAYS_WORKER=1`).
+or the worker gets no WebGL 2, the rays draw on the page as before (testRaysAdapter checks both). SwiftShader gives WebGL 2
+in a worker: in the gate, testRaysAdapter covers the worker path (its picture against the page path's, its picks, a lost
+context, a worker that fails, throws or breaks, a dispose during start-up). The gate runs testRayDraw and
+testRayShelfDraw on the page path only; on the worker path (`RAYS_WORKER=1`, which nothing in the gate sets) they were
+run by hand on 2026-12-22: testRayDraw 38 of 38 (one file at a time, the specs that wait for a faster program each
+alone), testRayShelfDraw 4 of 4.
 Measured on a recent laptop GPU (2026-12-22): the page's longest stall while a part's first picture is made fell from
 3.7 to 7.6 s to 0.2 to 0.7 s, and during the swap from 3.3 to 6.5 s to 5 to 14 ms; the first picture comes as soon. Limit:
 the browser's GPU process runs every context's commands on one thread, so a program the page compiles while the worker's

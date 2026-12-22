@@ -59,15 +59,19 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
 ## Proof
 
 - Byte for byte on SwiftShader (first and faster program against the reference plan; depth, normal, leaf, shaded):
-  TV support, the six windows one by one, 507 flywheel, krater, the shelf of three with its volumes; on the page path and
-  on the worker path (`RAYS_WORKER=1`).
-- On the final tree, run one spec file at a time: testRayDraw with `RAYS_WORKER=1`, 37 of 37. Under `taskpolicy -b` the
+  TV support, the six windows one by one, 507 flywheel, krater, the shelf of three with its volumes; on the page path and,
+  by hand, on the worker path (`RAYS_WORKER=1`). Checked on SwiftShader only: GLSL ES has no `precise`, so another
+  driver may differ in the last bit.
+- On the final tree, run by hand one spec file at a time: testRayDraw with `RAYS_WORKER=1`, 37 of 37 (38 with the
+  review's spec, run alone on that path too). Under `taskpolicy -b` the
   run took 2 h, and the five specs that wait for the faster program (the four identities and the swap spec) passed 32 and
   timed out at 600 s; each passed alone at nice 15, in 104 to 292 s (the 507 flywheel the slowest). testRaysAdapter: 15
   passing at nice 15 (under `taskpolicy -b`, 14 and one timing failure). testEditorAuto: 31 passing at nice 15 (under
   `taskpolicy -b`, 29 and two timing failures). Earlier in the slice: testRayShelfDraw on the worker path 4, testRayPlans
   54, testRayRoots 5, testEditorDev 11.
-- SwiftShader gives WebGL 2 in a worker, so the gate reads the worker path.
+- In the gate, the worker path is covered by testRaysAdapter (SwiftShader gives WebGL 2 in a worker). The gate does not
+  set `RAYS_WORKER`, so it runs testRayDraw and testRayShelfDraw on the page path only; their worker-path runs above were
+  by hand. A follow-up issue is to make the gate run them on the worker path.
 
 ## Open
 
