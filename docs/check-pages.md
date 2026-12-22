@@ -676,17 +676,17 @@ after first (22 runs, 6d16eb1, `02-08-trace13/lid-aa-tm.log`), although its two 
 ```
 # Node, one sample per invocation: each runs its own self-test (the build against itself) and then its table row,
 # 42 runs over 21 pairs of processes, each timed edit after a settling one (about 5 hours for the 12 samples)
-node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out speed-box.json
+node scripts/check-page/speed.mjs --before "$BEFORE" --only "Box less a cone, rounded" --out out/speed-box.json
 # the pottery shelf: name its edit (its first vessel's height, as scripts/speed/select.mjs does), and use 3 pairs of processes
 node scripts/check-page/speed.mjs --before "$BEFORE" --only "Pottery of ancient Italy, by period and form" \
-  --edit nodes.EBA_cup_section.sketch.params.H --processes 3 --out speed-pottery.json
+  --edit nodes.EBA_cup_section.sketch.params.H --processes 3 --out out/speed-pottery.json
 # the viewer's scene times (a few minutes)
-node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json
+node scripts/check-page/speed.mjs --apps viewer --out out/speed-viewer.json
 # The browser, in the Thue-Morse order: its self-test on the quickest editor sample, then every sample of both apps
 # (about 55 minutes)
-node scripts/check-page/screens.mjs --app editor,viewer --before "$BEFORE" --time 22 --scene-times speed.json \
-  --timeout 1800 --out times
-npm run check-page -- --texts texts.json --out index.html --speed speed.json --times times/times.json ...
+node scripts/check-page/screens.mjs --app editor,viewer --before "$BEFORE" --time 22 --scene-times out/speed.json \
+  --timeout 1800 --out out/times
+npm run check-page -- --texts texts.json --out index.html --speed out/speed.json --times out/times/times.json ...
 ```
 
 One sample per invocation, because without `--only` the search for an edit (`findEdit`) also tries the numbers of the
@@ -925,7 +925,8 @@ node scripts/check-page/screens.mjs --app editor,viewer,playground --root . --be
 How a picture is taken:
 
 - Chrome Headless Shell (above), driven through the DevTools protocol, which the script speaks over Node's own
-  WebSocket (no package). Every shot starts the browser on a fresh temporary profile, removed afterwards, with the
+  WebSocket (no package). That WebSocket is a global from Node 22 on: on an older Node the tool refuses, naming the
+  version, though the repository's own scripts run on Node 20. Every shot starts the browser on a fresh temporary profile, removed afterwards, with the
   debugging port chosen by the browser and bound to 127.0.0.1.
 - WebGL is drawn by SwiftShader, Chrome's CPU implementation of the GPU, not by the machine's GPU: the flags
   `--use-angle=swiftshader --enable-unsafe-swiftshader` (below).
@@ -1156,9 +1157,9 @@ D-07 asks for the time from an edit to the redrawn picture. The speed table abov
 times the whole edit in the browser, on both builds, through the apps' own controls:
 
 ```
-node scripts/check-page/speed.mjs --apps viewer --out speed-viewer.json   # the viewer's scene times, on this build
-node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --time 7 --scene-times speed.json --out times
-npm run check-page -- --texts texts.json --out index.html --speed speed.json --times times/times.json ...
+node scripts/check-page/speed.mjs --apps viewer --out out/speed-viewer.json   # the viewer's scene times, on this build
+node scripts/check-page/screens.mjs --app editor,viewer --root . --before "$BEFORE" --time 8 --scene-times out/speed.json --out out/times
+npm run check-page -- --texts texts.json --out index.html --speed out/speed.json --times out/times/times.json ...
 ```
 
 `--scene-times` is a speed.json of this branch with the editor's rows and, for the viewer, its `viewer` part (the two

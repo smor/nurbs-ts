@@ -139,6 +139,36 @@ describe('the shelf on a glTF scene\'s part nodes (src/scene/Shelf.ts, #194, SCN
 		(function () { lib.Shelf.arrange(merged, null); }).should.throw(/part "b".*scale/);
 	});
 
+	it('lays parts out in the scene\'s order whatever their names: "10" before "2", and a part named __proto__ moved like any other (#353)', function () {
+		var bx = { min : [0, 0, 0], max : [10, 10, 10] };
+		// a null spec: a grid in the scene's order, so "10" (first in the scene) takes the first cell, x = 0
+		var merged = lib.Scenes.merge([quad('10', bx.min, bx.max), quad('2', bx.min, bx.max), quad('__proto__', bx.min, bx.max), quad('constructor', bx.min, bx.max)]);
+		var got = lib.Shelf.arrange(merged, null);
+		var x = function (n) { return partNode(got.scene, n).translation[0]; }, z = function (n) { return partNode(got.scene, n).translation[2]; };
+		// a 2 x 2 grid: "10" then "2" on the first row, "__proto__" then "constructor" on the second
+		x('10').should.equal(0); (x('2') > x('10')).should.be.true();
+		z('10').should.equal(z('2')); (z('__proto__') < z('10')).should.be.true();
+		x('__proto__').should.equal(x('10')); x('constructor').should.equal(x('2'));
+		// every translation is three numbers (a part named __proto__ used to get an undefined one)
+		['10', '2', '__proto__', 'constructor'].forEach(function (n) {
+			partNode(got.scene, n).translation.should.have.length(3);
+			partNode(got.scene, n).translation.forEach(function (v) { Number.isFinite(v).should.be.true(n); });
+			Object.prototype.hasOwnProperty.call(got.layout.move, n).should.be.true(n);
+		});
+		// the boxes read alone give their names in the scene's order, and the same layout as a Map in that order
+		var read = lib.Shelf.boxes(merged);
+		read.order.should.eql(['10', '2', '__proto__', 'constructor']);
+		Object.prototype.hasOwnProperty.call(read.boxes, '__proto__').should.be.true();
+		lib.Shelf.layout(new Map(read.order.map(function (n) { return [n, read.boxes[n]]; })), null).move['10'].should.eql(got.layout.move['10']);
+		// a spec placing "__proto__" and "constructor": their places are read, not Object.prototype's
+		var spec = { rows : [{ key : 'r', label : 'R' }], columns : [{ key : 'a', label : 'A' }, { key : 'b', label : 'B' }], place : JSON.parse('{"__proto__":["r","b"],"10":["r","a"]}') };
+		var L = lib.Shelf.layout(new Map(read.order.map(function (n) { return [n, read.boxes[n]]; })), spec);
+		(L.move['__proto__'][0] > L.move['10'][0]).should.be.true();
+		L.move['__proto__'][2].should.equal(L.move['10'][2]);
+		// unplaced "2" and "constructor" go to the extra row, in the scene's order
+		(L.move['constructor'][0] > L.move['2'][0]).should.be.true();
+	});
+
 	it('the pottery sample: every part\'s bounds are three\'s box of the geometry the editor draws, and the moves are main\'s layout on them @slow', async function () {
 		var d = JSON.parse(fs.readFileSync(path.join(root, 'test/fixtures/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
 		var spec = d.view.shelf, names = Object.keys(d.outputs);

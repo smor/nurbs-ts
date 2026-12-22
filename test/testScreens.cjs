@@ -205,6 +205,18 @@ describe('the pictures of the apps: when a page has finished (#194)', function (
 	});
 });
 
+describe('the pictures of the apps: the DevTools connection needs Node\'s own WebSocket (#353)', function () {
+	it('refuses, naming Node\'s version, where there is no built-in WebSocket, and opens nothing', async function () {
+		var S = await mod('screens.mjs'), had = Object.getOwnPropertyDescriptor(globalThis, 'WebSocket');
+		delete globalThis.WebSocket;
+		try {
+			await S.Cdp.open('ws://127.0.0.1:9/devtools').should.be.rejectedWith(new RegExp('Node ' + process.version.replace(/\./g, '\\.') + ' has no built-in WebSocket.*Node 22 or later'));
+		} finally {
+			if (had) Object.defineProperty(globalThis, 'WebSocket', had);
+		}
+	});
+});
+
 describe('the pictures of the apps: a closed browser lets the tool exit (#194)', function () {
 	// Chrome starts helpers that inherit its standard error and outlive it (chrome_crashpad_handler, GoogleUpdater, seen
 	// 2026-12-12): while they keep the pipe open, a process that still reads it cannot exit, and screens.mjs stayed alive
@@ -277,6 +289,18 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		drift.why.should.eql([ 'no scene time measured in Node for this edit' ]);
 		(function () { S.timeRow({ before: [ 1, 2 ], after: [ 1 ], sceneMs: 0 }); }).should.throw(/must pair/);
 		(function () { S.timeRow({ before: [ 1, 2, 3 ], after: [ 1, 2, 3 ], sceneMs: 0 }); }).should.throw(/3 runs, an odd count/);
+		// a scene time as long as the browser's edit, or longer, leaves no share to read: a cross, never a negative share that
+		// passes (#353)
+		[ 840, 900 ].forEach(function (scene) {
+			var long = S.timeRow({ before: eight(800), after: eight(840), sceneMs: scene });
+			(long.share === null).should.be.true(String(long.share));
+			long.ok.should.be.false();
+			long.why[0].should.match(/is not less than the browser's 840.0 ms: no share can be read/);
+		});
+		// a sample timed on opening reloads the page, no edit: Node's edit time is not its scene time (#353)
+		(S.nodeSceneTime(speed, 'editor', { title: 'Box' }, 'open') === null).should.be.true();
+		(S.nodeSceneTime(speed, 'viewer', { id: 'torus' }, 'open') === null).should.be.true();
+		S.nodeSceneTime(speed, 'editor', { title: 'Box' }, 'field').should.equal(55);
 	});
 
 	it('takes turns in the Thue-Morse order: for 22 runs each build first in 11, and no run of every 2nd or 3rd edit all in one order (#194, issuecomment-7670186422)', function () {
@@ -522,6 +546,42 @@ describe('the time of an edit in the browser, and its band (#194, D-07)', functi
 		(function () { S.quickest('editor', [], speed, samples); }).should.throw(/no editor sample to run the self-test on/);
 	});
 
+	it('refuses a times.json with no row, and a failed self-test even when every row was refused (#353)', function () {
+		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8')), good = r.selfTest;
+		// every row refused, the self-test good: read, the rows listed as not timed
+		r.rows.forEach(function (x) { x.refused = 'no edit'; });
+		fs.writeFileSync(file, JSON.stringify(r));
+		B.timesData(file).rows.should.have.length(2);
+		// the same with a failed self-test: refused, though no row would show a verdict
+		var t = good.rows[0], before = [ 330, 300, 330, 300, 330, 300, 330, 300 ], after = [ 300, 330, 300, 330, 300, 330, 300, 330 ], b = Sp.balanced(before, after), o = { beforeFirst: b.beforeFirst, afterFirst: b.afterFirst };
+		r.selfTest = Sp.selfTestSummary([ Object.assign({}, t, { before: { all: before }, after: { all: after }, orders: o, added: b.added }, Sp.selfTestVerdict(o)) ]);
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed/);
+		// a failed self-test leaves no row (screens.mjs stops there): its reason is the one given
+		r.rows = [];
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json's self-test failed/);
+		// no row at all: refused, never "All 0 rows are within"
+		r.selfTest = good; r.rows = [];
+		fs.writeFileSync(file, JSON.stringify(r));
+		(function () { B.timesData(file); }).should.throw(/times.json has no row/);
+	});
+
+	it('draws the Node speed band of a record of the viewer alone, with no build before and no editor row (#353)', function () {
+		var speed = { machine: { cpu: 'Apple M5', cores: 10, node: 'v24.0.0' }, runs: 8, warmups: 2, limit: 0.05, pause: 150, gc: 'predictable', processes: 21, settle: true, selfTest: null,
+			commit: { short: 'abc1234' }, before: null, samples: [], viewer: { runs: 8, warmups: 2, commit: { short: 'abc1234' }, examples: [ { id: 'torus', sceneMs: { median: 1.5 } } ] } };
+		var html = B.page({ commit: { sha: 'abc1234', short: 'abc1234', branch: 'b', date: '2026-12-17' }, before: null, sameCommit: false, gate: null, docs: [], speed: speed }, { title: 'x' });
+		var json = /<script type="application\/json" id="data">([\s\S]*?)<\/script>/.exec(html)[1];
+		var band = html.match(/<script>[\s\S]*?<\/script>/g).filter(function (x) { return x.indexOf('D.speed') >= 0; });
+		band.should.have.length(1);
+		var doc = fakeDocument(json);
+		vm.runInNewContext(band[0].slice(8, -9), { document: doc });
+		var lead = doc.byId['speed-lead'].textContent;
+		lead.should.containEql('the viewer\'s examples alone, with no build before');
+		lead.should.not.containEql('All 0');
+		doc.byId['speed-split'].textContent.should.containEql('The viewer\'s examples have no row here');
+	});
+
 	it('refuses a times.json whose verdict or medians disagree with its runs', function () {
 		var file = write(), r = JSON.parse(fs.readFileSync(file, 'utf8'));
 		r.rows[1].ok = true;
@@ -544,6 +604,9 @@ function fakeDocument(dataJson) {
 	var byId = {};
 	var make = function (tag) {
 		var e = { tagName: tag.toUpperCase(), children: [], textContent: '', dataset: {}, append: function () { for (var i = 0; i < arguments.length; i++) e.children.push(arguments[i]); } };
+		// (a table's head and body, as the speed band finds them: one element per selector, kept)
+		var found = {};
+		e.querySelector = function (sel) { return found[sel] || (found[sel] = make('div')); };
 		return e;
 	};
 	return {

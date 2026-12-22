@@ -244,6 +244,9 @@ describe('the check page: the speed table (#194)', function () {
 		repoDirty = makeRepo();
 		fs.writeFileSync(path.join(repoDirty, 'stray.txt'), 'not committed\n');
 		(await message([ '--root', repoDirty, '--before', repo ])).should.match(/uncommitted changes/);
+		// the viewer alone splits no runs over pairs of processes, so its count of runs is not checked against them (#353):
+		// it goes on to the tree's own check
+		(await message([ '--root', repoDirty, '--apps', 'viewer', '--runs', '10' ])).should.match(/uncommitted changes/);
 	});
 
 	it('refuses every verdict when the self-test fails, saying why, after running it on the sample with the quickest edit (#194) @slow', async function () {
@@ -450,6 +453,30 @@ describe('the check page: the speed table (#194)', function () {
 		} finally {
 			if (sess !== null) await sess.close();
 			P.of = wrappedOf; w.restore();
+		}
+	});
+
+	it('refuses a warm-up whose engine failed to build its parts, rather than report it complete (#353)', async function () {
+		// every reply shape that says the warm-up failed, and the ones that say it went well
+		S.warmupFailure({ kind : 'result', ok : false, error : 'boom' }).should.match(/boom/);
+		S.warmupFailure({ kind : 'shelf', ok : false }).should.match(/not ok/);
+		S.warmupFailure({ kind : 'done', superseded : true }).should.match(/superseded/);
+		S.warmupFailure({ kind : 'done', superseded : false, error : 'lost' }).should.match(/lost/);
+		S.warmupFailure({ kind : 'part', part : 'A', sceneError : 'no scene' }).should.match(/no scene/);
+		should(S.warmupFailure({ kind : 'part', part : 'A' })).be.null();
+		should(S.warmupFailure({ kind : 'done', superseded : false })).be.null();
+		// a real engine whose scenes cannot be built: the warm-up's session refuses, naming the failure
+		var P = lib.Parts, of = P.of, sess = null;
+		P.of = function () { throw new Error('no scene today'); };
+		try {
+			sess = S.session(lib, null, null);
+			var err = null;
+			try { await sess.warmup(); } catch (e) { err = e; }
+			should.exist(err, 'the warm-up was reported complete');
+			err.message.should.match(/warm-up.*no scene today/);
+		} finally {
+			P.of = of;
+			if (sess !== null) await sess.close();
 		}
 	});
 

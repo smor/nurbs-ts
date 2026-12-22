@@ -56,7 +56,7 @@ var specOf = async function (file, previewAll, output) {
 var shelfOf = async function (outputs, spec) {
 	var lib = require(path.join(ROOT, 'dist', 'index.js'));
 	var arr = function (a) { return Array.from(a); };
-	var pieces = [], boxes = {};
+	var pieces = [], boxes = new Map();
 	for (var i = 0; i < outputs.length; i++) {
 		var o = outputs[i];
 		var doc = JSON.parse(fs.readFileSync(path.join(ROOT, o.file), 'utf8'));
@@ -67,7 +67,7 @@ var shelfOf = async function (outputs, spec) {
 		// the scene of one output holds one part: its box, keyed by the output's name (the editor reads it by the part reply's name)
 		var all = Object.values(lib.Shelf.boxes(scene).boxes);
 		if (all.length != 1) throw new Error(o.file + ': expected one part, found ' + all.length);
-		boxes[o.name] = all[0];
+		boxes.set(o.name, all[0]); // (a Map, in the order given, as the editor's shelf lays its pieces out, #353)
 		pieces.push({ name : o.name, part : { names : part.names, position : arr(part.vertices.position), normal : arr(part.vertices.normal), face : arr(part.vertices.face),
 			index : arr(part.index) }, looks : part.looks });
 	}

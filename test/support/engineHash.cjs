@@ -52,9 +52,10 @@ var library = function () { return built || (built = require('../../dist/index.j
 // a mesh reply (result, refine or part), or anything with a one-part `scene`: the arrays of its part as Scenes.parts reads
 // them (POSITION, NORMAL, the per-vertex face, the index, every corner's exact normal in the order of the index), then
 // its names as JSON in UTF-8. The engine sends the scene alone since PR 3 of #194 (the owner's decision of 2026-12-11).
-function digest(m) {
+// `lib`, when given, is the library that reads the scene (a caller's own build, #353); the built one otherwise
+function digest(m, lib) {
 	if (m == null || m.scene == null) throw new Error('engineHash.digest: no scene to digest (a packed mesh goes through meshDigest)');
-	var parts = library().Scenes.parts(m.scene);
+	var parts = (lib || library()).Scenes.parts(m.scene);
 	if (parts.length != 1) throw new Error('engineHash.digest: the scene has ' + parts.length + ' parts, not one');
 	var p = parts[0], v = p.vertices;
 	return sha([bytes(v.position), bytes(v.normal), bytes(v.face), bytes(p.index), bytes(p.cornerNormals || new Float32Array(0)), Buffer.from(JSON.stringify(p.names), 'utf8')]);
@@ -73,7 +74,7 @@ function packed(lib, doc, output, resolve) {
 function flatOf(lib, reply, p) {
 	var kind = reply.kind == 'refine' || reply.refine === true ? 'view' : 'analysis', m = p[kind];
 	if (m == null) throw new Error('engineHash.flatOf: no ' + kind + ' mesh to compare with');
-	if (digest(reply) !== meshDigest(lib, reply.part || p.r.output, p.r, m)) throw new Error('engineHash.flatOf: the reply\'s ' + kind + ' scene is not made from the mesh built here');
+	if (digest(reply, lib) !== meshDigest(lib, reply.part || p.r.output, p.r, m)) throw new Error('engineHash.flatOf: the reply\'s ' + kind + ' scene is not made from the mesh built here');
 	return m;
 }
 
@@ -81,7 +82,7 @@ function flatOf(lib, reply, p) {
 // `output`): what a reply carrying that mesh records (the digest reads no edge, so the scene is made here without them)
 function meshDigest(lib, output, r, m) {
 	var none = { pos : new Float32Array(0), idx : new Uint32Array(0) };
-	return digest(lib.Parts.of(output, r, m, { edges : none, seams : none }));
+	return digest(lib.Parts.of(output, r, m, { edges : none, seams : none }), lib);
 }
 
 // a whole file (an ArrayBuffer or a typed array), byte for byte
