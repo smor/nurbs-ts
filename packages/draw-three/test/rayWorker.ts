@@ -3,6 +3,9 @@
 // program was built and whether a draw came before a faster program (`{ t : "probe" }`).
 import { serveRayView } from "../src/index.js";
 
+// the worker's scope, to listen on
+const scope0 = () => self as unknown as { addEventListener( type : "message", l : ( e : MessageEvent<{ t : string, ms : number }> ) => void ) : void };
+
 const sources : Array<string> = [];
 const events : Array<number | "draw"> = [];
 const shaderSource = WebGL2RenderingContext.prototype.shaderSource;
@@ -17,6 +20,25 @@ WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingC
     drawArrays.call( this, mode, first, count );
 };
 
+// compiles held unfinished while `holdCompile` says so (the specs' stand-in (rays.ts `holdFor`) for a GPU that compiles in the background,
+// KHR_parallel_shader_compile, while this thread is free): a program is reported not complete yet
+const COMPLETION_STATUS_KHR = 0x91B1;
+let holdCompile = false;
+const realExtension = WebGL2RenderingContext.prototype.getExtension;
+WebGL2RenderingContext.prototype.getExtension = function ( this : WebGL2RenderingContext, name : string ) {
+    const e = realExtension.call( this, name ) as unknown;
+    return e == null && name == "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR } : e;
+} as typeof WebGL2RenderingContext.prototype.getExtension;
+const realProgramParameter = WebGL2RenderingContext.prototype.getProgramParameter;
+WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2RenderingContext, program : WebGLProgram, pname : GLenum ) : unknown {
+    if (pname == COMPLETION_STATUS_KHR) return !holdCompile && (realProgramParameter.call( this, program, this.LINK_STATUS ) as boolean | null) !== null;
+    return realProgramParameter.call( this, program, pname );
+};
+scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, ms : number }> ) => {
+    if (e.data.t !== "hold") return;
+    holdCompile = true;
+    setTimeout( () => { holdCompile = false; }, e.data.ms );
+} );
 interface Probe { t : "probe"; id : number; markers : Array<string> }
 const scope = self as unknown as Parameters<typeof serveRayView>[0] & { postMessage( m : unknown ) : void, addEventListener( type : "message", l : ( e : MessageEvent<Probe> ) => void ) : void };
 // a probe's answer: for every source handed so far, which of the markers it holds; and the events, a source by its index

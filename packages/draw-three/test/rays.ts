@@ -27,6 +27,20 @@ WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingC
     events.push( "draw" );
     drawArrays.call( this, mode, first, count );
 };
+// compiles held unfinished while `holdCompile` says so (the specs' stand-in for a GPU that compiles in the background,
+// KHR_parallel_shader_compile, while this thread is free): a program is reported not complete yet
+const COMPLETION_STATUS_KHR = 0x91B1;
+let holdCompile = false;
+const realExtension = WebGL2RenderingContext.prototype.getExtension;
+WebGL2RenderingContext.prototype.getExtension = function ( this : WebGL2RenderingContext, name : string ) {
+    const e = realExtension.call( this, name ) as unknown;
+    return e == null && name == "KHR_parallel_shader_compile" ? { COMPLETION_STATUS_KHR } : e;
+} as typeof WebGL2RenderingContext.prototype.getExtension;
+const realProgramParameter = WebGL2RenderingContext.prototype.getProgramParameter;
+WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2RenderingContext, program : WebGLProgram, pname : GLenum ) : unknown {
+    if (pname == COMPLETION_STATUS_KHR) return !holdCompile && (realProgramParameter.call( this, program, this.LINK_STATUS ) as boolean | null) !== null;
+    return realProgramParameter.call( this, program, pname );
+};
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
     ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
 let rays : RayView | null = null, exact : Preview | null = null, inWorker = false;
@@ -39,6 +53,14 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
     const v : WorkerRayView = createWorkerRayView( canvas, options, w );
     if (!(await v.ready)) throw new Error( "the worker made no ray view: " + String( v.failed() ) );
     return v;
+};
+// how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
+const HELD_COMPILE_MS = 3000;
+// compiles held for `ms`: on the page, or in the worker (rayWorker.ts)
+const holdFor = ( ms : number ) => {
+    if (inWorker) { workers[0]!.postMessage( { t : "hold", ms } ); return; }
+    holdCompile = true;
+    setTimeout( () => { holdCompile = false; }, ms );
 };
 // a view's picture: at once on the page, through the worker in one
 const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | DrawImage => inWorker ? (v as WorkerRayView).picture( output ) : v.image( output );
@@ -186,6 +208,20 @@ const base64 = ( data : Uint8Array ) => {
         const shaders = (await probe( marks )).sources.slice( again ).filter( x => x[0] === true );
         return { drawn, drawnBeforeFast, fastShaders, keepingAtFirst, kept, keptMs, keeping, covered, differ, frame : "ms" in frame ? frame.ms : frame.missed, otherDrawn, againDrawn, keepingAgain,
             againFast : shaders.filter( x => x[1] === true ).length, againFirst : shaders.filter( x => x[1] !== true ).length };
+    },
+    // a plan with a faster program drawn, then at once another tree's plan: how many of the first plan's faster program's
+    // shaders were handed to WebGL while the other's first program compiled (until its first picture), and after it
+    async supersededUpgrade( raw : RawRays, other : RawRays, marker : string ) {
+        const marks = [ "rayTrace", marker ];
+        rays!.update( dataOf( raw ) );
+        const drawn = await rays!.drawn();
+        const from = (await probe( marks )).sources.length;
+        // (its compile held 3 s, past RAY_SWAP_IDLE_MS, this thread free meanwhile)
+        holdFor( HELD_COMPILE_MS );
+        rays!.update( dataOf( other ) );
+        const t0 = performance.now(), otherDrawn = await rays!.drawn(), otherMs = performance.now() - t0;
+        const during = (await probe( marks )).sources.slice( from ).filter( x => x[0] === true && x[1] === true ).length;
+        return { drawn, otherDrawn, otherMs, during };
     },
     // a ray view of its own with the ground grid, drawing the plan from the camera: how many pixels of its shaded picture
     // are not the background (white)

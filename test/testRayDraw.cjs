@@ -205,6 +205,21 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.againFast.should.be.belowOrEqual(u.fastShaders, 'opened again: the faster program\'s shaders at most as many as the first open\'s');
 	});
 
+	// Slice 7b (#650, review): another tree given while a plan waits to compile its faster program: that faster program is
+	// not compiled while the other tree's first program compiles (the first picture waits for no other compile), nor after
+	it('compiles no faster program of a plan left for another tree while that tree\'s first program compiles @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		// (fresh shader texts: a program compiled by an earlier spec is not compiled again, and would hide the compile)
+		var raw = Object.assign(rawOf(egg), { fast : egg.fast }), other = rawOf(cube);
+		var u = await page.value('window.rays.supersededUpgrade(' + JSON.stringify(raw) + ',' + JSON.stringify(other) + ',"int raySolve6(")');
+		console.log('      the egg, then the snub cube: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.otherDrawn.should.be.true();
+		u.otherMs.should.be.above(1500, 'the other tree\'s compile outlasts the rest the faster program waits for (RAY_SWAP_IDLE_MS)');
+		u.during.should.equal(0, 'no shader of the egg\'s faster program while the snub cube\'s first program compiles');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)

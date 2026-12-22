@@ -945,9 +945,11 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // then swapped in for the next frame: the pictures are the same, byte for byte, so nothing shows the swap. Drawn and
     // finished by the GPU once before it is said kept. One that does not compile leaves the first kept, and is not asked again
     const startUpgrade = ( data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null ) => {
-        if (data.fast == null || fastFailed.has( key ) || shown == null || shown.key != key) return;
+        // (only for the plan given last: another tree's first program compiling, this one waits for no compile of ours)
+        if (data.fast == null || fastFailed.has( key ) || shown == null || shown.key != key || latest != key) return;
         dropUpgrade();
-        const own : Own = ownOf( latestData ?? data, lookTexture, lookLooked );
+        // (the numbers of this plan's own tree: its latest values, or those it came with)
+        const own : Own = ownOf( latestData != null && latestData.key == data.key ? latestData : data, lookTexture, lookLooked );
         const material = litMaterial( data, own, curvature, f, key, data.fast );
         const mesh = new THREE.Mesh( geometry, material );
         mesh.frustumCulled = false;
@@ -1059,7 +1061,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 // the first picture waits for no other compile, and a drag for none)
                 if (!program.fast) {
                     stirred = Math.max( stirred, performance.now() );
-                    asked = rest( () => shown !== program ).then( ok => {
+                    asked = rest( () => shown !== program || latest != key ).then( ok => {
                         if (!ok) return false;
                         startUpgrade( data, key, curvature, f, env );
                         return upgrade != null ? upgrade.done : false;
