@@ -71,7 +71,7 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
   54, testRayRoots 5, testEditorDev 11.
 - In the gate, the worker path is covered by testRaysAdapter (SwiftShader gives WebGL 2 in a worker). The gate does not
   set `RAYS_WORKER`, so it runs testRayDraw and testRayShelfDraw on the page path only; their worker-path runs above were
-  by hand. A follow-up issue is to make the gate run them on the worker path.
+  by hand. #709 makes the gate run them on the worker path.
 
 ## Open
 
