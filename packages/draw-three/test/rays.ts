@@ -4,7 +4,7 @@
 import { createPreview, createRayView } from "../src/index.js";
 import type { Preview, PreviewCamera, PreviewOutput, RayView } from "../src/index.js";
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
@@ -15,7 +15,8 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
     sources.push( source );
     shaderSource.call( this, shader, source );
 };
-const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null } );
+const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
+    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}) } );
 let rays : RayView | null = null, exact : Preview | null = null;
 const canvasOf = ( width : number, height : number ) => {
     const canvas = document.createElement( "canvas" );
@@ -41,7 +42,7 @@ const base64 = ( data : Uint8Array ) => {
     // takes a ray plan; what it cost, how long the update took and, once its program is on the canvas, how long that took (ms)
     async update( raw : RawRays ) {
         const t0 = performance.now();
-        const cost = rays!.update( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
+        const cost = rays!.update( dataOf( raw ) );
         const t1 = performance.now();
         const drawn = await rays!.drawn();
         rays!.render();
@@ -50,7 +51,7 @@ const base64 = ( data : Uint8Array ) => {
     // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once and, with
     // `picture`, how many pixels its depth picture covers, read in the same turn (no program is swapped in between)
     updateNow( raw : RawRays, picture = false ) {
-        const cost = rays!.update( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces } );
+        const cost = rays!.update( dataOf( raw ) );
         const current = rays!.current();
         if (!picture) return { cost, current };
         const im = rays!.image( "depth" );
@@ -59,12 +60,33 @@ const base64 = ( data : Uint8Array ) => {
         return { cost, current, covered };
     },
     drawn() { return rays!.drawn(); },
+    // the latest plan's frame timed offscreen at w x h, n times one after the other (ms each, or why none) (#650 slice 7)
+    async frameTimes( n : number, w : number, h : number ) {
+        const out : Array<number | string> = [];
+        for (let i = 0; i < n; i++) { const t = await rays!.frameTime( w, h ); out.push( "ms" in t ? t.ms : t.missed ); }
+        return out;
+    },
+    // the frame of a view given no plan yet: why there is none
+    async frameTimeUnplanned() {
+        const v = createRayView( canvasOf( 32, 32 ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
+        const t = await v.frameTime( 32, 32 );
+        v.dispose();
+        return "ms" in t ? t.ms : t.missed;
+    },
     // the plan's volume by rays, n by n (`RayView.volume`), and how long it took once its program was compiled (ms)
     async volume( raw : RawRays, n : number ) {
         rays!.update( dataOf( raw ) );
         const first = await rays!.volume( n );
         const t0 = performance.now(), again = await rays!.volume( n );
         return { first, again, ms : performance.now() - t0 };
+    },
+    // a shelf's volume of each island (its box given, the island's index its place in `boxes`), n by n rays each
+    // (`RayView.volume` with a box and an island)
+    async volumes( raw : RawRays, n : number, boxes : Array<{ min : [number, number, number], max : [number, number, number] }> ) {
+        rays!.update( dataOf( raw ) );
+        const t0 = performance.now(), out : Array<number | null> = [];
+        for (const [i, b] of boxes.entries()) out.push( (await rays!.volume( n, b, i ))?.volume ?? null );
+        return { volumes : out, ms : performance.now() - t0 };
     },
     // plan a, then at once plan b, which supersedes it while it compiles; once b is drawn and a's compile has had time to
     // settle, how many times a shader holding `marker` (a's) was handed to WebGL

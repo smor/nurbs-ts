@@ -35,8 +35,10 @@ import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
-import { RaysFeed, raysVolumeLine, type RaysMeasure } from "./rays.js";
-import { treeSource } from "./previewTrees.js";
+import { RaysFeed, raysVolumeLine, type RaysMeasure, type RaysView } from "./rays.js";
+import { autoAdapter, autoWords, type AutoState } from "./auto.js";
+import { AutoView, RAYS_NO_VIEW_MESH } from "./autoView.js";
+import { shelfSource, treeSource } from "./previewTrees.js";
 
 declare const WORKER_SOURCE : string;
 // a document the build opens on (EDITOR_START), or ""
@@ -132,6 +134,8 @@ const previewView = ( name : string ) : EngineView => {
     return v;
 };
 const gpuTrees = treeSource( () => previewView( "gpu" ) ), exactTrees = treeSource( () => previewView( "exact" ) ), dragTrees = treeSource( () => previewView( "drag" ) );
+// every output's tree at once, for the shelf by rays (#650 slice 6), from the same preview engine
+const shelfTrees = shelfSource( () => previewView( "shelf" ) );
 const shown3d = engine.view( "editor", { quality : { moving : { meshes : { view : Quality.PROFILES.editing.meshes.view, brep : true } },
     editing : { meshes : { brep : true } }, viewing : { meshes : { brep : true } } } } );
 // the camera frames the solid of the first evaluation sent after a document is opened (fitAt), not a stale one
@@ -192,8 +196,13 @@ const pacing = new Pacing();
 let activeAdapter : ( a : ViewAdapter | null ) => void = () => {};
 // the rays' feed (editor/rays.ts), set by the view once it is made: under Rays it draws a slow gesture's values (#650)
 let raysFeed : RaysFeed | null = null, raysDragging = false;
+// what Auto changes in the requests (editor/autoView.ts, #650 slice 7, #640): no view mesh where the rays draw; set by the view
+let autoView : AutoView | null = null;
 // the volume by rays of the part the rays draw (editor/rays.ts `RaysFeed`), for the readout (#650, slice 4)
 let raysMeasureListener : ( m : RaysMeasure | null ) => void = () => {};
+// each shelf piece's volume by rays (mm³, by output), told to the piece's card (#650 slice 6)
+let shelfVolumesListener : ( v : { readonly [output : string] : number | string } ) => void = () => {};
+let shelfVolumes : { readonly [output : string] : number | string } = {};
 let gpu : GpuPreview | null = null, gpuShownListener : ( shown : boolean ) => void = () => {}, gpuRefusedListener : ( reason : string ) => void = () => {};
 const typicalMs = () => pacing.typical();
 // what each evaluation was of, to offer the last buildable state back
@@ -211,8 +220,9 @@ function evaluate( task : QualityTask = "editing" ) {
     busy = true;
     const shown = shownNode();
     // (the scenes the page holds: the engine attaches only the ones whose fingerprint differs, #315)
-    shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output : shown == "" ? undefined : solidRef( shown ), shelf : SHELF,
-        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task } );
+    const output = shown == "" ? undefined : solidRef( shown ), quality = autoView?.request( seq + 1, SHELF, output );
+    shown3d.evaluate( { seq : ++seq, doc : evalDoc(), output, shelf : SHELF,
+        have : SHELF ? haveOf( heldParts.values() ) : haveOf( [heldSolid] ), task, ...(quality != null ? { quality } : {}) } );
     const text = JSON.stringify( DOC );
     sent.set( seq, text );
     for (const k of sent.keys()) if (k < seq - 20) sent.delete( k );
@@ -705,10 +715,10 @@ const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined
     chosen == "curvature" && (part == null || drawPartOf( part ).exact == null) ? "studio" : chosen;
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from, and the overlay
 // layer's labels (editor/overlay, #650), placed from the view adapter's camera
-interface Three { draw : Drawing, rays : RaysAdapter, feed : RaysFeed, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
+interface Three { draw : Drawing, rays : RaysAdapter, auto : ViewAdapter, feed : RaysFeed, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
 function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapters, onNote } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
     viewId : string, onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void,
-    onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, onNote : ( note : string | null ) => void } ) {
+    onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, onNote : ( note : string | null, auto : AutoState ) => void } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
     // the scene part the one solid is drawn from (undefined before the first is drawn)
@@ -721,6 +731,16 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
     onShelf.current = shelfMode;
     const note = useRef( onNote );
     note.current = onNote;
+    // the result shown, for Auto's ask of its view mesh (editor/autoView.ts)
+    const shownResult = useRef( result );
+    const lastView = useRef<RaysView | null>( null );
+    shownResult.current = result;
+    const autoAsk = () => {
+        const r = shownResult.current;
+        if (r == null || !r.ok) return;
+        const s = shownNode();
+        if (autoView?.ask( r.seq, r.shelf === true, s == "" ? undefined : solidRef( s ) ) === true) evaluate();
+    };
     useEffect( () => {
         const el = host.current!;
         // the drawing (packages/draw-three, #195): today's renderer and shaders, behind plain data
@@ -733,10 +753,25 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         // chosen, after edits, the name waited on the mesh's drawing commands (130 ms of the page's thread on SwiftShader)
         const software = softwareRenderer( el.querySelector( "canvas" ) );
         const rays = raysAdapter( draw, el, { software : () => software, maxPixelRatio : 2, fov : FOV, exposure : EXPOSURE, plain : plainLook(), color : plainLook().color,
-            background : backgroundOf( el ), onChange : () => { note.current( rays.fallback() ); queueMicrotask( () => { feed.retry(); } ); } } );
+            background : backgroundOf( el ), onChange : () => {
+                tell();
+                queueMicrotask( () => { feed.retry(); autoAsk(); } );
+            } } );
+        // the note under Rays, and how Auto draws now (with the latency it measured for the part)
+        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), estimated : !feed.shownMeasured(), live : feed.shownLive(), pending : feed.shownPending(), busy : feed.shownBusy(), timesDrag : feed.drawsDrag() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
+        autoView = new AutoView( feed );
+        feed.onJudged( () => { tell(); autoAsk(); } );
+        // Auto (#650 slice 7): the rays' pick and capabilities while they are on screen, the mesh's otherwise
+        const auto = autoAdapter( adapter, rays );
+        // the shelf by rays: each piece dressed as its mesh is (its scene part's looks, its view mesh's box)
+        feed.shelfFrom( shelfTrees, {
+            // (a piece with no view mesh, under Auto: no box, and the rays place its looks in its exact box)
+            dress : output => { const q = three.current?.pieces.get( output ), p = q?.scenePart; return p == null ? null : { looks : p.looks ?? null, box : q?.refine === true ? positionsBox( drawPartOf( p ).vertices.position ) : null }; },
+            onVolumes : v => { shelfVolumes = v; shelfVolumesListener( v ); },
+        } );
         // the adapter the overlay asks (its camera and projection are the drawing's for both; its pick is the active one's)
         let active : ViewAdapter = adapter;
         activeAdapter = a => { active = a ?? adapter; };
@@ -765,13 +800,13 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         dark.addEventListener( "change", retheme );
         const theme = new MutationObserver( retheme );
         theme.observe( document.documentElement, { attributes : true, attributeFilter : ["data-theme"] } );
-        three.current = { draw, rays, feed, labels, pieces : new Map(), setPreviews };
+        three.current = { draw, rays, auto, feed, labels, pieces : new Map(), setPreviews };
         raysFeed = feed;
-        onAdapters( [adapter, rays] );
+        onAdapters( [auto, rays, adapter] );
         // the GPU preview, laid over this drawing and drawn from its camera (made on the first slow gesture)
         gpu = createGpuPreview( { draw, host : el, doc : evalDoc, trees : gpuTrees, output : () => { const s = shownNode(); return s == "" ? undefined : solidRef( s ); },
             color : () => plainLook().color, onShown : v => gpuShownListener( v ), onRefused : r => gpuRefusedListener( r ) } );
-        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; raysFeed = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
+        return () => { dark.removeEventListener( "change", retheme ); theme.disconnect(); gpu?.dispose(); gpu = null; raysFeed = null; autoView = null; stopHover(); labels.dispose(); rays.dispose(); draw.dispose(); };
     }, [] );
     // the View menu's choice (#650): the Rays adapter draws the part the mesh shows (the last exact result of the one solid
     // that built), planned from the document that result was built from (editor/rays.ts, `RaysFeed`); on the shelf the mesh
@@ -787,12 +822,18 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
                 return sentRays.get( seq ) ?? { doc : JSON.stringify( evalDoc() ), output : s == "" ? undefined : solidRef( s ) };
             } );
             // what it wears in the mesh view: its scene's looks, in the box of its view mesh (as the drawing's `solid` takes it)
-            if (result.ok && result.shelf !== true && result.scenePart != null) t.feed.dress( seq, { looks : result.scenePart.looks ?? null, box : positionsBox( drawPartOf( result.scenePart ).vertices.position ) } );
+            // (with no view mesh yet, or none under Auto: no box, and the rays place the looks in the part's exact box)
+            if (result.ok && result.shelf !== true && result.scenePart != null) t.feed.dress( seq, { looks : result.scenePart.looks ?? null, box : result.refine === true ? positionsBox( drawPartOf( result.scenePart ).vertices.position ) : null } );
         }
-        const on = viewId == "rays";
-        activeAdapter( on ? t.rays : null );
-        t.feed.update( on, shelfMode );
-    }, [result, shelfMode, viewId] );
+        const view : RaysView = viewId == "rays" ? "rays" : viewId == "auto" ? "auto" : "mesh";
+        // (Auto chosen again in the View menu, after Rays or Mesh: its verdicts are forgotten, every part timed anew)
+        if (view == "auto" && lastView.current != null && lastView.current != "auto") t.feed.resetAuto();
+        lastView.current = view;
+        activeAdapter( view == "mesh" ? null : view == "rays" ? t.rays : t.auto );
+        // (under Auto, previewed values beside the part keep the mesh, which draws them)
+        t.feed.update( view, shelfMode, drawnCount > 0 );
+        autoAsk();
+    }, [result, shelfMode, viewId, drawnCount] );
     // frames the solid (from the front right and above) or the shelf (from the front)
     const fit = ( draw : Drawing, of : "solid" | "shelf" ) => {
         const s = draw.sphere( of );
@@ -868,6 +909,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
         for (const r of L.rows) if (r.label) labels.push( { text : r.label, ...(r.note ? { note : r.note } : {}), className : "shelf-label row", at : [-pad, 0, r.z + r.height / 2], anchor : "end" } );
         for (const c of L.columns) if (c.label) labels.push( { text : c.label, className : "shelf-label col", at : [c.x + c.width / 2, 0, pad * 0.6], anchor : "center" } );
         t.labels.set( labels );
+        // (the shelf by rays wears the pieces' looks as they arrive)
+        t.feed.redressShelf();
         if (fitAt > 0 && (result?.seq ?? 0) >= fitAt && result?.shelf) { fitAt = 0; fit( t.draw, "shelf" ); }
         else if (drawnNames.length == 1 && fitAt > 0) fit( t.draw, "shelf" );
         t.draw.render();
@@ -919,8 +962,14 @@ function PreviewCard( { value, x, y } : { value : GraphValue, x : number, y : nu
 function PieceCard( { name, x, y } : { name : string, x : number, y : number } ) {
     const items = (DOC.meta as { items? : Record<string, Item> } | undefined)?.items;
     const it = items?.[name];
+    // the piece's volume by rays, when the shelf is drawn by rays (#650 slice 6), read as the card shows
+    const [volumes, setVolumes] = useState( shelfVolumes );
+    useEffect( () => { shelfVolumesListener = setVolumes; return () => { shelfVolumesListener = () => {}; }; }, [] );
+    const v = volumes[name];
     return <div className="piece-card" style={{ left : x + 14, top : y + 14 }} role="tooltip">
         <b>{name}</b>
+        {typeof v == "number" && <p className="rays-volume small">By rays: {(v / 1000).toFixed( 2 )} cm³</p>}
+        {typeof v == "string" && <p className="rays-volume small muted">By rays: {v}</p>}
         {it != null && <dl>{FIELDS.filter( ([k]) => it[k] != null && it[k] !== "" ).map( ([k, label]) => <div key={k}><dt>{label}</dt><dd>{String( it[k] )}</dd></div> )}</dl>}
     </div>;
 }
@@ -1027,10 +1076,12 @@ function App() {
     const [shading, setShading] = useState<DrawShading>( "studio" );
     // the ways of drawing the 3D view this machine offers (#650: main's mesh view in slice 1), and the one chosen in the View menu
     const [adapters, setAdapters] = useState<ReadonlyArray<ViewAdapter>>( [] );
-    const [viewId, setViewId] = useState( "mesh" );
+    const [viewId, setViewId] = useState( "auto" );
     const viewAdapter = adapters.find( a => a.id == viewId ) ?? adapters[0] ?? null;
     // why the active adapter does not draw its own way just now (the Rays adapter's fallback), for the note over the view
     const [viewNote, setViewNote] = useState<string | null>( null );
+    // under Auto, how the view is drawn now, for the View menu (#650 slice 7)
+    const [autoState, setAutoState] = useState<AutoState>( null );
     // a view chosen in the View menu: a shading it does not offer goes back to Studio, which every adapter offers
     const choose = ( id : string ) => {
         setViewId( id );
@@ -1239,7 +1290,7 @@ function App() {
             setValue( id, k, v );
             if (raysDragging) { const s = shownNode(); raysFeed?.drag( evalDoc(), s == "" ? undefined : solidRef( s ) ); }
             else if (gpu?.dragging() === true) gpu.change();
-            else if (pacing.live) evaluate( "moving" );
+            else if (pacing.live) { raysFeed?.liveValue(); evaluate( "moving" ); }
         },
         commit : ( id, k, v, key ) => { setValue( id, k, v ); changed( key ); },
         // a gesture whose rebuild waits for its release: the GPU preview is drawn while it lasts (not on the shelf, which
@@ -1342,9 +1393,9 @@ function App() {
                 <div className="view3d">
                     <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} viewId={viewAdapter?.id ?? "mesh"}
                         onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )}
-                        onAdapters={setAdapters} onNote={setViewNote} />
+                        onAdapters={setAdapters} onNote={( n, a ) => { setViewNote( n ); setAutoState( a ); }} />
                     <div className="view-tools">
-                        <ViewMenu adapters={adapters} active={viewAdapter} onChoose={choose} />
+                        <ViewMenu adapters={adapters} active={viewAdapter} onChoose={choose} status={viewAdapter?.id == "auto" ? autoWords( autoState ) : null} />
                         {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
                             title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
                             {(viewAdapter == null ? [] : shadingOptions( viewAdapter.capabilities() )).map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
@@ -1373,7 +1424,7 @@ function App() {
                             {result.shelf ? <span className="num">{parts.size} pieces</span> : <span className="num">{result.faces} faces</span>}
                         </div>
                         <p className="muted small">{result.verdict!.reasons.join( "; " )}</p>
-                        {!result.shelf && result.scenePart && <p className="muted small">{result.refine
+                        {!result.shelf && result.scenePart && <p className="muted small">{!result.refine && autoView?.withoutViewMesh( result.seq ) === true ? RAYS_NO_VIEW_MESH : result.refine
                             ? `View mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles from the exact faces, within ${result.deviation != null ? result.deviation.toFixed( 2 ) : "0.1"} mm`
                             : `Analysis mesh: ${(result.scenePart.index.length / 3).toLocaleString()} triangles; meshing the exact faces…`}</p>}
                         {!result.shelf && result.sceneError != null && <p className="err small">The 3D view could not be drawn: {result.sceneError}</p>}

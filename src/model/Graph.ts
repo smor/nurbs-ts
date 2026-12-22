@@ -228,6 +228,9 @@ const REMOVED_TYPES = new Map<string, string>( [
     ["freeform/vessel", "it was removed by #416: convert the document with `node scripts/convert-vessels.mjs <file.json>`"],
 ] );
 
+// an array's element i, undefined past its end (so under every compiler setting)
+const nth = <T>( a : ReadonlyArray<T>, i : number ) : T | undefined => a[i];
+
 /**
  * Why a graph could not be evaluated, and where, for a caller to report (#68 A6):
  * * `stage`: "document" (the document as a whole: its version, a top-level key, an output, a `set`), "node" (a node's
@@ -555,6 +558,37 @@ export class Graph {
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );
         return tree;
+    }
+
+    /**
+     * The preview trees of every output of a graph document at once (the shelf's, #194 and #650 slice 6), the graph
+     * compiled once and the model prepared once (`Model.previewTrees`): each output's tree as `previewTree` gives it, or
+     * why it has none (an output that is not a solid, or one that cannot be read, said for that output alone). In the
+     * order of the document's outputs.
+     */
+    public previewTrees( doc : GraphDocument, options : GraphOptions = {} ) : { [output : string] : ModelPreview } {
+        const out : { [output : string] : ModelPreview } = {};
+        const c = Graph.compileAll( doc, options, [], doc.components ?? {} );
+        const names = Object.keys( doc.outputs ), solids = names.filter( n => { const f = own( c.outputs, n ); return f != null && own( c.features, f ) != null; } );
+        const first = nth( solids, 0 );
+        if (first !== undefined) {
+            const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : own( c.outputs, first ) ?? "" };
+            if (doc.machine != null) model.machine = doc.machine;
+            const trees = this.model.previewTrees( model, solids.map( n => own( c.outputs, n ) ?? "" ) );
+            solids.forEach( ( name, i ) => {
+                const tree : ModelPreview = nth( trees, i ) ?? { unsupported : `the output "${name}" gave no preview tree`, feature : name };
+                // (an integer node's value is whole, as `previewTree` checks it)
+                if (tree.unsupported == null) {
+                    try { Graph.wholeIntegers( doc, tree.parameters ); }
+                    catch (e) { out[name] = { unsupported : e instanceof Error ? e.message : String( e ), feature : name }; return; }
+                }
+                out[name] = tree;
+            } );
+        }
+        // (every output named, in the document's order)
+        const ordered : { [output : string] : ModelPreview } = {};
+        for (const n of names) ordered[n] = out[n] ?? { unsupported : `the output "${n}" is not a solid`, feature : n };
+        return ordered;
     }
 
     // Refuses an integer node whose value, once the parameters are known, is not whole (an expression may give one).

@@ -18,8 +18,17 @@ export type TreeSource = ( doc : GraphDocument, output : string | undefined ) =>
 
 /** What a tree source asks: an engine view's `preview` (`EngineView.preview`). */
 export interface PreviewAsker {
-    preview( request : { doc : GraphDocument, output? : string } ) : Promise<( PreviewReply | RefusedReply ) & Extras>;
+    preview( request : { doc : GraphDocument, output? : string, outputs? : "all" } ) : Promise<( PreviewReply | RefusedReply ) & Extras>;
 }
+
+/** Every output's tree (the shelf's, #650 slice 6), and how long the engine took; or why there are none. */
+export type ShelfAnswer = { trees : { [output : string] : ModelPreview }, ms : number } | { error : string };
+
+/**
+ * Gives every output's tree of a document; resolves with null when a later call took its place before it was asked (as
+ * `TreeSource`).
+ */
+export type ShelfSource = ( doc : GraphDocument ) => Promise<ShelfAnswer | null>;
 
 // a reply as a tree answer
 const answerOf = ( r : ( PreviewReply | RefusedReply | EngineReply ) & Extras ) : TreeAnswer => {
@@ -27,6 +36,35 @@ const answerOf = ( r : ( PreviewReply | RefusedReply | EngineReply ) & Extras ) 
     if (r.kind == "refused") return { error : r.error };
     return { error : `the preview engine answered ${r.kind}` };
 };
+
+/**
+ * A source of the shelf's trees over an engine view (`outputs : "all"`): one request in flight at a time, the newest
+ * waiting call asked next, an older waiting one resolved null.
+ *
+ * @param asker the preview engine's view
+ */
+export function shelfSource( asker : () => PreviewAsker ) : ShelfSource {
+    let busy = false;
+    let waiting : { doc : GraphDocument, done : ( a : ShelfAnswer | null ) => void } | null = null;
+    const ask = ( doc : GraphDocument, done : ( a : ShelfAnswer | null ) => void ) : void => {
+        busy = true;
+        asker().preview( { doc, outputs : "all" } ).then( ( r ) : ShelfAnswer => {
+            if (r.kind == "preview") return r.ok ? (r.trees != null ? { trees : r.trees, ms : r.ms } : { error : "the preview engine gave no shelf" }) : { error : r.error };
+            return { error : r.error };
+        }, ( e : unknown ) => ({ error : e instanceof Error ? e.message : String( e ) }) ).then( a => {
+            busy = false;
+            done( a );
+            const next = waiting;
+            waiting = null;
+            if (next != null) ask( next.doc, next.done );
+        } );
+    };
+    return doc => new Promise( done => {
+        if (!busy) { ask( doc, done ); return; }
+        waiting?.done( null );
+        waiting = { doc, done };
+    } );
+}
 
 /**
  * A tree source over an engine view: one request in flight at a time; a call made meanwhile waits, and a later call takes

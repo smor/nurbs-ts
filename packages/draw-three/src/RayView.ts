@@ -10,7 +10,7 @@
 // Limits: docs/architecture.md, "View adapters and the overlay layer (#650)".
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { LOOK_ROWS, PLAIN_FEATURES, featureDefines, featureKey, lookData, lookGlsl } from "./RayLooks.js";
+import { LOOK_BOX_ROW, LOOK_ROWS, PLAIN_FEATURES, featureDefines, featureKey, lookData, lookGlsl } from "./RayLooks.js";
 import type { LookFeatures } from "./RayLooks.js";
 import { createSvgAtlas, svgsOf } from "./SvgMotifs.js";
 import type { PreviewCamera, PreviewOutput } from "./Preview.js";
@@ -32,6 +32,15 @@ export interface RayData {
      * null, no volume is measured. The plan's `glsl` then declares `float rayLength( vec3 o, vec3 d )` too.
      */
     bounds? : { min : [number, number, number], max : [number, number, number] } | null;
+    /**
+     * Whether `glsl` reads `rows` then `values` from the float texture `uPreviewData` (nurbs-ts `RayPlan.texture`,
+     * `RAY_DATA_WIDTH` = 1024 texels a row) rather than the two uniform arrays: a shelf past the uniforms (#650 slice 6).
+     */
+    texture? : boolean;
+    /** With `texture`: the texels a row of that texture holds, as the plan's GLSL reads it (nurbs-ts `RayPlan.dataWidth`). */
+    dataWidth? : number;
+    /** On a shelf, the piece (its output's name) each leaf is of: the pick names the piece (`RaysAdapter`). */
+    pieces? : ReadonlyArray<string>;
 }
 
 /** The part's volume by rays: `RayView.volume`. */
@@ -41,6 +50,14 @@ export interface RayVolume {
     /** The grid's side: n by n rays. */
     n : number;
 }
+
+/**
+ * A frame's time on the GPU (`RayView.frameTime`), in ms, or why there is none: the GPU did not finish within
+ * `FENCE_WAIT_MS` (`timeout`), the latest plan's program is not the one drawn yet or another plan came meanwhile
+ * (`superseded`: ask again), the context is lost or the wait failed (`lost`), or the rays do not draw the part here
+ * (`none`: a software GPU, a part they do not cover, a shader that did not compile).
+ */
+export type FrameTime = { ms : number } | { missed : "timeout" | "superseded" | "lost" | "none" };
 
 /** How a ray view is made. */
 export interface RayViewOptions {
@@ -97,6 +114,18 @@ export interface RayView {
     size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
+    /**
+     * How long this device takes to draw the latest plan's picture at `width` by `height` device pixels, in ms: drawn
+     * offscreen (the canvas keeps its picture), from the draw's start to a fence the GPU signals once it has finished
+     * (polled without holding the page, `settled`), or why there is none (`FrameTime`: a timeout past `FENCE_WAIT_MS`, a
+     * plan superseded or not drawn yet, a lost context) (#650, slice 7: what Auto measures a part by).
+     */
+    frameTime( width : number, height : number ) : Promise<FrameTime>;
+    /**
+     * When the GPU has finished the commands sent so far (a picture just drawn), as `performance.now()`; null when it
+     * cannot say (no fence, a wait that failed, a lost context) or did not finish within `FENCE_WAIT_MS`.
+     */
+    settled() : Promise<number | null>;
     /** Resolves once every SVG motif the looks given wear is drawn in the atlas, or known unreadable, with its cells in use, their side and why it cannot draw (null when it can). */
     motifs() : Promise<{ cells : number, cell : number, failure : string | null }>;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
@@ -119,7 +148,9 @@ export interface RayView {
      * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
      * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
      */
-    volume( n : number ) : Promise<RayVolume | null>;
+    volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
+    // (`box` and `island`: on a shelf, an island's box and index, #650 slice 6: the grid spans the box and each ray's
+    // length counts that island alone)
     /** What the ray through these coordinates (CSS pixels from the canvas's top left) meets first, or null for nothing. */
     pick( x : number, y : number ) : RayPick | null;
     /**
@@ -137,7 +168,8 @@ export interface RayView {
      * moved by how much the plan's `bounds` moved, side by side, since the plan these looks were given with (a dragged
      * value's part, before it is built). Drawn at the next `render`.
      */
-    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
+    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) : void;
+    // (`leafBoxes`: on a shelf, each leaf's own box for its paint, its piece's built box where the shelf moved it)
     /** Lights the face of a leaf up (leaf -1 for none), at the next `render`, as the mesh view does (its warm tint). */
     highlight( leaf : number, face : number ) : void;
     /**
@@ -187,6 +219,11 @@ const CURVATURE_STEP = "0.02", CURVATURE_STEP_SHARE = "2e-5";
  */
 const CURVATURE_DEGENERATE = "1e-6";
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
+/**
+ * The longest `settled` and `frameTime` wait for the GPU to finish, in ms: past it they answer null (a GPU that takes this
+ * long for one picture draws nothing by rays a person could follow; Auto counts the probe as failed).
+ */
+export const FENCE_WAIT_MS = 2000;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
 const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18";
@@ -229,7 +266,7 @@ ${glsl}
 uniform vec3 uVolMin;
 uniform vec3 uVolMax;
 uniform float uVolN;
-void main() {
+${glsl.includes( "#define RAY_ISLANDS" ) ? "uniform int uVolIsland;\n" : ""}void main() {
     // one ray per cell of an n x n grid over the box, upward from under it; the length inside, in mm. Each ray at a place
     // of its cell drawn from the cell's index by an integer hash, exact on every GPU (a sine's precision is the driver's:
     // a sine-based jitter would put the rays elsewhere on another machine)
@@ -241,7 +278,7 @@ void main() {
     vec2 jitter = vec2( float( hx >> 8u ), float( hy >> 8u ) ) / 16777216.0;
     vec2 xy = mix( uVolMin.xy, uVolMax.xy, (floor( gl_FragCoord.xy ) + jitter) / uVolN );
     // (green: 1 when the ray's crossings outran its plan's windows, its length then unknown)
-    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
+${glsl.includes( "#define RAY_ISLANDS" ) ? "    // a shelf: one piece's volume counts its own island alone (-1: every island) (#650 slice 6)\n    gLengthIsland = uVolIsland;\n" : ""}    float len = rayLength( vec3( xy, uVolMin.z - ${VOLUME_BELOW} ), vec3( 0.0, 0.0, 1.0 ) );
     outColor = vec4( len, gOver ? 1.0 : 0.0, 0.0, 1.0 );
 }
 `;
@@ -250,6 +287,13 @@ void main() {
 // `main` becomes `rayLit`, the lighting of one hit): the view's uniforms, the plan, the looks, the camera's rays, and the
 // hit three's lighting reads in place of a rasterised fragment's (`vViewPosition`, the normal, the look's colour,
 // roughness, metalness and glaze).
+// where a hit's paint is placed: the part's box (slice 5's lines, so that a part's shader is the same text), or on a shelf
+// each leaf's own box, its piece's, from the looks' texture (#650 slice 6)
+const PART_PAINT_BOX = `        float h = ( rayP.z - uLookBox.z ) / max( uLookBox.w - uLookBox.z, 1e-6 );
+        float a = atan( rayP.y - uLookBox.y, rayP.x - uLookBox.x ) / 6.2831853 + 0.5;`;
+const SHELF_PAINT_BOX = `        vec4 own = lookRow( rayLeaf, ${String( LOOK_BOX_ROW )} ), lb = own.w > own.z ? own : uLookBox;
+        float h = ( rayP.z - lb.z ) / max( lb.w - lb.z, 1e-6 );
+        float a = atan( rayP.y - lb.y, rayP.x - lb.x ) / 6.2831853 + 0.5;`;
 const rayDeclarations = ( glsl : string, curvature : boolean, f : LookFeatures ) => `${curvature ? "#define RAY_CURVATURE\n" : ""}${featureDefines( f )}
 uniform int uOutput;
 uniform vec3 uBackground;
@@ -334,8 +378,7 @@ void rayLook( inout vec3 colour ) {
         gLookRough = lookGrainRoughness( gLookRough, rayP, q.w );
 #endif
 #if RAY_LAYERS > 0
-        float h = ( rayP.z - uLookBox.z ) / max( uLookBox.w - uLookBox.z, 1e-6 );
-        float a = atan( rayP.y - uLookBox.y, rayP.x - uLookBox.x ) / 6.2831853 + 0.5;
+${glsl.includes( "#define RAY_ISLANDS" ) ? SHELF_PAINT_BOX : PART_PAINT_BOX}
         int layers = int( lookRow( s, 4 ).x + 0.5 );
         for (int i = 0; i < RAY_LAYERS; i++) {
             if (i >= layers) break;
@@ -555,7 +598,26 @@ function rayFragment( three : string, glsl : string, curvature : boolean, featur
  * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
  * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
  */
-interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
+interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
+
+// a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
+// plan's, never a copy of its constant here)
+function dataTexture( data : RayData ) : THREE.DataTexture {
+    const width = data.dataWidth;
+    if (width == null || !(width > 0)) throw new Error( "RayView: a plan read from a texture gives no dataWidth" );
+    const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / width ) );
+    const px = new Float32Array( 4 * width * h );
+    px.set( data.rows, 0 );
+    px.set( data.values, data.rows.length );
+    const t = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
+    t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    t.needsUpdate = true;
+    t.userData.of = data;
+    return t;
+}
+// a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
+const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
+    uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
 interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
 
 /**
@@ -599,7 +661,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     // the looks given (`looks`), the box they were given with and the plan bounds then; the looks' texture of the faces of
     // the latest plan, and the faces it was made for
     let plainCss = options.color;
-    let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null;
+    let lookList : ReadonlyArray<DrawLook> = [], lookBox : RayBox | null = null, lookBounds : RayBox | null = null, lookLeafBoxes : ReadonlyArray<RayBox | null> = [];
     // what the looks use (`lookData`): the program shown and the next are compiled for them
     let features : LookFeatures = PLAIN_FEATURES;
     // the looks' texture made last, whether any face wears a look in it, and every texture made and not yet disposed (a
@@ -612,7 +674,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
     const relook = ( faces : ReadonlyArray<ReadonlyArray<string>> ) => {
         lookFaces = faces;
         lookVersion = svgAtlas.version();
-        let t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas );
+        let t = lookData( faces, lookList, { color : plainCss, ...plain }, svgAtlas, lookLeafBoxes );
         // (a texture wider than the device takes, more faces or styles than its largest side: the part is drawn plain, and
         // the reason is said once)
         if (t.width > renderer.capabilities.maxTextureSize) {
@@ -734,24 +796,62 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             poll();
         } );
     };
+    // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
+    // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
+    // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
+    // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence)
+    const settledAt = () : Promise<number | "timeout" | null> => {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl.isContextLost()) return Promise.resolve( null );
+        const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
+        gl.flush();
+        if (sync == null) return Promise.resolve( null );
+        const t = performance.now();
+        return new Promise<number | "timeout" | null>( resolve => {
+            const channel = new MessageChannel();
+            const done = ( at : number | "timeout" | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const poll = () => {
+                const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
+                if (status == gl.TIMEOUT_EXPIRED) {
+                    const waited = performance.now() - t;
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
+                    return;
+                }
+                done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
+            };
+            channel.port1.onmessage = poll;
+            poll();
+        } );
+    };
+    // the offscreen target `frameTime` draws to, made again only for another size
+    let timing : THREE.WebGLRenderTarget | null = null;
+    // a program let go: its material, and the data texture of its numbers (a shelf's)
+    const release = ( m : THREE.Material, o : Own ) => { m.dispose(); o.uPreviewData.value?.dispose(); o.uPreviewData.value = null; };
     const swap = ( p : Program ) => {
-        if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
+        if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
         shown = p;
         scene.add( p.mesh );
         collect();
     };
-    const setOwn = ( o : Own, data : RayData ) => { o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values; };
+    // (a texture is made again only for new numbers: a shelf's volumes, one per piece, reuse the shown one's)
+    const setOwn = ( o : Own, data : RayData ) => {
+        o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values;
+        if (o.uPreviewData.value != null && o.uPreviewData.value.userData.of === data) return;
+        o.uPreviewData.value?.dispose();
+        o.uPreviewData.value = data.texture === true ? dataTexture( data ) : null;
+    };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
     // latest plan given; the float target the grid's lengths are drawn to
-    const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 } };
+    const box = { uVolMin : { value : new THREE.Vector3() }, uVolMax : { value : new THREE.Vector3() }, uVolN : { value : 1 }, uVolIsland : { value : -1 } };
     let volumeProgram : { key : string, mesh : THREE.Mesh, material : THREE.RawShaderMaterial, own : Own, ready : Promise<boolean> } | null = null;
     let latestData : RayData | null = null;
     // the volume's float targets, by grid size (`volume`)
     const volumeTargets = new Map<number, THREE.WebGLRenderTarget>();
     const volumeOf = ( data : RayData ) => {
         if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
-        volumeProgram?.material.dispose();
-        const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uLooks : { value : null }, uLooked : { value : 0 } };
+        if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
+        const own : Own = ownOf( data );
         const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : volumeFragment( data.glsl ),
             uniforms : { ...own, ...box }, depthTest : false, depthWrite : false } );
         const mesh = new THREE.Mesh( geometry, material );
@@ -786,19 +886,19 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             placeLooks( data.bounds ?? null );
             failure = failed.get( key ) ?? null;
             if (failure != null) {
-                if (pending != null) { pending.program.material.dispose(); pending = null; }
-                settling = { key, done : Promise.resolve( false ) };
+                if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
+                settling = { key : key, done : Promise.resolve( false ) };
                 return "program";
             }
             if (shown != null && shown.key == key) {
-                if (pending != null) { pending.program.material.dispose(); pending = null; }
+                if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
                 return "uniforms";
             }
             if (pending != null && pending.program.key == key) { setOwn( pending.program.own, data ); pending.program.faces = data.faces; return "program"; }
-            if (pending != null) pending.program.material.dispose();
-            const own : Own = { uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values }, uLooks : { value : lookTexture }, uLooked : { value : lookLooked } };
+            if (pending != null) release( pending.program.material, pending.program.own );
+            const own : Own = ownOf( data, lookTexture, lookLooked );
             const material = litMaterial( data, own, curvature, f, key );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
@@ -867,6 +967,20 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             cam.updateProjectionMatrix();
         },
         render() { draw( "shaded", null ); },
+        frameTime( width, height ) {
+            const gl = renderer.getContext();
+            if (gl.isContextLost()) return Promise.resolve( { missed : "lost" } );
+            if (shown == null || shown.key != latest || !shownDrawn) return Promise.resolve( { missed : "superseded" } );
+            const w = Math.max( 1, Math.round( width ) ), h = Math.max( 1, Math.round( height ) );
+            if (timing == null || timing.width != w || timing.height != h) {
+                timing?.dispose();
+                timing = new THREE.WebGLRenderTarget( w, h, { depthBuffer : false } );
+            }
+            const t = performance.now();
+            draw( "shaded", timing );
+            return settledAt().then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
+        },
+        settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {
@@ -879,13 +993,13 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             for (let y = 0; y < h; y++) data.set( raw.subarray( 4 * w * (h - 1 - y), 4 * w * (h - y) ), 4 * w * y );
             return { width : w, height : h, data };
         },
-        async volume( n ) {
+        async volume( n, over, island ) {
             const data = latestData;
-            if (data?.bounds == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
+            if ((over ?? data?.bounds) == null || data == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
             const v = volumeOf( data );
             if (!(await v.ready) || volumeProgram !== v || latestData?.key != v.key) return null;
             // the latest numbers of the same tree, and their box
-            const now = latestData, b = now.bounds;
+            const now = latestData, b = over ?? now.bounds;
             if (b == null) return null;
             setOwn( v.own, now );
             // a target of each size kept (a drag's grid and the exact result's alternate: none is made anew at each switch)
@@ -897,6 +1011,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             box.uVolMin.value.set( b.min[0], b.min[1], b.min[2] );
             box.uVolMax.value.set( b.max[0], b.max[1], b.max[2] );
             box.uVolN.value = n;
+            box.uVolIsland.value = island ?? -1;
             const alone = new THREE.Scene();
             alone.add( v.mesh );
             renderer.setRenderTarget( volumeTarget );
@@ -928,9 +1043,9 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             return leaf < 0 ? null : { leaf, face, name : shown.faces[leaf]?.[face] ?? "" };
         },
         forget() {
-            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
-            pending?.program.material.dispose();
-            volumeProgram?.material.dispose();
+            if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
+            if (pending != null) release( pending.program.material, pending.program.own );
+            if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             shown = null; pending = null; settling = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
@@ -943,10 +1058,11 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             relook( lookFaces );
             background.set( b ).convertLinearToSRGB();
         },
-        looks( looks, box ) {
+        looks( looks, box, leafBoxes ) {
             lookList = looks ?? [];
             svgAtlas.keep( svgsOf( lookList ) );
             lookBox = box;
+            lookLeafBoxes = leafBoxes ?? [];
             lookBounds = latestData?.bounds ?? null;
             relook( lookFaces );
             placeLooks( latestData?.bounds ?? null );
@@ -971,12 +1087,13 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
         },
         dispose() {
             svgAtlas.dispose();
-            if (shown != null) { scene.remove( shown.mesh ); shown.material.dispose(); }
-            pending?.program.material.dispose();
-            volumeProgram?.material.dispose();
+            if (shown != null) { scene.remove( shown.mesh ); release( shown.material, shown.own ); }
+            if (pending != null) release( pending.program.material, pending.program.own );
+            if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();
+            timing?.dispose();
             for (const t of volumeTargets.values()) t.dispose();
             volumeTargets.clear();
             pickTarget.dispose();

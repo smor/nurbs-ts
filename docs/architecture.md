@@ -211,7 +211,7 @@ piece or value as main's at every pixel of their grids.
 The **overlay layer** (`editor/overlay/`) is the HTML laid over the view, independent of any canvas: the shelf's labels
 (`labels.ts`, placed from the active adapter's projection after each of its frames), the hover (`hover.ts`, which asks
 the adapter's pick for the card under the pointer), and the "View" menu (`ViewMenu.tsx`): the ways of drawing the view
-the machine offers (Mesh, and Rays since slice 2; Auto comes with a later slice of #650) and what the active one can draw. The
+the machine offers (Auto, the default since slice 7, Rays and Mesh) and what the active one can draw. The
 shading menu offers the active adapter's shadings only. The labels' layer sits inside `.view3d .viewport`, after the
 adapters' canvases (the check page's pictures of the 3D view include it); the menus, notes, badge and cards sit beside
 it in `.view3d`. `npm run layers` holds the overlay to the interface: a file there imports its own folder, `react`, and
@@ -241,7 +241,7 @@ through the rim between two faces leaves no pinhole, and a round's side is solve
 (Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
 its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
 plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
-mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on a real GPU, #614), a pick
 by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
 where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
 link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
@@ -381,7 +381,7 @@ in software (the editor reads the renderer's name once, from the mesh drawing's 
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
 llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
 operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
-drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it (a picture
+drawn by rays yet', `editor/rays.ts`), on a shelf one of whose pieces has no formula (the note names the piece), when the browser gives no WebGL 2 context or loses it (a picture
 being finished when the context goes is never shown, no plan is made or refused while the device's limit is unknown,
 and once the context is restored, after three's own handler, the programs are compiled anew and the canvas is shown only
 with the part drawn), when a
@@ -438,6 +438,105 @@ context lost at the first picture's fence, with the rays drawn, or while a shade
 `testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
 1 s).
 
+Slice 6 (#650) draws **the shelf by rays**. The preview engine answers `{ kind : "preview", outputs : "all" }` with
+every output's tree from one prepared document (`Graph.previewTrees`, `Model.previewTrees`: the outputs compiled once,
+prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone). An
+output that cannot be read, or whose preparation fails, is said for itself and the others are given (a failed joint
+preparation prepares each output alone, so while one sketch is broken each shelf edit prepares the outputs one by one,
+the 73 of the pottery included); a document that cannot be compiled at all (an output that names no solid node)
+still throws, as `evaluate` does. The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each piece's **exact box** from its
+leaves' support functions (`RayPlans.leafBoxes`, `RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p per
+kind, a curve's by dense samples, branch and bound on its spans' control hulls and a golden-section search, to
+`SUPPORT_T_TOL` of a span; R. Schneider, "Convex Bodies: The Brunn-Minkowski Theory", 1993), kept per piece by its leaves
+and expression (not the document's parameters), lays the pieces out with `Shelf.layout` and the document's `view.shelf`,
+as the mesh's shelf does from the view meshes' boxes (so the two layouts agree to the view mesh's facet sag, about 0.1 mm
+at the editor's chord), and composes them as one tree (`RayPlans.shelf`, each leaf moved by its piece's move;
+`RayData.pieces` names each leaf's piece, so the pick names the piece on the shelf). The plan
+(`RayPlans.plan( tree, { islands, dataTexture, leafBoxes } )`) splits the top union into **islands**, operands merged
+while their exact boxes, grown by `RAY_ISLAND_PAD`, meet; a ray traces only the islands whose box it enters before its
+nearest hit so far, each alone with its own windows, and the point tests read the current island's leaves only. Past the
+device's uniforms, its numbers are read from a float texture (`uPreviewData`, `RayPlan.dataWidth` texels a row,
+`previewDatum`): one program for the whole shelf, its uniforms the same few. Each pot wears its own looks and paint box
+(`RayView.looks`' `leafBoxes`, a row of the looks' texture; a part's shader reads the part's box, as slice 5's). Each
+piece's **volume by rays** is measured island by island, each over its island's box with each ray's length counted in
+that island alone (`RayView.volume( n, box, island )`, the shader's `gLengthIsland`), and summed (a piece of separate
+bodies makes several islands); kept by piece, so an edit measures only the pieces it changed; the piece's card says it
+("By rays: … cm³"). A piece one of whose islands holds another piece too (their boxes meet) has no volume of its own, and
+its card says why. `testRayShelf.cjs` holds every pot's box to its turned meridian densely sampled (within 1e-4 mm), every
+box to the export mesh (at 0.002 mm for ten parts of every kind, at 0.01 mm for the pots: within the mesh's own deviation
+inside and 0.05 mm outside), the shelf's plan ray for ray to each piece's own (12 and 73 pots) and each pot's volume by
+rays to Pappus's theorem on its meridian within 0.2 %; `testRayShelfDraw.cjs` draws a shelf of three pots on SwiftShader, two of
+them framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
+volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
+the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
+the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
+an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
+whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
+0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
+shelf is drawn by the GPU preview. A new view draws its first picture at the drawing's size, never at its hidden
+canvas's default (`RaysAdapter.show`): on a real GPU the shelf's first full-size picture right after
+that resize took about 1.2 s of GPU and lost the GPU process, every WebGL context of the page with it, on half the loads.
+
+Slice 7 (#650) makes **Auto** the View menu's default (the owner's decision of 2026-12-20): the menu lists Auto, Rays
+and Mesh, and under Auto its panel says how the view is drawn now ("Drawn by rays …: about 27 ms (estimated) from a
+value to the picture here", "(estimated)" until a drag's own latency is in the number, or "Drawn as the mesh: " and
+why); no note is laid over the view under Auto. Choosing Auto again after Rays or Mesh forgets its verdicts, and every
+part is timed anew. Auto decides **per part, by measuring on the device** (`editor/auto.ts`, `AutoChooser`). A part is
+keyed by its ray plan's program key (its tree's structure, not its values; the shelf is one part). A new part is on
+trial, drawn by rays, while `AUTO_PROBES` (3) warm latencies are measured: once the page is shown and quiet
+(`pageQuiet`: its event loop's turns within 8 ms of each other for 250 ms, with the part drawn, so the exact result is
+built, its meshes uploaded and no compile pending; probes taken while the page opened judged the vase, the vine column
+and the fern at 36 to 65 ms on one load and 21 to 28 on the next), and after a first round that is dropped. A page never
+quiet within 8 s keeps the part on rays, not judged, and the menu says "not timed yet, the page stayed busy" (with "a
+drag will time it" where the rays draw its drags); once its program is drawn it is timed. Each latency is what a drag
+draws a value through: the preview engine's round trip for its tree at the same values, on the drag's own channel, plus
+planning it on the page, plus the GPU's frame drawn offscreen at the drag's ratio and timed to a fence
+(`RayView.frameTime`, which says why when there is none: a plan superseded meanwhile is asked again, and only a GPU that
+did not finish within 2 s counts, as 2,000 ms), plus `AUTO_REST_MARGIN_MS`, 10 ms, for what a drag adds (the input's
+dispatch, the volume by rays, the dress, the mesh drawn under, the composition): the median of the gaps measured on
+2026-12-21 between this estimate and `latency.cjs`'s drags (7 ms on the vine column, 10 on the fern sprout, 18 on the
+helix tube). Their median at or under `AUTO_BAR_MS` (35 ms, XV-16's bar) plus `AUTO_TRIAL_BAND_MS` (8 ms, the measured
+spread of the gaps above the median: 18 less 10) starts the part on rays, above it the mesh for good; a part started
+past the bar says so in the menu ("estimated, past the bar", with "its first drags decide" where its drags are timed):
+**the trial is an estimate that gives the starting view, and real drags then hold each part on rays to the 35 ms bar.**
+Every drag drawn by rays feeds the verdict: a held gesture's values, from the input to the fence after the picture, one
+in flight at a time, measured as they happen; a live gesture's values (quick rebuilds, #476; a run of them is one drag),
+from asking the result's tree to the fence after its rays' picture, plus the margin; the shelf's live edits in the same
+way. Its latest `AUTO_WINDOW` (7) drag latencies are judged, reaching back over as many drags as it takes, each drag
+giving at most `AUTO_DRAG_SHARE` (3) of them, its latest, so that no single drag holds a majority of the 7: once the
+window is full, which takes `AUTO_DRAGS` (3) drags or more, and short drags still fill it, their median above the bar
+sends it to the mesh (a part never timed at rest is judged the same way). The mesh is final for the part for the page's
+life, so a part changes its way of drawing at most once and the bar needs no hysteresis (`testEditorAuto.cjs` feeds 50
+orders of the helix's fast and slow frames). A shader that does not compile keeps the mesh at once; a dropped context
+shows the mesh at once, and the part is drawn by rays again once the context is back, until `AUTO_LOST_LIMIT` (2) losses
+keep the mesh. A part with previewed values beside it is drawn as the mesh, which alone draws them; a part with no
+formula keeps the mesh (slice 8 draws it by counting); a software GPU draws the mesh everywhere, as under Rays.
+
+Under Auto **a view mesh is made only where the mesh is drawn** (#640's view-mesh part; `editor/autoView.ts`). An
+evaluate request asks none (`quality : { meshes : { view : null, brep : false } }`) where Auto expects the rays to draw
+what it asks: a GPU whose context is there, and the output's last plan drawn by rays and not judged "mesh" (an output
+not planned yet is on trial). A single part whose program compiles is drawn meanwhile from the analysis mesh, and no
+view mesh is asked for it (its program compiled in under a second on a recent laptop GPU); the shelf, whose 73-pot
+program took from 2 s to more than 100 s, gets its view mesh asked once past `AUTO_COMPILE_WAIT_MS` (1.5 s), and only
+while no ray picture of it has been drawn. The analysis mesh, the verdict and the exact result are unchanged, and the
+STL is meshed by its own export request, as on main. When Auto stops expecting the rays for a result that came without a
+view mesh, the editor sends the same document again, once per result, and the model's cache makes it a mesh, not a
+build. The readout then says "Drawn by rays from the exact formulas: no view mesh is made; the STL is meshed from the
+exact faces when asked", and the looks are placed in the part's exact box (`RayPlans.box`) where the view mesh's box
+was. The editor only calls these; `testEditorAuto.cjs` drives them with a local engine (no refine reply at rest, one
+after a loss or a fallback, the same verdict, volume, faces and STL bytes). On 2026-12-21, on a recent laptop GPU, the
+pottery's shelf of 73 pots is drawn as the mesh under Auto: its frame takes 76 ms at the drag's ratio (its trees and
+plan 37 ms), so turning the view would run at about 13 pictures a second by rays. Limits: #640 is met at rest, not
+everywhere: a part's first view while its program compiles is the analysis mesh, coarser than the view mesh (under a
+second for a single part), a shelf whose program compiles past 1.5 s gets a view mesh it may not keep using, and every
+part Auto draws as the mesh has its view mesh as on main; a part on rays can run up to about 16 ms over the bar (the
+band and the margin's spread) until 7 of its drag values are in, from at least 3 drags; a shelf whose rebuilds are slow
+has no timed drags, so a shelf started past the bar stays pending (its menu says so, without promising that drags
+decide); a part judged "mesh" stays so until the page is opened again, Auto is chosen again, or its tree changes
+structure (another key); the gate's Chrome is a software GPU, where Auto draws the mesh, so the count of parts Auto
+draws by rays and their latencies are measured by hand on a GPU (`tools/exact-view/auto.cjs`, `latency.cjs` with
+`EXACT_VIEW=auto`).
+
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
@@ -446,8 +545,8 @@ shared face, as float32 cannot tell it from one (the same plate is drawn from 10
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray
 keeps the nearest 32 crossings of its operands (`RAY_MAX_HITS`) and gathers the rest in windows (`RayPlan.windows`; past
 the last, a ray is drawn at its last group and the volume gives no number); sweeps have no formula yet (slice 3 drew extrusions,
-revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
-the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
+revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the previews
+are the mesh's alone, and so are the shelf's labels (the overlay's). A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).
 
 Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,

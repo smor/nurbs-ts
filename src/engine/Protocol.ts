@@ -214,6 +214,11 @@ export interface PreviewRequest {
     doc : GraphDocument;
     /** An output's name, or a reference to any solid node; default: the document's first output. */
     output? : string;
+    /**
+     * "all": every output's tree at once (the shelf's, #650 slice 6: `Graph.previewTrees`, the document read once), in
+     * the reply's `trees`; `output` is then not read.
+     */
+    outputs? : "all";
 }
 
 /** Every request the engine takes. */
@@ -322,6 +327,8 @@ export type PreviewReply = {
     ok : true;
     ms : number;
     tree : ModelPreview;
+    /** With `outputs : "all"`: every output's tree, by its name, in the document's order (`tree` is the first's). */
+    trees? : { [output : string] : ModelPreview };
 } | {
     kind : "preview";
     view : string;
@@ -346,6 +353,7 @@ export const PROTOCOL_FIELDS : ReadonlyArray<string> = Object.freeze( [
     "kind", "view", "seq", "doc", "output", "shelf", "id", "format", "name", "ok", "error", "failure", "failures", "ms", "volume",
     "faces", "verdict", "nodes", "model", "params", "looks", "pos", "idx", "face", "names", "normal", "refine", "deviation", "part",
     "off", "data", "triangles", "superseded", "values", "scene", "sceneError", "have", "fingerprint", "parts", "task", "quality", "tree",
+    "outputs", "trees",
 ] );
 
 /**

@@ -1,4 +1,4 @@
-// gate:fast draws: packages/draw-three/ editor/fit.ts src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
+// gate:fast draws: packages/draw-three/ editor/fit.ts editor/auto.ts src/model/Canonical.ts src/model/RayPlans.ts src/model/PreviewPlans.ts src/model/Model.ts scripts/check-page/png.mjs test/support/chrome.cjs
 var should = require('should');
 var fs = require('fs'), os = require('os'), path = require('path'), url = require('url');
 var lib = require('../dist/index.js');
@@ -241,6 +241,25 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		differ(drawn, await shot(o.p)).should.be.below(0.001, 'the same part, drawn again');
 	});
 
+	// Auto (#650 slice 7, editor/auto.ts): the part's frames, measured on this device by the adapter, judged by the chooser
+	it('times the part as a drag draws it and gives Auto real frames: on SwiftShader the bracket exceeds the 35 ms bar and keeps the mesh, with a bar above its frames it is drawn by rays; none while the context is lost @slow', async function () {
+		var o = await open(null);
+		await o.p.value('window.ra.show(' + JSON.stringify(planOf(BRACKET, o.max)) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var a = await o.p.value('window.ra.auto(35)');
+		console.log('      the bracket\'s frames here, as a drag draws them: ' + a.frames.map(function (x) { return typeof x == 'number' ? x.toFixed(1) : x; }).join(', ') + ' ms; Auto at 35 ms: ' + JSON.stringify(a.verdict));
+		a.frames.every(function (x) { return typeof x == 'number' && x > 0; }).should.be.true();
+		a.verdict.kind.should.equal('mesh');
+		a.verdict.reason.should.match(/past the 35 ms bar/);
+		var top = Math.ceil(Math.max.apply(null, a.frames) * 4);
+		var b = await o.p.value('window.ra.auto(' + top + ')');
+		b.verdict.kind.should.equal('rays', 'under a bar of ' + top + ' ms, frames ' + b.frames.join(', '));
+		await o.p.value('window.ra.lose()');
+		var l = await o.p.value('window.ra.frameTimes(1)');
+		l.frames[0].should.equal('lost', 'no frame while the context is lost');
+		l.losses.should.equal(1);
+	});
+
 	it('keeps the mesh on screen while the shader compiles, then shows the rays, which name the face the mesh names off the outline @slow', async function () {
 		var o = await open(null);
 		o.max.should.be.above(24, 'a plan may take uniforms here');
@@ -291,5 +310,62 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		faces.size.should.be.aboveOrEqual(5, 'the grid crosses several faces of the bracket');
 		// the pointer leaves: nothing is lit
 		await o.p.value('window.ra.unlight()');
+	});
+
+	// On a real GPU, the pottery shelf's first picture drawn at the hidden canvas's default size, then its
+	// first at the full size right after the resize, lost the GPU process (#650, slice 6): a new view draws its first
+	// picture at the drawing's size.
+	it('draws a new view\'s first picture at the drawing\'s size, never at the canvas\'s default 300 x 150 @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the rays reach the screen within ' + COMPILE_MS + ' ms');
+		var d = await o.p.value('window.ra.screenDraws()');
+		console.log('      the pictures drawn on the rays\' canvas: ' + d.draws.join(', ') + '; its buffer ' + d.buffer);
+		d.draws.length.should.be.above(0);
+		d.buffer.should.equal(W + ' x ' + H);
+		d.draws.forEach(function (s) { s.should.equal(W + ' x ' + H, 'every picture at the drawing\'s size'); });
+	});
+
+	// A shelf's program (islands, its numbers in a data texture) after a lost and restored context (#650, slice 6): the
+	// shelf is drawn by rays again, not left on the mesh. Two brackets, the second far out of the frame, as two pieces.
+	it('when the context is lost with a shelf drawn, shows the mesh, and once it is back draws the shelf by rays again @slow', async function () {
+		var o = await open(null);
+		var tree = new lib.Graph().previewTree(docOf(BRACKET), {});
+		var s = lib.RayPlans.shelf([ { name : 'near', tree : tree, move : [0, 0, 0] }, { name : 'far', tree : tree, move : [5000, 0, 0] } ]);
+		var plan = lib.RayPlans.plan(s.tree, { maxVectors : 32, islands : true, dataTexture : true });
+		should(plan.unsupported).equal(undefined);
+		plan.texture.should.be.true('the shelf\'s numbers are read from a texture');
+		plan.islands.length.should.equal(2);
+		var raw = Object.assign(rawOf(plan), { texture : true, dataWidth : plan.dataWidth, pieces : s.piece.map(function (k) { return ['near', 'far'][k]; }) });
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the shelf is drawn by rays');
+		var drawn = await shot(o.p);
+		await o.p.value('window.ra.lose()');
+		var s1 = await o.p.value('window.ra.state()');
+		s1.drawing.should.be.false();
+		s1.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await o.p.value('window.ra.restore()');
+		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		var back = await shot(o.p), after = await o.p.value('window.ra.state()');
+		console.log('      the shelf by rays back ' + Math.round(done.ms) + ' ms after the restore; ' + (100 * differ(drawn, back)).toFixed(3) + ' % of the screenshot differs from before the loss');
+		done.drawing.should.be.true('the shelf is drawn by rays again');
+		after.canvas.should.equal('block');
+		should(after.fallback).equal(null);
+		differ(drawn, back).should.be.below(0.001, 'the shelf\'s picture after the restore is the one before the loss');
+		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + ']])');
+		named[0][0].should.equal('piece:near', 'the pick names the piece again');
+	});
+
+	it('on the shelf, the rays\' pick names the piece a leaf is of where the mesh names a face (#650, slice 6) @slow', async function () {
+		var o = await open(null);
+		var raw = fresh(planOf(BRACKET, o.max));
+		raw.pieces = raw.faces.map(function () { return 'the bracket'; });
+		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		var named = await o.p.value('window.ra.picks([[' + (W / 2) + ',' + (H / 2) + '], [2, 2]])');
+		named[0][0].should.equal('piece:the bracket', 'the leaf under the centre is of the piece');
+		should(named[1][0]).equal(null, 'the background names nothing');
 	});
 });

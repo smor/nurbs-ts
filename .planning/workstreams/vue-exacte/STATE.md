@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: exact-view-by-rays
 milestone_name: Exact view by rays
-status: phase 2 merged (#654, #655 at 707bf42b); phase 3 built in four stacked branches (03-01, 03-02, 03-02b, 03-03 pipes), not pushed
-stopped_at: phase 3, 03-01 on claude/650-all-shapes (on main), 03-02 on claude/650-revolutions, 03-02b on claude/650-slope-aware-pixels, 03-03 on claude/650-pipes; next, the review again and the PRs to main, 03-01 first
-last_updated: "2026-12-20T12:00:00.000Z"
-last_activity: 2026-12-20
-last_activity_desc: Phase 3 built; the rays draw 92 of the menu's 97 sample parts, all but the pipes
+status: phase 6 is PR #698; phase 7 (Auto by default) built on claude/650-auto, awaiting its review, then the gate and its PR (base main, after #698)
+stopped_at: phase 7 built and measured on a real GPU (20 of 97 menu outputs by rays under Auto, three runs alike); phase 7b (Fast Booleans) added by the owner's decision of 2026-12-21; next, the fresh review of slice 7
+last_updated: "2026-12-21T20:00:00.000Z"
+last_activity: 2026-12-21
+last_activity_desc: Phase 7 built; Auto keeps the 35 ms bar; the 96-of-97 count moves to phase 7b
 progress:
-  total_phases: 8
+  total_phases: 9
   completed_phases: 0
   total_plans: 5
   completed_plans: 5
-current_phase: 3
-current_phase_name: Every shape of the spike
+current_phase: 7
+current_phase_name: Auto by default
 ---
 
 # Workstream State: vue-exacte
@@ -25,6 +25,15 @@ See: `.planning/workstreams/vue-exacte/PROJECT.md` (created 2026-12-20) and #650
 **Core value:** an instant edit, drawn from the exact formulas, with nothing of main's mesh path lost.
 **Current focus:** phase 2 (First rays, slice 2 of #650): two stacked PRs on top of #653, both built
 (`claude/650-first-rays`, `claude/650-rays-adapter`; `phases/02-first-rays/02-SUMMARY.md`). Next: review, then phase 3.
+
+## Phase 7 and 7b (2026-12-21)
+
+Phase 7 (Auto by default) is built on `claude/650-auto` (`phases/07-auto/07-SUMMARY.md`), merged with slice 6's final tip
+(PR #698). With the warm trial (XV-34, moved into slice 7 at the coordinator's request), Auto draws 20 of the menu's 97 outputs
+by rays on a recent laptop GPU, the same in three runs; the Booleans of several operands that miss the bar miss it on
+their GPU frame. **The owner's decision, 2026-12-21** (#650): keep the bar,
+land Auto as built, and add phase 7b, Fast Booleans, before the milestone closes; the 96-of-97 count moves there; a
+problem to solve, not a limit to accept. Next: the fresh review of slice 7, then its gate and PR (base main, #698 first).
 
 ## Current Position
 
@@ -38,7 +47,7 @@ menu drawn above the Curvature note with a test, TSDoc on `HoverHost.onHover`). 
 Phase 2 (`phases/02-first-rays/02-CONTEXT.md`, `02-01-PLAN.md`, `02-02-PLAN.md`) is split in two stacked PRs: 02-01, the
 kernel's ray plans (`RayPlans`, `Canonical.hits`) with their TypeScript twin and the drawing package's `createRayView`,
 nothing the owner sees; 02-02, the Rays adapter in the View menu with its fallbacks. Both are built (02-SUMMARY.md).
-The bar for later slices, on the M5 under Metal: during a drag of the wall bracket's width the picture follows in one
+The bar for later slices, on a real GPU: during a drag of the wall bracket's width the picture follows in one
 frame (median 16 ms, the Blister preview); the rays follow the exact result 36 to 816 ms after the release. A fresh
 reviewer's blocking findings are fixed in a second commit on each branch (02-01: a shader that fails to compile is never
 drawn, `RayView.failure()`; the shader's float32 depth held to the twin's ray for ray, 0.00005 mm measured, budget
@@ -51,17 +60,23 @@ Phase 3 (`phases/03-all-shapes/03-CONTEXT.md`, `03-01-PLAN.md`, `03-02-PLAN.md`,
 stacked branches, not pushed: 03-01 (`claude/650-all-shapes`) extrusions, polyhedra and `Catalog.describe`, with slice
 2's CodeRabbit fixes merged in, the extrusion's ray shift and one crossing kept once per face; 03-02
 (`claude/650-revolutions`) revolutions and `testRaysCoverage.cjs`. The rays draw 92 of the menu's 97 parts; the 5 not
-drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on Metal:
+drawn are the pipes (vase, vine column, fern sprout, tulip lamp, helix frames), a plan still to make. Frames on a real GPU:
 1 to 11 ms on simple parts, 33 to 51 ms on the pots, 61 to 71 ms on the TV support (03-SUMMARY.md has the table).
 
 Phase 4 (`phases/04-instant-drag/`, 04-01..04-04 and `04-SUMMARY.md`) is built in two stacked branches on slice 3's tip,
 not pushed: `claude/650-sketch-diagnosis` (the sketch package's reused diagnosis, and its chance checks reading each point
 once) and `claude/650-instant-drag` (the preview engine, the drag drawn by rays, the volume by rays, the march's levers).
-From a slider's input to the picture by rays on Metal: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
+From a slider's input to the picture by rays on a real GPU: vine column 26 to 27 ms, krater 36, helix tube 40 to 41, fern
 sprout 29, all within the bar (04-SUMMARY.md). Next: the gate on both tips, the rebase on slice 3's final branches, a
 review, the PRs.
 
 Progress: 4 of 8 phases built (not merged), 0 merged [████░░░░░░] 37%
+
+Phase 6 (`phases/06-shelf/`, 06-01..06-03 and `06-SUMMARY.md`) is built on `claude/650-shelf`, on slice 5's local tip
+caf5a63e (slice 5's newer tip to be merged in with `--no-ff` when the coordinator says): the shelf by rays, every output
+in one plan in islands, its numbers in a data texture, exact boxes, a volume per pot. The shelf's trees after an edit:
+median 14.4 ms in the editor's worker (bar 16). Open: the 73-pot coverage on a real GPU, and whether the helix's slow
+latency mode comes more often on the branch (9 pairs, not settled).
 
 ## Accumulated Context
 

@@ -77,23 +77,40 @@ a geometric property and read the real output (AGENTS.md).
 
 ### Slice 6: shelf by rays
 
-- [ ] **XV-20**: The shelf draws every output in one tree, each ray tracing only the islands it enters, its numbers in a
+- [x] **XV-20**: The shelf draws every output in one tree, each ray tracing only the islands it enters, its numbers in a
   data texture. Test: the pottery shelf (73 revolutions) under "Rays", coverage as XV-07 per piece.
-- [ ] **XV-21**: Each piece's box is exact (not from its control points), so the shelf's layout matches the meshes'.
+- [x] **XV-21**: Each piece's box is exact (not from its control points), so the shelf's layout matches the meshes'.
   Test: every piece's box within 0.05 mm of the built part's.
-- [ ] **XV-22**: A volume per part on the shelf. Test: each within 0.2 % of its exact volume.
-- [ ] **XV-23**: Shelf trees after an edit in 16 ms or less (the spike's bar). Test: timed with slice 4's tool from
+- [x] **XV-22**: A volume per part on the shelf. Test: each within 0.2 % of its exact volume.
+- [x] **XV-23**: Shelf trees after an edit in 16 ms or less (the spike's bar). Test: timed with slice 4's tool from
   `tools/exact-view/`, before and after alternated.
 
 ### Slice 7: Auto by default
 
 - [ ] **XV-24**: "Auto" is the default: rays when the GPU can trace them, generic counting for a part with no formula
   (once slice 8 lands; the mesh until then), the mesh on a software GPU; the "View" menu shows Auto, Rays and Mesh. Test:
-  the editor spec that opens every sample under "Auto" finds 176 or more of 178 drawn by rays.
+  Auto picks rays for every part that meets the 35 ms bar (the count of 96 or more of the 97 menu outputs moved to
+  slice 7b, the owner's decision of 2026-12-21 on #650).
 - [ ] **XV-25**: A mesh is made only for export, printing and the verdict, per part (#640); STL export and the print
   verdict work as on main. Test: the export and verdict specs pass under "Auto", and no view mesh is asked for at rest.
 - [ ] **XV-26**: The spike's test waivers are gone: no `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`, the
   membership tolerance stated as the form's own. Test: `grep` finds none; the specs pass on a software GPU.
+- [ ] **XV-34**: Auto judges a part on its warm latency, once the page is quiet (the result built, its meshes uploaded,
+  no compile pending): the first probe dropped, the median of 3 warm probes; a page never quiet within a bounded time
+  keeps the view it has and the menu says the part was not timed. A part whose warm latency is under the bar is drawn by
+  rays on every load. Test: testEditorAuto, an opening load (slow round trips and frames until quiet) never sends a part
+  that is fast warm to the mesh; `auto.cjs` three times, the vase, the vine column, the fern and the tulip by rays each time.
+
+
+### Slice 7b: Fast Booleans
+
+- [ ] **XV-32**: Under Auto, 96 or more of the 97 menu outputs are drawn by rays on a recent laptop GPU. Test:
+  `tools/exact-view/auto.cjs`, by hand (10 of 97 when slice 7 landed).
+- [ ] **XV-33**: A Boolean of several operands is drawn within the 35 ms bar: its GPU frame at the drag's ratio, the
+  lever 07-SUMMARY's breakdown points to (the frame is 41 to 124 ms of the misses; tree, round trip and plan under 2 ms):
+  cull per tile the leaves a ray cannot meet; stop a ray once the Boolean's answer is settled instead of walking every
+  window of crossings; draw the drag's frames at a lower ratio; then the volume pass (5 to 11 ms a value), the next cost.
+  No part is slower. Test: `latency.cjs` before and after alternated on the TV stand, the 507 flywheel and six windows.
 
 ### Slice 8: generic counting
 
@@ -126,8 +143,9 @@ a geometric property and read the real output (AGENTS.md).
 | XV-10 to XV-12 | Phase 3 | Pending |
 | XV-13 to XV-16 | Phase 4 | Pending |
 | XV-17 to XV-19 | Phase 5 | Pending |
-| XV-20 to XV-23 | Phase 6 | Pending |
-| XV-24 to XV-26 | Phase 7 | Pending |
+| XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
+| XV-24 to XV-26, XV-34 | Phase 7 | Built (`claude/650-auto`; the editor count by hand on a real GPU, 07-SUMMARY.md) |
+| XV-32, XV-33 | Phase 7b | Pending |
 | XV-27, XV-28 | Phase 8 | Pending |
 | XV-29, XV-30 | every phase | Pending |
 

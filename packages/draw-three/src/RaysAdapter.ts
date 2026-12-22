@@ -6,19 +6,20 @@
 // It falls back on a software GPU (one picture by rays there takes the page's thread for seconds to a minute, #614), for
 // a part with an operand the rays do not cover, and wherever the editor says so (the shelf, a part that cannot be built).
 import { createRayView, RAY_OWN_VECTORS } from "./RayView.js";
-import type { RayBox, RayData, RayShading, RayView, RayVolume } from "./RayView.js";
+import type { RayBox, RayData, RayShading, RayView, RayVolume, FrameTime } from "./RayView.js";
 import type { ViewAdapter, ViewCapabilities } from "./ViewAdapter.js";
 import type { Drawing } from "./View.js";
 import type { DrawLook, DrawMaterial, DrawPick } from "./Types.js";
 
 /**
  * What the Rays adapter can draw: the one solid, lit in its looks, in reflection lines or in its mean curvature (slice 5,
- * from the exact surfaces the rays meet); a pick that names a face. No shelf, no previews.
+ * from the exact surfaces the rays meet); the shelf, every output in one tree (slice 6); a pick that names a face, or on
+ * the shelf a piece. No previews.
  */
 export const RAYS_CAPABILITIES : ViewCapabilities = Object.freeze( {
     shadings : Object.freeze( ["studio", "zebra", "curvature"] as const ),
-    picks : Object.freeze( ["face"] as const ),
-    shelf : false,
+    picks : Object.freeze( ["face", "piece"] as const ),
+    shelf : true,
     previews : false,
 } );
 
@@ -56,7 +57,7 @@ export interface RaysAdapter extends ViewAdapter {
      * The looks the part wears, by the built part's face names, and the built part's box (`RayView.looks`), as the drawing's
      * `solid` takes them; kept for the parts given after (a dragged value's), and drawn again now if the rays are on screen.
      */
-    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null ) : void;
+    looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) : void;
     /**
      * How the part is shaded (`RayView.shading`), kept for a view made later, and drawn again now if the rays are on screen
      * (to or from Curvature, once its program is compiled: `settled`).
@@ -84,7 +85,21 @@ export interface RaysAdapter extends ViewAdapter {
      * The volume of the part given last, by n by n rays (`RayView.volume`), or null when the rays cannot draw it (the mesh
      * stands in for good: a software GPU, an operand they do not cover, a lost context) or cannot measure it.
      */
-    volume( n : number ) : Promise<RayVolume | null>;
+    volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null>;
+    /**
+     * How long this device takes to draw the part given last as a drag draws it (one device pixel per CSS pixel, on the
+     * drawing's size), in ms, offscreen (`RayView.frameTime`), once its program has been drawn; or why there is none
+     * (`FrameTime`: `none` where the rays cannot draw it here, `superseded` when another part was given meanwhile, `lost`
+     * for a context lost meanwhile, `timeout` when the GPU did not finish in time) (#650, slice 7: what Auto measures a
+     * part by).
+     */
+    frameTime() : Promise<FrameTime>;
+    /** When the GPU has finished the rays' commands sent so far, as `performance.now()` (`RayView.settled`), or null. */
+    finished() : Promise<number | null>;
+    /** How many times the GPU has dropped the rays' drawing context since the adapter was made. */
+    losses() : number;
+    /** Why the part given last cannot be drawn by rays because its shader did not compile or link (the driver's log), or null. */
+    failure() : string | null;
     dispose() : void;
 }
 
@@ -128,7 +143,7 @@ export function softwareRenderer( existing : HTMLCanvasElement | null = null ) :
 export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysOptions ) : RaysAdapter {
     let canvas : HTMLCanvasElement | null = null, view : RayView | null = null, failed : string | null = null;
     // (disposed: the context let go on dispose is not a loss to tell, and no view is made again)
-    let active = false, visible = false, lost = false, disposed = false;
+    let active = false, visible = false, lost = false, disposed = false, losses = 0;
     // the colours a view made later starts with (the theme may change before)
     const colours = { color : options.color, background : options.background };
     // the software renderer, once asked (undefined before)
@@ -137,7 +152,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     // the part asked for: a plan, or a reason; and a counter of what was asked, so a late program does not show an older part
     let part : RayData | { unsupported : string } | null = null, asked = 0;
     // the looks and box given (`looks`), which a view made later takes too
-    let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null } = { looks : null, box : null };
+    let dress : { looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> } = { looks : null, box : null };
     let shade : RayShading = "studio";
 
     const setVisible = ( v : boolean ) => {
@@ -157,7 +172,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         try {
             view = createRayView( c, { maxPixelRatio : options.maxPixelRatio, fov : options.fov, color : colours.color, background : colours.background, grid : true,
                 ...(options.exposure != null ? { exposure : options.exposure } : {}), ...(options.plain != null ? { plain : options.plain } : {}), changed : () => { if (visible) repaint(); } } );
-            view.looks( dress.looks, dress.box );
+            view.looks( dress.looks, dress.box, dress.leafBoxes );
             view.shading( shade );
             canvas = c;
             // listened to after the view's renderer (three), which listens when it is made: a listener runs in the order
@@ -168,6 +183,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
                 e.preventDefault();
                 if (disposed) return;
                 lost = true;
+                losses++;
                 asked++;
                 visible = false;
                 c.style.display = "none";
@@ -228,6 +244,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if (view == null || canvas == null || !visible) return draw.pick( x, y );
             const r = canvas.getBoundingClientRect(), hit = view.pick( x - r.left, y - r.top );
             light( hit?.leaf ?? -1, hit?.face ?? -1 );
+            // (on the shelf, the piece the leaf is of, as the mesh's shelf names it)
+            const pieces = part != null && !("unsupported" in part) ? part.pieces : undefined;
+            if (hit != null && pieces != null) return { kind : "piece", name : pieces[hit.leaf] ?? "" };
             return hit == null ? null : { kind : "face", name : hit.name };
         },
         unlight() { draw.unlight(); light( -1, -1 ); },
@@ -251,6 +270,15 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             if ("unsupported" in given) { setVisible( false ); options.onChange(); return; }
             const v = active ? make() : null;
             if (v == null || lost) { options.onChange(); return; }
+            // the view at the drawing's size before a new program draws its first picture: a view just made, its canvas
+            // hidden, would draw that picture at the canvas's default 300 x 150 and be resized at once to the drawing's
+            // size for the next. On a real GPU, the pottery shelf's first full-size picture after that
+            // resize took about 1.2 s of GPU (0.18 to 0.35 s when the first picture is full-size) and lost the GPU
+            // process, and with it every WebGL context of the page, on 5 fresh loads in 10; sized first, on none of 14
+            // (#650, slice 6)
+            // (a drawing not laid out yet, 0 x 0, gives no size: the view keeps the one it has)
+            const s = draw.size();
+            if (s.width > 0 && s.height > 0) v.size( s.width, s.height, dragged ? 1 : undefined );
             v.update( given );
             if (v.current()) { setVisible( true ); paint(); options.onChange(); return; }
             // another tree: its program compiles in the background, the mesh stays on screen until it is drawn
@@ -264,10 +292,10 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
                 paint();
             } );
         },
-        looks( looks, box ) {
-            dress = { looks, box };
+        looks( looks, box, leafBoxes ) {
+            dress = { looks, box, ...(leafBoxes != null ? { leafBoxes } : {}) };
             if (view == null) return;
-            view.looks( looks, box );
+            view.looks( looks, box, leafBoxes );
             if (visible) repaint();
         },
         shading( mode ) {
@@ -297,11 +325,26 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
             dragged = on;
             repaint();
         },
-        volume( n ) {
+        volume( n, box, island ) {
             // (also while the part's picture program compiles: the volume waits for a program of its own)
             if (view == null || lost || part == null || "unsupported" in part) return Promise.resolve( null );
-            return view.volume( n );
+            return view.volume( n, box, island );
         },
+        async frameTime() : Promise<FrameTime> {
+            if (lost) return { missed : "lost" };
+            if (view == null || part == null || "unsupported" in part) return { missed : "none" };
+            const v = view, given = part, before = losses;
+            // (the program of the part given must be on the canvas first: a compile is not a frame; a loss meanwhile: none)
+            const ok = await v.drawn();
+            if (losses != before) return { missed : "lost" };
+            if (part !== given) return { missed : "superseded" };
+            if (!ok) return { missed : "none" };
+            const s = draw.size();
+            return v.frameTime( s.width, s.height );
+        },
+        finished() { return view == null || lost ? Promise.resolve( null ) : view.settled(); },
+        losses() { return losses; },
+        failure() { return part != null && !("unsupported" in part) ? view?.failure() ?? null : null; },
         dispose() { disposed = true; stopFrames(); cancelAnimationFrame( frame ); view?.dispose(); canvas?.remove(); view = null; canvas = null; },
     };
     return adapter;
