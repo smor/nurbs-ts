@@ -142,12 +142,17 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 			console.log('      ' + part.name + ': ' + check(part.doc, part.output).toExponential(2) + ' mm');
 		});
 	});
-	it('on the pottery\'s first ' + FEW + ' pots, each box holds the export mesh and stands within 0.05 mm of it @slow', function () {
-		this.timeout(budget(120000));
-		var doc = fixture(POTTERY), worst = 0, g = new lib.Graph();
-		Object.keys(doc.outputs).slice(0, FEW).forEach(function (o) { worst = Math.max(worst, check(doc, o, POT_CHORDAL, g)); });
-		console.log('      worst of ' + FEW + ': ' + worst.toExponential(2) + ' mm');
+	// (one test per pot, all 73, so that each has a time budget to itself: together they take over 10 minutes on four slow
+	// cores, #705)
+	var potDoc = fixture(POTTERY), potGraph = null;
+	Object.keys(potDoc.outputs).forEach(function (o) {
+		it('on the pottery\'s ' + o + ', the box holds the export mesh and stands within 0.05 mm of it @slow', function () {
+			this.timeout(budget(60000));
+			potGraph = potGraph || new lib.Graph();
+			console.log('      ' + o + ': ' + check(potDoc, o, POT_CHORDAL, potGraph).toExponential(2) + ' mm');
+		});
 	});
+	after(function () { potGraph = null; });
 	// The pots' boxes against the turned meridian itself, densely sampled (no mesh, no chord): a pot at the identity turns
 	// its meridian (x the radius, y the height) about z, so its box is [-R, R] x [-R, R] x [y0, y1], R the meridian's
 	// largest |x|. Each box must hold every sample and reach the samples' extremes within MERIDIAN_TOL, 1e-4 mm (4,000
@@ -178,12 +183,6 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 		});
 		console.log('      worst gap to the sampled meridian: ' + worst.toExponential(2) + ' mm');
 		worst.should.be.below(MERIDIAN_TOL);
-	});
-	it('on all 73 pots, each box holds the export mesh and stands within 0.05 mm of it @slow', function () {
-		this.timeout(budget(600000));
-		var doc = fixture(POTTERY), worst = 0, g = new lib.Graph();
-		Object.keys(doc.outputs).forEach(function (o) { worst = Math.max(worst, check(doc, o, POT_CHORDAL, g)); });
-		console.log('      worst of 73: ' + worst.toExponential(2) + ' mm');
 	});
 });
 

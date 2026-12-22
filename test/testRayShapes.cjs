@@ -315,15 +315,17 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 	// middle at z = 6), sampled every 0.002 mm along the ray and bisected to 1e-12 mm. Elsewhere it is held to the export
 	// mesh at 0.002 mm, except within 0.01 mm of the top and bottom parallels: there the mesh, inscribed in the faces, lies
 	// up to its chord below them and misses the short chords a level ray cuts, which the formula keeps.
-	var TORUS = function (p) { var x = p[0], y = p[1], z = p[2] - 6, q = x * x + y * y + z * z + 400 - 36; return q * q - 1600 * (x * x + y * y); };
+	// (it takes the ray and t and works on plain numbers: this loop runs some 1e9 times, and through the library's vector
+	// functions it takes 5 times as long in a mocha worker whose other specs called them with arrays of every kind, #705)
+	var TORUS = function (from, d, t) { var x = from[0] + t * d[0], y = from[1] + t * d[1], z = from[2] + t * d[2] - 6, q = x * x + y * y + z * z + 400 - 36; return q * q - 1600 * (x * x + y * y); };
 	// the length of the ray inside the reference (F < 0), its spans between the roots found as firstRoot finds them
 	var insideLength = function (F, from, d, length) {
-		var STEP = 0.002, prev = F(from), last = 0, total = 0;
+		var STEP = 0.002, prev = F(from, d, 0), last = 0, total = 0;
 		for (var t = STEP; t <= length; t += STEP) {
-			var f = F(V.add(from, V.mul(t, d)));
+			var f = F(from, d, t);
 			if ((f < 0) != (prev < 0)) {
 				var lo = t - STEP, hi = t, flo = prev;
-				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(V.add(from, V.mul(mid, d))); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
+				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(from, d, mid); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
 				var x = 0.5 * (lo + hi);
 				if (prev < 0) total += x - last;
 				last = x;
@@ -333,12 +335,12 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 		return total;
 	};
 	var firstRoot = function (F, from, d, length) {
-		var STEP = 0.002, prev = F(from);
+		var STEP = 0.002, prev = F(from, d, 0);
 		for (var t = STEP; t <= length; t += STEP) {
-			var f = F(V.add(from, V.mul(t, d)));
+			var f = F(from, d, t);
 			if ((f < 0) != (prev < 0)) {
 				var lo = t - STEP, hi = t, flo = prev;
-				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(V.add(from, V.mul(mid, d))); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
+				while (hi - lo > 1e-12) { var mid = 0.5 * (lo + hi), fm = F(from, d, mid); if ((fm < 0) == (flo < 0)) { lo = mid; flo = fm; } else hi = mid; }
 				return 0.5 * (lo + hi);
 			}
 			prev = f;
