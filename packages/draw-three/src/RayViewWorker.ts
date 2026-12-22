@@ -8,14 +8,6 @@ import type { RayData, RayPick, RayPrograms, RayView, RayViewOptions } from "./R
 import type { RayFromWorker, RayToWorker, RayWorkerData, RayWorkerOptions } from "./RayWorker.js";
 import { readSvgBitmap } from "./SvgMotifs.js";
 
-/**
- * How long a picture asked of the worker may go unanswered before the view counts as held (`onHeld`), in ms. A picture
- * answers once the GPU has finished it: 15 to 20 ms on a recent laptop GPU while a value is dragged (2026-12-22), up to
- * 6.4 s while a program's first draw compiles it (ANGLE on Metal finishes a program there). 100 ms is past five frames of
- * a quick part, and sooner than a held picture is felt as stuck.
- */
-export const RAY_HELD_MS = 100;
-
 /** A ray view drawn in a worker: a `RayView`, and what only a worker's view has. */
 export interface WorkerRayView extends RayView {
     /** Resolves once the worker has made its view (true), or could not (false: `failed` says why). */
@@ -24,11 +16,6 @@ export interface WorkerRayView extends RayView {
     failed() : string | null;
     /** Called when the worker's context is lost, and when it is restored (the canvas element hears neither). */
     onContext( lost : () => void, restored : () => void ) : void;
-    /**
-     * Called with true when a picture asked has gone unanswered for `RAY_HELD_MS` (the worker's context is held, a
-     * program's first draw compiling it), and with false once the worker answers again.
-     */
-    onHeld( held : ( on : boolean ) => void ) : void;
     /** Loses or restores the worker's context as a GPU would (the specs' hook: the page holds no context to do it with). */
     loseContext( lose : boolean ) : void;
     /**
@@ -93,7 +80,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     // sent together when it answers: a value dragged faster than the GPU draws is drawn as the latest, and no queue of
     // older pictures builds up behind it (sent each, the vine column's values were drawn 40 to 90 ms after their input,
     // 2026-12-22). Any other call sends what waits first, so the worker sees every call in the order the page made it.
-    let drawing = false, heldTimer : ReturnType<typeof setTimeout> | undefined, isHeld = false, onHeldChange : ( on : boolean ) => void = () => {};
+    let drawing = false;
     const waiting : { data? : RayData, size? : Array<unknown>, camera? : Array<unknown>, render? : boolean } = {};
     const sendUpdate = ( data : RayData ) => {
         // (the numbers copied into buffers of their own and transferred; the program texts once a key)
@@ -106,11 +93,8 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     };
     const sendRender = () => {
         drawing = true;
-        heldTimer = setTimeout( () => { isHeld = true; onHeldChange( true ); }, RAY_HELD_MS );
         void call( "render" ).then( () => {
             drawing = false;
-            clearTimeout( heldTimer );
-            if (isHeld) { isHeld = false; onHeldChange( false ); }
             flush();
         } );
     };
@@ -129,7 +113,6 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         ready,
         failed() { return failure; },
         onContext( l, r ) { onLost = l; onRestored = r; },
-        onHeld( h ) { onHeldChange = h; },
         loseContext( lose ) { changedPicture(); post( { t : lose ? "lose" : "restore" } ); },
         pickKnown( x, y ) { const k = `${String( x )},${String( y )}`; return picks.has( k ) ? { hit : picks.get( k ) ?? null } : null; },
         update( data : RayData ) {
@@ -173,7 +156,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         looks( looks, box, leafBoxes ) { changedPicture(); void inOrder( "looks", [looks, box, leafBoxes] ); },
         highlight( leaf, face ) { void inOrder( "highlight", [leaf, face] ); },
         uniformVectors() { return lost ? null : vectors; },
-        dispose() { clearTimeout( heldTimer ); void inOrder( "dispose" ).then( () => { worker.terminate(); } ); },
+        dispose() { void inOrder( "dispose" ).then( () => { worker.terminate(); } ); },
     };
     return view;
 }
