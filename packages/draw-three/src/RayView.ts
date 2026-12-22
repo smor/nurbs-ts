@@ -968,12 +968,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             const error = reported();
             if (error != null || shown == null || shown.key != key) {
                 if (error != null) { fastFailed.add( key ); console.warn( `nurbs-ts rays: the faster program did not compile; the first is kept: ${error}` ); }
-                if (upgrade === u) { upgrade = null; material.dispose(); }
+                if (upgrade === u) { upgrade = null; release( material, own ); }
                 return false;
             }
             // (compiled during a drag: swapped in once it ends, the drag drawn by the first program)
             const showing = () => shown != null && shown.key == key ? shown : null;
-            if (movingNow && !(await rest( () => upgrade !== u || showing() == null ))) { if (upgrade === u) { upgrade = null; material.dispose(); } return false; }
+            if (movingNow && !(await rest( () => upgrade !== u || showing() == null ))) { if (upgrade === u) { upgrade = null; release( material, own ); } return false; }
             const now = showing();
             if (now == null) return false;
             upgrade = null;

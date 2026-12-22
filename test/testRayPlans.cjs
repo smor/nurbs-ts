@@ -531,9 +531,14 @@ describe('a leaf the rays skip has nothing to give them (#650, slice 7b)', funct
 		culled.fast.should.match(/if \(!rayLeafMet\( j, o, d \)\) return;/);
 		culled.fast.should.match(/if \(!rayLeafHolds\( j, p \)\) return false;/);
 		culled.glsl.should.not.match(/rayLeafMet|rayLeafHolds/);
-		// leaf 3's box: [3, 3.5] x [0, 1] x [0, 1], its diagonal 1.5, grown by 1.5e-4 + 1e-3 + 3.5e-6
-		var pad = 1e-4 * 1.5 + 1e-3 + 1e-6 * 3.5, b = 4 * (40 + 2 * 3), v = culled.values;
-		[v[b], v[b + 1], v[b + 2], v[b + 4], v[b + 5], v[b + 6]].forEach(function (x, k) { x.should.be.approximately([3, 0, 0, 3.5, 1, 1][k] + (k < 3 ? -pad : pad), 1e-6); });
+		// leaf 3's box: [3, 3.5] x [0, 1] x [0, 1] (its diagonal 1.5), grown on every side, by a hair against the leaf (that
+		// every point of a leaf is in its box is held by the 2000 rays above, not by retyping the pad's arithmetic here)
+		var b = 4 * (40 + 2 * 3), v = culled.values, HAIR = 0.01 * 1.5;
+		[v[b], v[b + 1], v[b + 2], v[b + 4], v[b + 5], v[b + 6]].forEach(function (x, k) {
+			var grown = k < 3 ? [3, 0, 0][k] - x : x - [3.5, 1, 1][k - 3];
+			grown.should.be.above(0, 'the box is grown');
+			grown.should.be.below(HAIR, 'by a hair against the leaf');
+		});
 		// at the limit without them: the same plan, not culled, not refused
 		var tight = lib.RayPlans.plan(row, { maxVectors : 100 });
 		should(tight.unsupported).equal(undefined);
