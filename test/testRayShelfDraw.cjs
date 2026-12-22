@@ -53,19 +53,26 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		names.forEach(function (n) { trees[n] = all[n]; });
 		return { doc : doc, names : names, shelf : shelfSupport.shelfOf(trees, names, doc.view.shelf, options) };
 	};
-	// (one test per pot, so that each has the time budget to itself where SwiftShader has few cores, #705: there the
-	// shelf's program alone, compiled by the first, takes about 95 s)
+	// (one test for the program and one per pot, so that each has the time budget to itself where SwiftShader has few
+	// cores, #705: there the program of three pots takes about 95 s to compile, and a pot 100 to 200 s, most of it its built
+	// part made at 0.001 mm)
 	var few = null;
+	var drawFew = async function () {
+		few = few || shelfFew({ maxVectors : vectors - OWN, dataTexture : true });
+		var plan = few.shelf.plan, u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
+		u.drawn.should.be.true('the shelf\'s program is compiled and drawn');
+		console.log('      the shelf of ' + few.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
+			+ u.drawnMs.toFixed(0) + ' ms after the plan, on ' + device);
+		return few;
+	};
+	it('the shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots compiles as one program and is drawn, before its pots are framed alone @slow', async function () {
+		this.timeout(budget(280000));
+		await drawFew();
+	});
 	(SHELF_POTS ? ['EBA_jug', 'EBA_amphora'] : Object.keys(docOf(POTTERY).outputs)).forEach(function (name) {
 		it('on a shelf of ' + (SHELF_POTS ? 'three' : 'all 73') + ' pots, ' + name + ' framed alone differs from its built part on at most 1 % of its pixels, all within 2 px of an edge @slow', async function () {
-			// (on SwiftShader: the program of three pots, then about 40 s for the pot compared, its built part made at 0.001 mm)
 			this.timeout(budget(280000));
-			few = few || shelfFew({ maxVectors : vectors - OWN, dataTexture : true });
-			var f = few, plan = f.shelf.plan, k = f.names.indexOf(name);
-			var u = await page.value('window.rays.update(' + JSON.stringify(rawOf(plan)) + ')');
-			u.drawn.should.be.true('the shelf\'s program is compiled and drawn');
-			console.log('      the shelf of ' + f.names.length + ': ' + (plan.islands || []).length + ' islands, ' + (plan.texture ? 'its numbers in a data texture' : 'its numbers in uniforms') + ', ' + plan.glsl.length + ' characters of GLSL; on the canvas '
-				+ u.drawnMs.toFixed(0) + ' ms after the plan, on ' + device);
+			var f = await drawFew(), k = f.names.indexOf(name);
 			var m = f.shelf.layout.move[name], leaf = f.shelf.piece.indexOf(k);
 			var exact = await exactOf({ name : name, file : POTTERY, output : name, chordal : 0.001 });
 			for (var i = 0; i < exact.positions.length; i++) exact.positions[i] += m[i % 3];

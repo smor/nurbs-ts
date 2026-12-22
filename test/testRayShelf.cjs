@@ -143,12 +143,13 @@ describe('a piece\'s box from its shapes\' support functions is the built part\'
 		});
 	});
 	// (one test per pot, all 73, so that each has a time budget to itself: together they take over 10 minutes on four slow
-	// cores, #705)
-	var potDoc = fixture(POTTERY), potGraph = null;
+	// cores. A new Graph every POTS_A_GRAPH pots: one Graph for all kept what it built for each, about 50 MB a pot, and the
+	// worker reached 6 GB and was killed for lack of memory, #705)
+	var potDoc = fixture(POTTERY), POTS_A_GRAPH = 8, potGraph = null, potsBuilt = 0;
 	Object.keys(potDoc.outputs).forEach(function (o) {
 		it('on the pottery\'s ' + o + ', the box holds the export mesh and stands within 0.05 mm of it @slow', function () {
-			this.timeout(budget(60000));
-			potGraph = potGraph || new lib.Graph();
+			this.timeout(budget(120000));
+			if (potsBuilt++ % POTS_A_GRAPH == 0) potGraph = new lib.Graph();
 			console.log('      ' + o + ': ' + check(potDoc, o, POT_CHORDAL, potGraph).toExponential(2) + ' mm');
 		});
 	});
