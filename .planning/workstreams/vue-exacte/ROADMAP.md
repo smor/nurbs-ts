@@ -143,6 +143,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   1. No shader compile between opening any menu output and its first picture by rays, measured cold (a fresh browser profile, after the generic program's one compile) and warm.
   2. The generic program's pictures are the specialised program's, byte for byte (a picture test per shape kind and on the shelf), and the swap between them shows nothing.
   3. No drag is slower: drags run on the specialised program once it is in, and Auto judges a part on the program it keeps (`latency.cjs` before and after, alternated).
+  4. A second ray worker (the owner's decision of 2026-12-22, recorded in #650): a program's first draw, which compiles it and holds its context's thread (up to about 6 s on a recent laptop GPU with an empty shader cache), runs in a second worker on a hidden canvas of its own; once drawn, the page shows that canvas at a frame boundary, the pictures byte for byte the same, and drags go to it. On a fresh shader cache, a value dragged while the faster program's first draw runs is drawn as soon as one dragged after it (slice 7b's limit). In one worker this cannot work: a second context's first draw held the worker's thread 5.8 s (measured 2026-12-22). Looks, SVG motifs, data textures and the shelf are set up in each worker's context, and a lost context comes back in both.
 **Plans:** not planned
 
 ### Phase 7d: Previews over the rays

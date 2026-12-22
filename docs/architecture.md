@@ -594,7 +594,12 @@ call sends what waits first, so the worker sees the page's calls in order. Sent 
 draws queued behind the ones before: the vine column's values reached the screen 40 to 90 ms after their input (each
 value's own frame, timed by a fence, 2026-12-22), against 26 to 40 ms now and 44 to 55 ms on the page path. The faster program is compiled only once no value has been dragged for
 `RAY_SWAP_IDLE_MS` (1.5 s, the first picture counting as one), and swapped in after a drag: compiled during one, it slowed
-the vine column's drag from 23 to 27 ms a value to 34.
+the vine column's drag from 23 to 27 ms a value to 34. Limit, on a fresh shader cache only (a first open after the browser's cache was
+emptied): a program's first draw compiles it and holds the worker's thread, so a value dragged in the seconds after the
+faster program's compile starts waits for that draw, up to about 5 s on the vine column (two holds of about 5.8 s each,
+the second not attributed yet); with the cache filled, none. A second context in the same worker does not help (its
+first draw held the thread 5.8 s too, three's checks of the program off or on); the fix is a second worker that makes
+that draw on a hidden canvas, slice 7c.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
