@@ -28,13 +28,15 @@ function address(arg) {
 function hook(fresh) {
   // the same counts in a worker that draws on an OffscreenCanvas (the rays since #650 slice 7b, D-09): its draws are timed
   // there and told to the page, which counts them as its own; every worker the page makes runs this first (the engine's
-  // draws nothing)
-  var inWorker = 'const draw = WebGL2RenderingContext.prototype.drawArrays;' +
+  // draws nothing). Each draw is told with the number of plans the worker had taken by then (`up`), so that a value is
+  // timed by its own picture: a draw told after its input may be the previous value's, still in flight
+  var inWorker = 'self.__up = 0; self.addEventListener("message", e => { if (e.data != null && e.data.t == "call" && e.data.m == "update") self.__up++; });' +
+    'const draw = WebGL2RenderingContext.prototype.drawArrays;' +
     'WebGL2RenderingContext.prototype.drawArrays = function (...a) {' +
     '  if (!(this.canvas instanceof OffscreenCanvas)) return draw.apply(this, a);' +
     '  const t0 = performance.now();' +
-    '  if (!self.__timeDraws) { draw.apply(this, a); self.postMessage({ __draw : 1, from : t0 + performance.timeOrigin, to : performance.now() + performance.timeOrigin }); return; }' +
-    '  const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); self.postMessage({ __draw : 1, gpu : performance.now() - t });' +
+    '  if (!self.__timeDraws) { draw.apply(this, a); self.postMessage({ __draw : 1, up : self.__up, from : t0 + performance.timeOrigin, to : performance.now() + performance.timeOrigin }); return; }' +
+    '  const t = performance.now(); draw.apply(this, a); this.readPixels(0, 0, 1, 1, this.RGBA, this.UNSIGNED_BYTE, new Uint8Array(4)); self.postMessage({ __draw : 1, up : self.__up, gpu : performance.now() - t });' +
     '};' +
     (fresh ?
     'let nonce = ' + (Date.now() % 1e9 + 5e8) + ';' +
@@ -44,7 +46,7 @@ function hook(fresh) {
     '  return source.call(this, sh, src);' +
     '};' : '');
   return '(() => {' +
-    'window.__draws = 0; window.__gpu = []; window.__drawn = [];' +
+    'window.__draws = 0; window.__gpu = []; window.__drawn = []; window.__ups = 0; window.__upDrawn = 0;' +
     'const preview = (gl) => gl.canvas && gl.canvas.classList && (gl.canvas.classList.contains("gpu-preview") || gl.canvas.classList.contains("rays-view"));' +
     'const draw = WebGL2RenderingContext.prototype.drawArrays;' +
     'WebGL2RenderingContext.prototype.drawArrays = function (...a) {' +
@@ -59,7 +61,9 @@ function hook(fresh) {
     '  const x = new XMLHttpRequest(); x.open("GET", String(url), false); x.send();' +
     '  const src = "self.__timeDraws = " + (window.__timeDraws === true) + ";" + ' + JSON.stringify(inWorker) + ' + x.responseText;' +
     '  const w = new W(URL.createObjectURL(new Blob([src], { type : "text/javascript" })), o);' +
-    '  w.addEventListener("message", e => { if (e.data != null && e.data.__draw === 1) { window.__draws++; if (e.data.from != null) window.__drawn.push([e.data.from - performance.timeOrigin, e.data.to - performance.timeOrigin]); if (e.data.gpu != null) window.__gpu.push(e.data.gpu); e.stopImmediatePropagation(); } });' +
+    // (the plans the page sent this worker, counted as the worker counts them; and the latest plan a draw was of)
+    '  const post = w.postMessage; w.postMessage = function (m, t) { if (m != null && m.t == "call" && m.m == "update") window.__ups++; return post.call(this, m, t); };' +
+    '  w.addEventListener("message", e => { if (e.data != null && e.data.__draw === 1) { window.__draws++; if (e.data.up != null) window.__upDrawn = e.data.up; if (e.data.from != null) window.__drawn.push([e.data.from - performance.timeOrigin, e.data.to - performance.timeOrigin]); if (e.data.gpu != null) window.__gpu.push(e.data.gpu); e.stopImmediatePropagation(); } });' +
     '  return w;' +
     '};' +
     (fresh ?
@@ -142,8 +146,11 @@ function press(ev, id) { return ev('(' + slider(id) + ').dispatchEvent(new Point
 function release(ev, id) { return ev('(() => { const r = ' + slider(id) + '; r.dispatchEvent(new PointerEvent("pointerup", { bubbles : true, pointerId : 1, isPrimary : true })); r.dispatchEvent(new Event("change", { bubbles : true })); })()'); }
 /** Sets the slider as a drag does (an input event), and resolves with the ms until the GPU preview has drawn again. */
 function drag(ev, id, v) {
-  return ev('(async () => { const r = ' + slider(id) + ', n = window.__draws, t = performance.now(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + v + '"); r.dispatchEvent(new Event("input", { bubbles : true }));' +
-    'for (let k = 0; k < 300 && window.__draws == n; k++) await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; })()');
+  // (in a worker, a draw counts only once it is of a plan sent after the input: `up`, see `hook`; on the page, a value's
+  // draw is made in the task that takes its plan, so the next draw is its own)
+  return ev('(async () => { const r = ' + slider(id) + ', n = window.__draws, u = window.__ups, t = performance.now(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(r, "' + v + '"); r.dispatchEvent(new Event("input", { bubbles : true }));' +
+    'const mine = () => window.__draws != n && (window.__ups == u ? window.__upDrawn == 0 : window.__upDrawn > u);' +
+    'for (let k = 0; k < 300 && !mine(); k++) await new Promise(ok => requestAnimationFrame(ok)); return performance.now() - t; })()');
 }
 
 /** n, median, first quartile, minimum and mean of a list of times. */
