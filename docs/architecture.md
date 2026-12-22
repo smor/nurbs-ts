@@ -581,9 +581,20 @@ Measured on a recent laptop GPU (2026-12-22): the page's longest stall while a p
 the browser's GPU process runs every context's commands on one thread, so a program the page compiles while the worker's
 is being translated (the mesh's material with the part's looks, arriving after the plan) waits for it in a call three
 makes that waits for an answer: that is the 0.2 to 0.7 s left (with the mesh alone, 19 to 27 ms). Waiting for the mesh's
-first picture before sending the plan did not help (the mesh's material with the looks comes later still); the mesh
-drawing compiling its programs without waiting (`KHR_parallel_shader_compile`, three's `compileAsync`) may, if the
-browser answers its polls without the GPU thread; not tried yet.
+first picture before sending the plan did not help (the mesh's material with the looks comes later still). Nor does the
+mesh drawing compiling its programs without waiting (three's `compileAsync`): its polls and its first frame's checks
+wait on the same thread, and deferred, they fell inside the worker's compile (the tulip lamp's stall rose to 3.2 s). The
+stall stays as a known limit (the owner's decision of 2026-12-22, #650). The way to remove it later is to hold the plan
+until the mesh's programs with the looks are linked, for at most 2 s: the stall would fall under 50 ms, and the rays'
+first picture would come about 1 s later.
+
+The page keeps **one picture in flight** (`RayViewWorker`): the worker answers a `render` once the GPU has finished it
+(`settled`), and a plan, size or camera given meanwhile waits, each replacing the one before, until it answers; any other
+call sends what waits first, so the worker sees the page's calls in order. Sent each, a value dragged faster than the GPU
+draws queued behind the ones before: the vine column's values reached the screen 40 to 90 ms after their input (each
+value's own frame, timed by a fence, 2026-12-22), against 26 to 40 ms now and 44 to 55 ms on the page path. The faster program is compiled only once no value has been dragged for
+`RAY_SWAP_IDLE_MS` (1.5 s, the first picture counting as one), and swapped in after a drag: compiled during one, it slowed
+the vine column's drag from 23 to 27 ms a value to 34.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
