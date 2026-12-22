@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Les mêmes gestes sur tablette</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&amp;display=swap">
+<style>
+body{margin:0}
+.row{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px;font-size:13px;line-height:1.3;padding:7px 0;border-bottom:1px solid #eee}
+.row b{font-size:13.5px}
+.nt{font-size:13px;color:#1f5fc4;border-left:3px solid #2a6fdb;padding-left:8px;line-height:1.35}
+</style>
+</helmet>
+<div style="width: 1180px; height: 780px; box-sizing: border-box; padding: 30px 40px; background: #f6f6f4; font-family: Inter, system-ui, sans-serif; color: #222; display: flex; flex-direction: column; gap: 14px">
+<h1 style="margin: 0; font-size: 30px; font-weight: 800; line-height: 1.05">Sur tablette : un doigt regarde, le stylet dessine</h1>
+<div style="display: flex; gap: 20px; flex-grow: 1">
+<div style="width: 640px; position: relative; background: #222; border-radius: 34px; padding: 18px">
+<div style="position: relative; width: 100%; height: 100%; background: #fff; border-radius: 18px; overflow: hidden">
+<div style="position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; align-items: center">
+<span style="background: #2a6fdb; color: #fff; border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 14px">Imaginer</span>
+<span style="font-size: 14px; color: #555">Toupie</span>
+</div>
+<div style="position: absolute; right: 14px; top: 10px; width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid #c9c9c9; display: flex; align-items: center; justify-content: center; font-weight: 700">?</div>
+<svg width="604" height="470" viewBox="0 0 604 470" role="img" aria-label="Une toupie au centre, un menu circulaire de six outils autour du doigt posé sur sa face, un stylet qui dessine sur le côté" style="position: absolute; left: 0; top: 30px">
+<ellipse cx="250" cy="170" rx="120" ry="34" fill="#f1f1f1" stroke="#444" stroke-width="2.5"></ellipse>
+<path d="M130 170 L250 330 L370 170" fill="#eee" stroke="#444" stroke-width="2.5"></path>
+<path d="M250 136 V80" stroke="#444" stroke-width="10" stroke-linecap="round"></path>
+<circle cx="250" cy="200" r="90" fill="rgba(42,111,219,.08)" stroke="#2a6fdb" stroke-width="1.5"></circle>
+<circle cx="250" cy="116" r="29" fill="#fff" stroke="#2a6fdb" stroke-width="2"></circle><text x="250" y="121" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fc4">Poser</text>
+<circle cx="323" cy="158" r="29" fill="#fff" stroke="#2a6fdb" stroke-width="2"></circle><text x="323" y="163" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fc4">Creuser</text>
+<circle cx="323" cy="242" r="29" fill="#fff" stroke="#2a6fdb" stroke-width="2"></circle><text x="323" y="247" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fc4">Écrire</text>
+<circle cx="250" cy="284" r="29" fill="#fff" stroke="#2a6fdb" stroke-width="2"></circle><text x="250" y="289" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fc4">Arrondir</text>
+<circle cx="177" cy="242" r="29" fill="#fff" stroke="#2a6fdb" stroke-width="2"></circle><text x="177" y="247" font-size="11" text-anchor="middle" font-weight="700" fill="#1f5fc4">Dessiner</text>
+<circle cx="177" cy="158" r="29" fill="#2a6fdb" stroke="#fff" stroke-width="2"></circle><text x="177" y="163" font-size="11" text-anchor="middle" font-weight="700" fill="#fff">×2</text>
+<circle cx="250" cy="200" r="16" fill="#c9c9c9" opacity=".7"></circle>
+<path d="M470 360 C480 320 500 300 540 300" fill="none" stroke="#2a6fdb" stroke-width="3" stroke-linecap="round"></path>
+<path d="M540 300 L590 250 L600 260 L550 310 Z" fill="#555"></path>
+<text x="440" y="396" font-size="13" fill="#444">le stylet dessine un profil</text>
+</svg>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 64px; border-top: 1.5px solid #c9c9c9; background: #fafafa; display: flex; align-items: center; justify-content: center; gap: 12px">
+<span style="width: 48px; height: 48px; border-radius: 12px; background: #eee; border: 1.5px solid #c9c9c9; display: block"></span>
+<span style="width: 48px; height: 48px; border-radius: 12px; background: #eee; border: 1.5px solid #c9c9c9; display: block"></span>
+<span style="width: 48px; height: 48px; border-radius: 12px; background: #eee; border: 1.5px solid #c9c9c9; display: block"></span>
+<span style="font-size: 13px; color: #555">tiroir du rack, tiré vers le haut</span>
+</div>
+</div>
+</div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 12px">
+<div style="background: #fff; border: 1.5px solid #c9c9c9; border-radius: 16px; padding: 12px 14px">
+<div class="row" style="color: #555"><b>Geste</b><b>Souris</b><b>Doigt ou stylet</b></div>
+<div class="row"><b>Regarder</b><span>glisser dans le vide</span><span>1 doigt tourne, pincer zoome</span></div>
+<div class="row"><b>Tirer</b><span>glisser la poignée</span><span>glisser la poignée (agrandie)</span></div>
+<div class="row"><b>Outils</b><span>rack à gauche</span><span>appui long : menu en cercle</span></div>
+<div class="row"><b>Dessiner</b><span>bouton Dessiner, puis tracer</span><span>le stylet trace toujours</span></div>
+<div class="row"><b>Cote exacte</b><span>taper pendant le geste</span><span>taper la bulle de cote</span></div>
+<div class="row" style="border-bottom: 0"><b>Annuler</b><span>Ctrl+Z</span><span>deux doigts tapent</span></div>
+</div>
+<div class="nt">Poignées 1,5 fois plus grandes au doigt, cible de 44 px au moins. Le doigt ne dessine jamais par accident : sur tablette, le trait est au stylet ou après « Dessiner ».</div>
+<div class="nt">Le menu en cercle ne montre que les outils possibles sur ce qu'on touche, comme le rack sur ordinateur.</div>
+<div class="nt">Téléphone : regarder et régler une graine, pas créer de zéro (carte de réglage en bas, wireframe E6).</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

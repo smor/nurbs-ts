@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Le speedrun du fantôme</title>
+<meta name="claude:search" content="Jeu à deux : un vase fantôme flotte dans la scène, il faut retrouver ses réglages cachés avec des curseurs avant la fin du chrono. Une jauge de ressemblance, calculée sur le volume, dit quand on gagne. Spike d'un éditeur 3D pour débutants, façon jeu de devinette de forme.">
+<style>
+/* Spike S1 de l'atelier UX du 2026-12-21 (#684, #636) : retrouver les réglages cachés d'un vase fantôme, à deux, en 10 minutes. */
+:root{--bg:#1b1d2b;--ink:#f3f0e8;--mid:#a9a8b8;--acc:#ffb347;--ok:#5fd39a;--panel:#262938}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.4 "Baloo 2",system-ui,sans-serif;overflow:hidden}
+#view{position:absolute;inset:0;touch-action:none}
+header{position:absolute;left:0;right:0;top:0;display:flex;gap:12px;align-items:center;padding:14px 18px;pointer-events:none}
+header>*{pointer-events:auto}
+h1{margin:0;font-size:clamp(22px,3vw,34px);line-height:1.05}
+.sp{flex:1}
+.clock{font:700 28px ui-monospace,monospace;background:#0006;border-radius:12px;padding:4px 12px}
+.who{display:flex;gap:6px}
+.who button{border:2px solid var(--ink);background:transparent;color:var(--ink);border-radius:999px;padding:8px 14px;font:700 15px system-ui;cursor:pointer}
+.who button.on{background:var(--ink);color:var(--bg)}
+aside{position:absolute;right:16px;bottom:16px;width:min(360px,calc(100% - 32px));background:var(--panel);border-radius:20px;padding:18px;box-shadow:0 12px 40px #0008}
+aside h2{margin:0 0 4px;font-size:20px}
+aside p{margin:0 0 12px;color:var(--mid);font-size:14px}
+.row{margin:10px 0}
+.row label{display:flex;justify-content:space-between;font-weight:700}
+.row input{width:100%;height:36px;accent-color:var(--acc)}
+.row.locked{opacity:.35}
+.gauge{height:18px;background:#0006;border-radius:9px;overflow:hidden;margin-top:10px}
+.gauge i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ff6b6b,var(--acc),var(--ok));transition:width .15s}
+.score{display:flex;justify-content:space-between;margin-top:6px;font-weight:700}
+.board{position:absolute;left:16px;bottom:16px;background:#0006;border-radius:14px;padding:10px 14px;font-size:14px;min-width:200px}
+.board b{display:block;margin-bottom:4px}
+.win{position:absolute;inset:0;background:#000a;display:none;align-items:center;justify-content:center}
+.win.on{display:flex}
+.win div{background:var(--panel);border-radius:24px;padding:28px 34px;text-align:center;max-width:420px}
+.win h2{font-size:34px;margin:0 0 6px}
+button.go{border:0;background:var(--acc);color:#222;border-radius:999px;padding:12px 26px;font:800 18px system-ui;cursor:pointer;margin-top:10px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media(max-width:640px){aside{bottom:8px;right:8px;padding:12px}.board{display:none}h1{font-size:20px}}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head><body>
+<canvas id="view"></canvas>
+<header><h1>Le speedrun du fantôme</h1><span class="sp"></span><div class="who" id="who"><button class="on" data-p="0">Joueur 1</button><button data-p="1">Joueur 2</button></div><span class="clock" id="clock">10:00</span></header>
+<aside>
+ <h2 id="lvl">Niveau 1</h2><p id="hint">Le fantôme a une autre hauteur. Retrouve-la.</p>
+ <div id="rows"></div>
+ <div class="gauge"><i id="bar"></i></div>
+ <div class="score"><span>Ressemblance</span><span id="pct">0 %</span></div>
+</aside>
+<div class="board" id="board"><b>Tableau</b><div id="scores"></div></div>
+<div class="win" id="win"><div><h2 id="winT">Trouvé !</h2><p id="winP"></p><button class="go" id="next">Niveau suivant</button></div></div>
+<script type="module" src="./app.js"></script>
+</body></html>
