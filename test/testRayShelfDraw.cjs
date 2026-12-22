@@ -150,7 +150,7 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 	// texture, it draws the reference plan's depth, normal and leaf pictures byte for byte, with no shader handed to WebGL
 	// between the plan and its first picture, and measures each pot's volume to the last bit.
 	it('the generic program draws the shelf of three as its reference plan, byte for byte, with no shader compiled for it, and measures the same volumes @slow', async function () {
-		this.timeout(budget(1200000));
+		this.timeout(budget(600000));
 		var ref = shelfFew({ maxVectors : vectors - OWN, dataTexture : true, reference : true }).shelf.plan;
 		ref.code.should.be.instanceOf(Float32Array);
 		var made = await page.value('window.rays.makeGeneric(' + W + ',' + H + ',' + JSON.stringify(lib.RayPlans.GENERIC) + ',' + lib.RayPlans.GENERIC_WIDTH + ')');
