@@ -7,6 +7,7 @@ import { BrepFace, BrepSolid, FaceCut, FaceMesher, FaceTessellation, Welder } fr
 import { IntersectionCurve, SurfaceIntersect } from "./SurfaceIntersect.js";
 import { IntersectionCertificate } from "./IntersectionCertificate.js";
 import { MeshBVH } from "./MeshBVH.js";
+import { offSlab } from "./SurfaceSlab.js";
 import { LocalEdges, RegionFace, RegionGraph } from "./BooleanRegions.js";
 import { BrepEdges, DomainSide, SolidEdge } from "./BrepEdges.js";
 import { Fillet, FilletRadius, FilletResult, FilletShape, FilletSide } from "./Fillet.js";
@@ -1115,6 +1116,7 @@ export class BrepBoolean {
     private static onFace( g : BrepFace, p : Point, n : Point, eps : number, seed? : UV ) : { same : boolean, uv : UV } | null {
         const b = BrepSolid.faceBox( g );
         if (p.some( (c, a) => c < b.min[a] - eps || c > b.max[a] + eps )) return null;
+        if (offSlab( g.surface, p, eps )) return null;
         const uv = SurfaceIntersect.project( g.surface, p, undefined, seed );
         if (Vec.dist( BrepBoolean.eval( g.surface, uv ), p ) > eps) return null;
         // a trimmed face is its surface only inside its trims: a cap plane runs on past its outline, and
@@ -1129,6 +1131,7 @@ export class BrepBoolean {
     private static holds( g : BrepFace, p : Point, eps : number ) : boolean {
         const b = BrepSolid.faceBox( g );
         if (p.some( (c, a) => c < (BrepBoolean.at( b.min, a ) ?? c) - eps || c > (BrepBoolean.at( b.max, a ) ?? c) + eps )) return false;
+        if (offSlab( g.surface, p, eps )) return false;
         const uv = SurfaceIntersect.project( g.surface, p );
         if (Vec.dist( BrepBoolean.eval( g.surface, uv ), p ) > eps) return false;
         return g.trims == null || g.trims.length == 0 || BrepSolid.insideTrims( g.trims, uv );
@@ -2447,19 +2450,29 @@ export class BrepBoolean {
             for (let k = 0; k < n; k++) bits[k] = ((m >> k) & 1) == 1;
             table[m] = expr( bits ) ? 1 : 0;
         }
+        // (without the table, each answer is kept, by X and every other operand's state: a face's triangles ask the same
+        // few questions over and over, and each answer costs up to 2^13 evaluations of the expression, #706)
+        const answers = new Map<string, boolean>();
+        const ask = (X : number, vary : Array<number>) : boolean => {
+            flags.forEach( (f, k) => { bits[k] = f && k != X && !vary.includes( k ); } );
+            for (let m = 0; m < (1 << vary.length); m++) {
+                vary.forEach( (k, b) => { bits[k] = ((m >> b) & 1) == 1; } );
+                bits[X] = false;
+                const out = expr( bits );
+                bits[X] = true;
+                if (expr( bits ) != out) return true;
+            }
+            return false;
+        };
         const matters = (X : number, free : Array<number>) : boolean => {
             const vary = free.filter( k => k != X );
             if (vary.length > 12) return true;
             if (table == null) {
-                flags.forEach( (f, k) => { bits[k] = f && k != X && !vary.includes( k ); } );
-                for (let m = 0; m < (1 << vary.length); m++) {
-                    vary.forEach( (k, b) => { bits[k] = ((m >> b) & 1) == 1; } );
-                    bits[X] = false;
-                    const out = expr( bits );
-                    bits[X] = true;
-                    if (expr( bits ) != out) return true;
-                }
-                return false;
+                let key = `${ String( X ) }:`;
+                for (let k = 0; k < n; k++) key += k == X || vary.includes( k ) ? "?" : BrepBoolean.at( flags, k ) === true ? "1" : "0";
+                let known = answers.get( key );
+                if (known === undefined) answers.set( key, known = ask( X, vary ) );
+                return known;
             }
             let base = 0;
             for (let k = 0; k < n; k++) if (flags[k] && k != X && !vary.includes( k )) base |= 1 << k;
@@ -2476,15 +2489,20 @@ export class BrepBoolean {
         // triangle
         // (`lower`: the undecided operands before L, which may share the region and keep it instead)
         const lower : Array<number> = [];
-        const test = (L : number, lo : Point, hi : Point) : boolean => {
+        // (`among`: the operands whose boxes the group this one is part of comes near, the only ones this one can. The
+        // others' flags are false, and stay so all through that group)
+        const test = (L : number, lo : Point, hi : Point, among : Array<number>) : Array<number> | null => {
             unknown.length = 0;
+            const met : Array<number> = [];
             const mid = [0, 1, 2].map( c => (lo[c] + hi[c]) / 2 ) as Point;
-            for (let k = 0; k < n; k++) {
-                if (k == L) continue;
-                const m = margin[k];
+            for (const k of among) {
+                const m = BrepBoolean.at( margin, k ) ?? Infinity;
+                // (the boxes are compared first, before the grown one is made: most operands are far from most groups)
+                const box = BrepBoolean.at( boxes, k );
+                if (box !== undefined && lo.some( (x, c) => x - m > (BrepBoolean.at( box.max, c ) ?? x) || (BrepBoolean.at( hi, c ) ?? x) + m < (BrepBoolean.at( box.min, c ) ?? x) )) { flags[k] = false; continue; }
+                met.push( k );
                 const lo2 = lo.map( x => x - m ) as Point, hi2 = hi.map( x => x + m ) as Point;
-                if (!BrepBoolean.boxesOverlap( { min : lo2, max : hi2 }, boxes[k] )) flags[k] = false;
-                else if (!meshes[k].overlaps( lo2, hi2 )) flags[k] = meshes[k].contains( mid );
+                if (!meshes[k].overlaps( lo2, hi2 )) flags[k] = meshes[k].contains( mid );
                 else unknown.push( k );
             }
             // on the boundary where L matters, or near the boundary of an operand that matters there and comes after
@@ -2495,10 +2513,10 @@ export class BrepBoolean {
             const near = unknown.slice();
             // (with `certify`, any operand that matters there keeps L active, as before #531: the certificate then
             // speaks for every pair that may meet, #539 review)
-            if (!matters( L, near ) && !near.some( K => (certified || K > L) && matters( K, near.concat( [L] ) ) )) return false;
+            if (!matters( L, near ) && !near.some( K => (certified || K > L) && matters( K, near.concat( [L] ) ) )) return null;
             lower.length = 0;
             for (const J of near) if (J < L) lower.push( J );
-            return true;
+            return met;
         };
         // whether a triangle of L's face lies on one face of an operand before L, at its corners and across it: then
         // that operand shares every region there, and it or another one keeps it. Into `by`, that face
@@ -2587,11 +2605,12 @@ export class BrepBoolean {
             } );
             // (the triangles' tree is cut at depth PART_DEPTH: each subtree there keeps one box of its kept triangles,
             // and one of those not covered; at most 2^PART_DEPTH boxes a face)
-            const visit = (group : typeof tri, depth : number, part : { all : Part, own : Part } | null) : void => {
+            const visit = (group : typeof tri, depth : number, part : { all : Part, own : Part } | null, among : Array<number>) : void => {
                 // a fold, not `Math.min( ...array )`: a spread puts one argument per triangle on the stack (#312)
                 const lo = [0, 1, 2].map( c => group.reduce( (m, g) => Math.min( m, g.lo[c] ), Infinity ) ) as Point;
                 const hi = [0, 1, 2].map( c => group.reduce( (m, g) => Math.max( m, g.hi[c] ), -Infinity ) ) as Point;
-                if (!test( L, lo, hi )) return;
+                const met = test( L, lo, hi, among );
+                if (met == null) return;
                 if (part == null && (depth == BrepBoolean.PART_DEPTH || group.length == 1)) {
                     part = { all : { ...empty(), tris : [] }, own : { ...empty(), tris : [] } };
                     out.parts.push( part.all ); out.ownParts.push( part.own );
@@ -2612,9 +2631,9 @@ export class BrepBoolean {
                 for (let c = 1; c < 3; c++) if (hi[c] - lo[c] > hi[axis] - lo[axis]) axis = c;
                 const sorted = group.slice().sort( (x, y) => (x.lo[axis] + x.hi[axis]) - (y.lo[axis] + y.hi[axis]) );
                 const h = sorted.length >> 1;
-                visit( sorted.slice( 0, h ), depth + 1, part ); visit( sorted.slice( h ), depth + 1, part );
+                visit( sorted.slice( 0, h ), depth + 1, part, met ); visit( sorted.slice( h ), depth + 1, part, met );
             };
-            if (tri.length > 0) visit( tri, 0, null );
+            if (tri.length > 0) visit( tri, 0, null, solids.map( (_, k) => k ).filter( k => k != L ) );
             // (a part whose triangles are all covered has an empty own box, which meets nothing)
             return out;
         } ) );
