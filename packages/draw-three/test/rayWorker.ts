@@ -14,9 +14,28 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
     sources.push( source );
     shaderSource.call( this, shader, source );
 };
+// each draw to a target (not the canvas), by its viewport's width, and whether a fence made after the canvas's last draw
+// (the picture) had been seen signalled before it: the GPU had finished that picture (`volumeAfterPicture`)
+const targets : Array<[number, boolean]> = [];
+const madeAfter = new WeakMap<WebGLSync, number>();
+let pictures = 0, finished = false;
+const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
+WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
+    const sync = fenceSync.call( this, condition, flags );
+    if (sync != null) madeAfter.set( sync, pictures );
+    return sync;
+};
+const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+    const status = clientWaitSync.call( this, sync, flags, timeout );
+    if (status != this.TIMEOUT_EXPIRED && status != this.WAIT_FAILED && pictures > 0 && madeAfter.get( sync ) == pictures) finished = true;
+    return status;
+};
 const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
 WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
     events.push( "draw" );
+    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
+    else targets.push( [(this.getParameter( this.VIEWPORT ) as Int32Array)[2] ?? 0, finished] );
     drawArrays.call( this, mode, first, count );
 };
 
@@ -41,10 +60,11 @@ scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, ms : numb
 } );
 interface Probe { t : "probe"; id : number; markers : Array<string> }
 const scope = self as unknown as Parameters<typeof serveRayView>[0] & { postMessage( m : unknown ) : void, addEventListener( type : "message", l : ( e : MessageEvent<Probe> ) => void ) : void };
-// a probe's answer: for every source handed so far, which of the markers it holds; and the events, a source by its index
+// a probe's answer: for every source handed so far, which of the markers it holds; the events, a source by its index; and
+// the draws to targets
 scope.addEventListener( "message", e => {
     if (e.data.t !== "probe") return;
     const { id, markers } = e.data;
-    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events } );
+    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets } );
 } );
 serveRayView( scope );

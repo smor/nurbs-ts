@@ -22,9 +22,28 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
     sources.push( source );
     shaderSource.call( this, shader, source );
 };
+// each draw to a target (not the canvas), by its viewport's width, and whether a fence made after the canvas's last draw
+// (the picture) had been seen signalled before it: the GPU had finished that picture (`volumeAfterPicture`)
+const targets : Array<[number, boolean]> = [];
+const madeAfter = new WeakMap<WebGLSync, number>();
+let pictures = 0, finished = false;
+const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
+WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
+    const sync = fenceSync.call( this, condition, flags );
+    if (sync != null) madeAfter.set( sync, pictures );
+    return sync;
+};
+const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+    const status = clientWaitSync.call( this, sync, flags, timeout );
+    if (status != this.TIMEOUT_EXPIRED && status != this.WAIT_FAILED && pictures > 0 && madeAfter.get( sync ) == pictures) finished = true;
+    return status;
+};
 const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
 WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
     events.push( "draw" );
+    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
+    else targets.push( [(this.getParameter( this.VIEWPORT ) as Int32Array)[2] ?? 0, finished] );
     drawArrays.call( this, mode, first, count );
 };
 // compiles held unfinished while `holdCompile` says so (the specs' stand-in for a GPU that compiles in the background,
@@ -67,13 +86,14 @@ const holdFor = ( ms : number ) => {
 // a view's picture: at once on the page, through the worker in one
 const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | DrawImage => inWorker ? (v as WorkerRayView).picture( output ) : v.image( output );
 // the shader sources handed WebGL so far, each by whether it holds each marker, and the events (a source's index, or a
-// draw), in order: the page's own, or the first worker's
+// draw), in order, and the draws to targets: the page's own, or the first worker's
 let probed = 0;
-const probe = ( markers : Array<string> ) : Promise<{ sources : Array<Array<boolean>>, events : Array<number | "draw"> }> => {
-    if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice() } );
+interface Probed { sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }
+const probe = ( markers : Array<string> ) : Promise<Probed> => {
+    if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice(), targets : targets.slice() } );
     const w = workers[0]!, id = ++probed;
     return new Promise( resolve => {
-        const heard = ( e : MessageEvent<{ t : string, id : number, sources : Array<Array<boolean>>, events : Array<number | "draw"> }> ) => {
+        const heard = ( e : MessageEvent<Probed & { t : string, id : number }> ) => {
             if (e.data.t !== "probe" || e.data.id !== id) return;
             w.removeEventListener( "message", heard );
             resolve( e.data );
@@ -151,35 +171,12 @@ const base64 = ( data : Uint8Array ) => {
     async volumeAfterPicture( raw : RawRays, n : number ) {
         rays!.update( dataOf( raw ) );
         await rays!.drawn();
-        const fenceSync = WebGL2RenderingContext.prototype.fenceSync, clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
-        const draw = WebGL2RenderingContext.prototype.drawArrays;
-        const madeAfter = new Map<WebGLSync, number>(), after : Array<boolean> = [];
-        let pictures = 0, finished = false;
-        WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
-            const sync = fenceSync.call( this, condition, flags );
-            if (sync != null) madeAfter.set( sync, pictures );
-            return sync;
-        };
-        WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
-            const status = clientWaitSync.call( this, sync, flags, timeout );
-            if (status != this.TIMEOUT_EXPIRED && status != this.WAIT_FAILED && madeAfter.get( sync ) == pictures && pictures > 0) finished = true;
-            return status;
-        };
-        WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
-            if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
-            else if ((this.getParameter( this.VIEWPORT ) as Int32Array)[2] == n) after.push( finished );
-            draw.call( this, mode, first, count );
-        };
-        try {
-            rays!.render();
-            const first = await rays!.volume( n );
-            const again = await rays!.volume( n );
-            return { after, first, again };
-        } finally {
-            WebGL2RenderingContext.prototype.fenceSync = fenceSync;
-            WebGL2RenderingContext.prototype.clientWaitSync = clientWaitSync;
-            WebGL2RenderingContext.prototype.drawArrays = draw;
-        }
+        const from = (await probe( [] )).targets.length;
+        rays!.render();
+        const first = await rays!.volume( n );
+        const again = await rays!.volume( n );
+        const after = (await probe( [] )).targets.slice( from ).filter( t => t[0] == n ).map( t => t[1] );
+        return { after, first, again };
     },
     // a shelf's volume of each island (its box given, the island's index its place in `boxes`), n by n rays each
     // (`RayView.volume` with a box and an island)
