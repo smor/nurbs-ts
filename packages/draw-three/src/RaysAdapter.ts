@@ -251,7 +251,8 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         starting = true;
         void v.ready.then( ok => {
             starting = false;
-            if (disposed) return;
+            // (disposed meanwhile: the worker, its context and its canvas let go)
+            if (disposed) { v.dispose(); c.remove(); return; }
             if (ok) { view = v; canvas = c; dressed( v ); if (part != null && active) adapter.show( part ); else options.onChange(); return; }
             v.dispose();
             c.remove();

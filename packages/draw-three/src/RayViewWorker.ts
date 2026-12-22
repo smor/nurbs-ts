@@ -8,6 +8,9 @@ import type { RayData, RayPick, RayPrograms, RayView, RayViewOptions } from "./R
 import type { RayFromWorker, RayToWorker, RayWorkerData, RayWorkerOptions } from "./RayWorker.js";
 import { readSvgBitmap } from "./SvgMotifs.js";
 
+/** How long a disposed view's worker may take to let its context go before it is terminated anyway, in ms. */
+const RAY_WORKER_DISPOSE_MS = 1000;
+
 /** A ray view drawn in a worker: a `RayView`, and what only a worker's view has. */
 export interface WorkerRayView extends RayView {
     /** Resolves once the worker has made its view (true), or could not (false: `failed` says why). */
@@ -183,7 +186,11 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         looks( looks, box, leafBoxes ) { changedPicture(); void inOrder( "looks", [looks, box, leafBoxes] ); },
         highlight( leaf, face ) { void inOrder( "highlight", [leaf, face] ); },
         uniformVectors() { return lost ? null : vectors; },
-        dispose() { void inOrder( "dispose" ).then( () => { worker.terminate(); } ); },
+        // (terminated once the worker has let its context go, or after RAY_WORKER_DISPOSE_MS if it does not answer)
+        dispose() {
+            const end = setTimeout( () => { worker.terminate(); }, RAY_WORKER_DISPOSE_MS );
+            void inOrder( "dispose" ).then( () => { clearTimeout( end ); worker.terminate(); } );
+        },
     };
     return view;
 }

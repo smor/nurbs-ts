@@ -434,6 +434,18 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.close();
 	});
 
+	// Disposed while its worker starts (#650 slice 7b): the worker, its context and its canvas are let go.
+	it('disposed while its worker is still starting, leaves no canvas and terminates the worker @slow', async function () {
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		await p.value('window.ra.make(null, "worker")');
+		var left = await p.value('window.ra.dispose(3000)');
+		console.log('      disposed at once: ' + left.canvases + ' rays canvas left, worker terminated ' + left.terminated);
+		left.canvases.should.equal(0, 'no canvas left');
+		left.terminated.should.be.true('the worker is terminated');
+		await p.close();
+	});
+
 	it('where a worker cannot draw (it makes no view, the browser cannot hand it a canvas, its script throws, or it cannot be made), the rays draw on the page as before @slow', async function () {
 		for (var where of ['failing', 'no-offscreen', 'throwing', 'unmakeable']) {
 			var o = await open(null, where);
