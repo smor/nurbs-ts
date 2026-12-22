@@ -26,7 +26,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 - [ ] **Phase 6: Shelf by rays** (built, awaiting review) - every output in one tree, exact boxes, a volume per part
 - [ ] **Phase 7: Auto by default** - a mesh only for export, printing and the verdict; the spike's waivers removed
 - [ ] **Phase 7b: Fast Booleans** - Booleans of several operands meet the 35 ms bar; 96 or more of the 97 menu outputs by rays under Auto
-- [ ] **Phase 7c: One program for every part** - one generic program reads the part from a data texture, compiled once and kept in the browser's shader cache: no first picture waits on a compile; the specialised program takes over for drags
+- [x] **Phase 7c: One program for every part** (built 2026-12-23, `claude/650-one-program`) - one generic program reads the part from a data texture, compiled once and kept in the browser's shader cache: no first picture waits on a compile; the specialised program takes over for drags
 - [ ] **Phase 7d: Previews over the rays** - points, curves, meshes, surfaces and planes a document previews, drawn over the ray picture and hidden by its depth; Auto no longer keeps the mesh for previews
 - [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
 
@@ -144,7 +144,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   2. The generic program's pictures are the specialised program's, byte for byte (a picture test per shape kind and on the shelf), and the swap between them shows nothing.
   3. No drag is slower: drags run on the specialised program once it is in, and Auto judges a part on the program it keeps (`latency.cjs` before and after, alternated).
   4. A second ray worker (the owner's decision of 2026-12-22, recorded in #650): a program's first draw, which compiles it and holds its context's thread (up to about 6 s on a recent laptop GPU with an empty shader cache), runs in a second worker on a hidden canvas of its own; once drawn, the page shows that canvas at a frame boundary, the pictures byte for byte the same, and drags go to it. On a fresh shader cache, a value dragged while the faster program's first draw runs is drawn as soon as one dragged after it (slice 7b's limit). In one worker this cannot work: a second context's first draw held the worker's thread 5.8 s (measured 2026-12-22). Looks, SVG motifs, data textures and the shelf are set up in each worker's context, and a lost context comes back in both.
-**Plans:** not planned
+**Plans:** 1 plan, built (`phases/07c-one-program/07c-01-PLAN.md`, summary `07c-SUMMARY.md`)
 
 ### Phase 7d: Previews over the rays
 **Goal**: The ray view shows everything a document can preview beside its solids (points, curves, meshes, surfaces, planes), drawn over the ray picture and hidden exactly by its per-pixel depth, so that Auto no longer falls back to the mesh for previewed values. Added by the owner on 2026-12-21 (recorded in #650), after 7c and before 8.
@@ -180,6 +180,6 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 6. Shelf by rays | 0/0 | Not planned | - |
 | 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
 | 7b. Fast Booleans | 1/1 | Built, not landed: 23 of 97 by rays (the shelf and Helix open); the rays in a worker; drags faster on every part | - |
-| 7c. One program for every part | 0/0 | Not planned | - |
+| 7c. One program for every part | 1/1 | Built, not reviewed | - |
 | 7d. Previews over the rays | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |
