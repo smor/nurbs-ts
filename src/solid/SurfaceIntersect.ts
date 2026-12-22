@@ -5,6 +5,7 @@ import { Eval } from "../eval/Eval.js";
 import { Intersect } from "../eval/Intersect.js";
 import { Make } from "../eval/Make.js";
 import { Offset } from "../eval/Offset.js";
+import { offSlab } from "./SurfaceSlab.js";
 import { SurfaceLoops, CriticalPoint } from "./SurfaceLoops.js";
 import { Fdlibm } from "../core/Fdlibm.js";
 
@@ -656,6 +657,7 @@ export class SurfaceIntersect {
         let seed : UV | undefined = undefined;
         const onB = (p : Point) : UV | null => {
             if (p.some( (c, k) => c < box.min[k] || c > box.max[k] )) return null;
+            if (offSlab( b, p, eps )) { seed = undefined; return null; } // off B, without projecting (#706)
             let uv = SurfaceIntersect.project( b, p, 12, seed );
             if (seed != null && Vec.dist( Eval.rationalSurfacePoint( b, uv[0], uv[1] ), p ) >= eps) uv = SurfaceIntersect.project( b, p );
             const ok = Vec.dist( Eval.rationalSurfacePoint( b, uv[0], uv[1] ), p ) < eps;
