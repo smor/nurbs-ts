@@ -394,6 +394,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         moving( on ) {
             if (on == dragged) return;
             dragged = on;
+            view?.moving( on );
             repaint();
         },
         volume( n, box, island ) {

@@ -130,6 +130,12 @@ export interface RayView {
      * program that does not compile leaves the first one kept.
      */
     kept() : Promise<boolean>;
+    /**
+     * Whether a value is being dragged or typed now. The faster program's compile starts only once no input has come for
+     * `RAY_SWAP_IDLE_MS` (and as long after the first picture), and a faster program compiled during a drag is swapped in
+     * once it ends: a compile in the GPU's process delays the frames of a drag (#650 slice 7b).
+     */
+    moving( on : boolean ) : void;
     /** Whether the canvas shows the program the view keeps for the latest plan (`kept` has resolved true). */
     keeping() : boolean;
     /** The programs' state (`RayPrograms`). */
@@ -257,6 +263,14 @@ const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
  * long for one picture draws nothing by rays a person could follow; Auto counts the probe as failed).
  */
 export const FENCE_WAIT_MS = 2000;
+/**
+ * How long no value has been dragged or typed, and the first picture has been on the canvas, before a plan's faster
+ * program starts compiling in the background, in ms (`RayView.moving`). Measured on a recent laptop GPU (2026-12-22): the
+ * vine column dragged while its faster program compiled took 34 ms a value against 17 to 27 without the compile.
+ */
+export const RAY_SWAP_IDLE_MS = 1500;
+/** How often a faster program waiting for the input to stop asks again, in ms. */
+const RAY_SWAP_POLL_MS = 100;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
 const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18";
@@ -918,6 +932,14 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     };
 
     // the faster program let go (a plan of another tree came, the context is lost)
+    // the input (`moving`): whether a value is being dragged now, and when the latest input or first picture was
+    let movingNow = false, stirred = -Infinity;
+    const restful = () => !movingNow && performance.now() - stirred >= RAY_SWAP_IDLE_MS;
+    // resolves once the view is at rest (`restful`), or with false once `stale` says the wait is for nothing
+    const rest = ( stale : () => boolean ) => new Promise<boolean>( resolve => {
+        const look = () => { if (stale()) resolve( false ); else if (restful()) resolve( true ); else setTimeout( look, RAY_SWAP_POLL_MS ); };
+        look();
+    } );
     const dropUpgrade = () => { if (upgrade != null) { release( upgrade.program.material, upgrade.program.own ); upgrade = null; } };
     // the faster program of the program shown (`RayData.fast`), compiled in the background and checked as the first is,
     // then swapped in for the next frame: the pictures are the same, byte for byte, so nothing shows the swap. Drawn and
@@ -947,8 +969,13 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 if (upgrade === u) { upgrade = null; material.dispose(); }
                 return false;
             }
+            // (compiled during a drag: swapped in once it ends, the drag drawn by the first program)
+            const showing = () => shown != null && shown.key == key ? shown : null;
+            if (movingNow && !(await rest( () => upgrade !== u || showing() == null ))) { if (upgrade === u) { upgrade = null; material.dispose(); } return false; }
+            const now = showing();
+            if (now == null) return false;
             upgrade = null;
-            program.faces = shown.faces;
+            program.faces = now.faces;
             swap( program );
             fastReady.add( key );
             draw( "shaded", null );
@@ -1001,6 +1028,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             alone.environment = env;
             alone.add( mesh );
             const p : { program : Program, done : Promise<boolean> } = { program, done : Promise.resolve( false ) };
+            // (the faster program's compile and swap, once asked)
+            let asked : Promise<boolean> | null = null;
             p.done = renderer.compileAsync( alone, cam ).then( async () => {
                 // superseded while it compiled: its material is disposed, and drawing it would have three build its
                 // program again, at once and on this thread, and keep it (a later plan of the same key compiles anew)
@@ -1026,16 +1055,24 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 draw( "shaded", null );
                 if (!(await finished()) || shown !== program) return false;
                 shownDrawn = true;
-                // the faster program, compiled now that the first picture is on the canvas (not before: the first picture
-                // waits for no other compile)
-                if (!program.fast) startUpgrade( data, key, curvature, f, env );
+                // the faster program, compiled once the first picture is on the canvas and the input has rested (not before:
+                // the first picture waits for no other compile, and a drag for none)
+                if (!program.fast) {
+                    stirred = Math.max( stirred, performance.now() );
+                    asked = rest( () => shown !== program ).then( ok => {
+                        if (!ok) return false;
+                        startUpgrade( data, key, curvature, f, env );
+                        return upgrade != null ? upgrade.done : false;
+                    } );
+                }
                 return true;
             } );
             pending = p;
             settling = { key, done : p.done };
-            keeping = { key, done : p.done.then( ok => ok && (program.fast ? true : upgrade != null ? upgrade.done.then( up => up || (shown === program && fastFailed.has( key )) ) : shown === program && fastFailed.has( key )) ) };
+            keeping = { key, done : p.done.then( ok => ok && (program.fast ? true : (asked ?? Promise.resolve( false )).then( up => up || (shown === program && fastFailed.has( key )) )) ) };
             return "program";
         },
+        moving( on ) { if (movingNow && !on) stirred = performance.now(); movingNow = on; if (on) stirred = performance.now(); },
         drawn() {
             // (looks just given that need another program: it is asked for in a moment, `refeature`; answered for it)
             if (refeaturing) return Promise.resolve().then( () => view.drawn() );

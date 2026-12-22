@@ -30,7 +30,7 @@ export type RayFromWorker =
 /** The methods of a view the page may call, by name, with their plain-data arguments. */
 // the kinds of message the view answers
 const KINDS = new Set( ["init", "call", "svg", "lose", "restore"] );
-const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "dispose"] );
+const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "moving", "dispose"] );
 
 /**
  * Answers the page's messages in a worker: makes the ray view on the canvas the page transferred, calls its methods, and

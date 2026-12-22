@@ -96,6 +96,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             return cost;
         },
         drawn() { return call<boolean>( "drawn" ); },
+        moving( on ) { void call( "moving", [on] ); },
         kept() { return call<boolean>( "kept" ); },
         failure() { return ours() ? state.failure : null; },
         current() { return ours() && state.current; },
