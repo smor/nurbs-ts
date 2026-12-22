@@ -77,6 +77,9 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
 const HELD_COMPILE_MS = 3000;
 // how soon `returnedUpgrade` gives the first plan again, in ms (well inside the other's held compile)
 const RETURN_AFTER_MS = 200;
+// how long `updateNow` (with its picture) and `superseded` hold the new plan's compile, in ms: the stand-in GPU would finish
+// it at its first look, and in the worker that look comes before the page's next call (the picture, the plan after it)
+const NEW_PLAN_HOLD_MS = 500;
 // compiles held for `ms`: on the page, or in the worker (rayWorker.ts)
 const holdFor = ( ms : number ) => {
     if (inWorker) { workers[0]!.postMessage( { t : "hold", ms } ); return; }
@@ -136,6 +139,8 @@ const base64 = ( data : Uint8Array ) => {
     // the update alone, not waiting for the program: whether the canvas shows the latest plan's program at once and, with
     // `picture`, how many pixels its depth picture covers, read in the same turn (no program is swapped in between)
     async updateNow( raw : RawRays, picture = false ) {
+        // (a new program still compiling when its picture is read: held, see NEW_PLAN_HOLD_MS)
+        if (picture) holdFor( NEW_PLAN_HOLD_MS );
         const cost = rays!.update( dataOf( raw ) );
         const current = rays!.current();
         if (!picture) return { cost, current };
@@ -190,6 +195,8 @@ const base64 = ( data : Uint8Array ) => {
     // settle, how many times a shader holding `marker` (a's) was handed to WebGL
     async superseded( a : RawRays, b : RawRays, marker : string ) {
         const before = (await probe( [] )).sources.length;
+        // (a still compiling when b comes: held, see NEW_PLAN_HOLD_MS)
+        holdFor( NEW_PLAN_HOLD_MS );
         rays!.update( dataOf( a ) );
         rays!.update( dataOf( b ) );
         const drawn = await rays!.drawn();
