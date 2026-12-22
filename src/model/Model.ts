@@ -279,6 +279,9 @@ export class ModelError extends Error {
     }
 }
 
+/** How many documents' failed unions of outputs a model keeps (`Model.previewTrees`): a shelf or two being edited. */
+const UNION_FAILURES_KEPT = 4;
+
 export class Model {
     /**
      * The most operands a preview tree takes (`previewTree`): past it the tree is refused as it is walked. A GPU
@@ -288,6 +291,9 @@ export class Model {
     public static readonly PREVIEW_LEAVES = 64;
 
     private cache = new Map<string, unknown>();
+    // the features of the documents whose outputs' union could not be prepared (their text with the outputs asked), the
+    // last UNION_FAILURES_KEPT of them: their outputs are prepared alone at once, the union not tried again
+    private unionFailures : Array<string> = [];
 
     // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
     // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
@@ -336,7 +342,9 @@ export class Model {
      * for a union of them all (every sketch solved once, every feature they reach kept), and each output is resolved
      * through its own switches (`choose` from that output); an output the preparation renamed is prepared on its own. Of
      * several outputs, one that cannot be read is said for that output alone (`unsupported`, the feature its name); with
-     * one, it throws, as `previewTree` always has.
+     * one, it throws, as `previewTree` always has. When the union cannot be prepared although every output can, each
+     * output is prepared alone and its tree given (each as `previewTree` gives it); the union's failure is said once in the
+     * console and kept for these features, so that later requests prepare the outputs alone without trying it again.
      */
     public previewTrees( given : ModelDocument, outputs : ReadonlyArray<string> ) : Array<ModelPreview> {
         // (its sketches reuse the diagnosis of their drawing's last solve: a preview while a value moves, #650; the
@@ -344,18 +352,25 @@ export class Model {
         let union = "outputs";
         while (own( given.features, union ) != null) union += "_";
         let merged : ReturnType<Model["prepared"]> | null = null;
+        // (the key is the features' text, built only once a union has failed: on the pottery it takes about 2 ms, #371)
+        const failureKey = outputs.length > 1 && this.unionFailures.length > 0 ? JSON.stringify( [given.features, outputs] ) : null;
+        const aloneEach = () : Array<ModelPreview> => outputs.map( o => {
+            try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
+            catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
+        } );
+        if (failureKey != null && this.unionFailures.includes( failureKey )) return aloneEach();
         if (outputs.length > 1) {
             try {
                 merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
             } catch (err) {
                 // (one output that cannot be prepared spoils the union: each is then prepared alone, and the one that
-                // fails is said for itself; when every output is prepared alone, the union failed for a reason of its
-                // own, which is not hidden)
-                const alone : Array<ModelPreview> = outputs.map( o => {
-                    try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
-                    catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
-                } );
-                if (alone.every( t => t.unsupported == null )) throw err;
+                // fails is said for itself; when every output is prepared alone, their trees are right and are given,
+                // and the union's own failure is said once in the console, not hidden, and kept for these features)
+                const alone = aloneEach();
+                if (alone.every( t => t.unsupported == null )) {
+                    console.warn( `previewTrees: the outputs' union could not be prepared (${err instanceof Error ? err.message : String( err )}); each output is prepared alone` );
+                    this.unionFailures = [...this.unionFailures, failureKey ?? JSON.stringify( [given.features, outputs] )].slice( -UNION_FAILURES_KEPT );
+                }
                 return alone;
             }
         }

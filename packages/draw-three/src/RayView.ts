@@ -51,6 +51,14 @@ export interface RayVolume {
     n : number;
 }
 
+/**
+ * A frame's time on the GPU (`RayView.frameTime`), in ms, or why there is none: the GPU did not finish within
+ * `FENCE_WAIT_MS` (`timeout`), the latest plan's program is not the one drawn yet or another plan came meanwhile
+ * (`superseded`: ask again), the context is lost or the wait failed (`lost`), or the rays do not draw the part here
+ * (`none`: a software GPU, a part they do not cover, a shader that did not compile).
+ */
+export type FrameTime = { ms : number } | { missed : "timeout" | "superseded" | "lost" | "none" };
+
 /** How a ray view is made. */
 export interface RayViewOptions {
     /** The largest pixel ratio drawn. */
@@ -106,6 +114,18 @@ export interface RayView {
     size( width : number, height : number, pixelRatio? : number ) : void;
     /** Draws the part on the canvas (nothing before the first program is ready). */
     render() : void;
+    /**
+     * How long this device takes to draw the latest plan's picture at `width` by `height` device pixels, in ms: drawn
+     * offscreen (the canvas keeps its picture), from the draw's start to a fence the GPU signals once it has finished
+     * (polled without holding the page, `settled`), or why there is none (`FrameTime`: a timeout past `FENCE_WAIT_MS`, a
+     * plan superseded or not drawn yet, a lost context) (#650, slice 7: what Auto measures a part by).
+     */
+    frameTime( width : number, height : number ) : Promise<FrameTime>;
+    /**
+     * When the GPU has finished the commands sent so far (a picture just drawn), as `performance.now()`; null when it
+     * cannot say (no fence, a wait that failed, a lost context) or did not finish within `FENCE_WAIT_MS`.
+     */
+    settled() : Promise<number | null>;
     /** Resolves once every SVG motif the looks given wear is drawn in the atlas, or known unreadable, with its cells in use, their side and why it cannot draw (null when it can). */
     motifs() : Promise<{ cells : number, cell : number, failure : string | null }>;
     /** A picture of the given kind, at the canvas's size in device pixels, rows from the top (`PreviewOutput`; `leaf` has the face plus one in green). */
@@ -199,6 +219,11 @@ const CURVATURE_STEP = "0.02", CURVATURE_STEP_SHARE = "2e-5";
  */
 const CURVATURE_DEGENERATE = "1e-6";
 const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
+/**
+ * The longest `settled` and `frameTime` wait for the GPU to finish, in ms: past it they answer null (a GPU that takes this
+ * long for one picture draws nothing by rays a person could follow; Auto counts the probe as failed).
+ */
+export const FENCE_WAIT_MS = 2000;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
 // mm, its grey (sRGB) and how much of it shows
 const GRID_SIZE = 200, GRID_CELL = 10, GRID_GREY = "0.533", GRID_OPACITY = "0.18";
@@ -569,7 +594,10 @@ function rayFragment( three : string, glsl : string, curvature : boolean, featur
     return f + RAY_MAIN;
 }
 
-/** The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles. */
+/**
+ * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
+ * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
+ */
 interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { value : Float32Array }; uPreviewData : { value : THREE.DataTexture | null }; uLooks : { value : THREE.Texture | null }; uLooked : { value : number } }
 
 // a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
@@ -591,11 +619,6 @@ function dataTexture( data : RayData ) : THREE.DataTexture {
 const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
     uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
 interface Program { key : string; mesh : THREE.Mesh; material : THREE.Material; own : Own; faces : ReadonlyArray<ReadonlyArray<string>>; curvature : boolean; looksKey : string }
-
-/**
- * The numbers of one program: each shader has its own, so the one drawn keeps its plan while the next compiles; and its
- * looks' texture, so that the one drawn keeps the looks it was compiled for while a program for other looks compiles.
- */
 
 /**
  * Creates a ray view on a canvas (WebGL 2): the part drawn from its operands' formulas by one ray per pixel, with no mesh.
@@ -773,6 +796,36 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             poll();
         } );
     };
+    // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
+    // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
+    // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
+    // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence)
+    const settledAt = () : Promise<number | "timeout" | null> => {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl.isContextLost()) return Promise.resolve( null );
+        const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
+        gl.flush();
+        if (sync == null) return Promise.resolve( null );
+        const t = performance.now();
+        return new Promise<number | "timeout" | null>( resolve => {
+            const channel = new MessageChannel();
+            const done = ( at : number | "timeout" | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const poll = () => {
+                const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
+                if (status == gl.TIMEOUT_EXPIRED) {
+                    const waited = performance.now() - t;
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
+                    return;
+                }
+                done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
+            };
+            channel.port1.onmessage = poll;
+            poll();
+        } );
+    };
+    // the offscreen target `frameTime` draws to, made again only for another size
+    let timing : THREE.WebGLRenderTarget | null = null;
     // a program let go: its material, and the data texture of its numbers (a shelf's)
     const release = ( m : THREE.Material, o : Own ) => { m.dispose(); o.uPreviewData.value?.dispose(); o.uPreviewData.value = null; };
     const swap = ( p : Program ) => {
@@ -914,6 +967,20 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             cam.updateProjectionMatrix();
         },
         render() { draw( "shaded", null ); },
+        frameTime( width, height ) {
+            const gl = renderer.getContext();
+            if (gl.isContextLost()) return Promise.resolve( { missed : "lost" } );
+            if (shown == null || shown.key != latest || !shownDrawn) return Promise.resolve( { missed : "superseded" } );
+            const w = Math.max( 1, Math.round( width ) ), h = Math.max( 1, Math.round( height ) );
+            if (timing == null || timing.width != w || timing.height != h) {
+                timing?.dispose();
+                timing = new THREE.WebGLRenderTarget( w, h, { depthBuffer : false } );
+            }
+            const t = performance.now();
+            draw( "shaded", timing );
+            return settledAt().then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
+        },
+        settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {
@@ -1026,6 +1093,7 @@ export function createRayView( canvas : HTMLCanvasElement, options : RayViewOpti
             pending = null; shown = null; volumeProgram = null;
             geometry.dispose();
             target?.dispose();
+            timing?.dispose();
             for (const t of volumeTargets.values()) t.dispose();
             volumeTargets.clear();
             pickTarget.dispose();

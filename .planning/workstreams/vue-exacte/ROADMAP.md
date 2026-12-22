@@ -25,6 +25,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 - [ ] **Phase 5: Looks by rays** - materials, motifs and SVG in the exact view's environment; zebra and curvature by rays
 - [ ] **Phase 6: Shelf by rays** (built, awaiting review) - every output in one tree, exact boxes, a volume per part
 - [ ] **Phase 7: Auto by default** - a mesh only for export, printing and the verdict; the spike's waivers removed
+- [ ] **Phase 7b: Fast Booleans** - Booleans of several operands meet the 35 ms bar; 96 or more of the 97 menu outputs by rays under Auto
 - [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
 
 ## Phase Details
@@ -109,13 +110,26 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 **Goal**: "Auto" is the default adapter: rays when the GPU can trace them, the mesh on a software GPU. A mesh is made only for export, printing and the verdict, per part (#640). The spike's test waivers are removed.
 **Issue:** #650, slice 7
 **Depends on**: Phase 6
-**Requirements**: XV-24, XV-25, XV-26
+**Requirements**: XV-24, XV-25, XV-26, XV-34
 **Success Criteria** (what must be TRUE):
-  1. The "View" menu shows Auto, Rays and Mesh; under "Auto" the editor spec that opens every sample finds 176 or more of 178 outputs drawn by rays.
+  1. The "View" menu shows Auto, Rays and Mesh; Auto picks rays for every part that meets the bar (the count of 96 or more of the 97 menu outputs moved to phase 7b, the owner's decision of 2026-12-21 on #650).
   2. STL export and the print verdict work as on main; no view mesh is asked for at rest.
   3. No `SOFTWARE_RAYS_WAIT`, no WebGL denial in `testEditorDev`; the fallback test passes on a software GPU.
   4. Auto picks rays only for the parts that meet the 35 ms bar (phase 4, criterion 4: from a slider's input to the new picture); a part that misses it keeps the mesh under Auto. Phase 3 measured the vine column at about 174 ms a frame, the helix tube at about 182 ms and the fern sprout at about 111 ms on a real GPU (03-SUMMARY, speed): those keep the mesh until they meet it.
+  5. Auto judges a part on its warm latency once the page is quiet (XV-34): a part whose warm latency is under the bar is drawn by rays on every load (`auto.cjs` three times).
 **Spike picture**: all three pictures, under "Auto".
+**Plans:** 3 plans, one PR (`phases/07-auto/`): 07-01 how Auto decides, 07-02 Auto in the editor, 07-03 by hand on a real GPU; built on `claude/650-auto`
+
+### Phase 7b: Fast Booleans
+**Goal**: Booleans of several operands meet the 35 ms bar, so that under Auto 96 or more of the 97 menu outputs are drawn by rays on a recent laptop GPU. The owner's decision of 2026-12-21 (#650): a problem to solve, not a limit to accept.
+**Issue:** #650, slice 7b
+**Depends on**: Phase 7
+**Requirements**: XV-32, XV-33
+**Success Criteria** (what must be TRUE):
+  1. Under Auto, `tools/exact-view/auto.cjs` counts 96 or more of the 97 menu outputs drawn by rays on a recent laptop GPU (10 of 97 when slice 7 landed).
+  2. No part is slower: every part's latency, from a slider's input to the new picture, is at most what it was before (`latency.cjs`, before and after alternated).
+  3. The GPU frame of a Boolean of several operands at the drag's ratio meets the bar (07-SUMMARY, "Where the Booleans' time goes": the frame is 41 to 123 ms of the misses' time; the tree, the round trip and the plan are under 2 ms).
+  4. The levers, by what the breakdown says they could win: cull per tile the leaves a ray cannot meet (most of the 507 parts' and the façade's frame); stop a ray once the Boolean's answer is settled (the assemblage's 34 windows); draw the drag's frames at a lower ratio (the frame divided by the ratio's square, a softer picture while dragging); then the volume pass, 5 to 11 ms a value, the next cost.
 **Plans:** not planned
 
 ### Phase 8: Generic counting
@@ -139,5 +153,6 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 4. Instant drag | 0/0 | Not planned | - |
 | 5. Looks by rays | 0/0 | Not planned | - |
 | 6. Shelf by rays | 0/0 | Not planned | - |
-| 7. Auto by default | 0/0 | Not planned | - |
+| 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
+| 7b. Fast Booleans | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |

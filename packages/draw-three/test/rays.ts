@@ -60,6 +60,19 @@ const base64 = ( data : Uint8Array ) => {
         return { cost, current, covered };
     },
     drawn() { return rays!.drawn(); },
+    // the latest plan's frame timed offscreen at w x h, n times one after the other (ms each, or why none) (#650 slice 7)
+    async frameTimes( n : number, w : number, h : number ) {
+        const out : Array<number | string> = [];
+        for (let i = 0; i < n; i++) { const t = await rays!.frameTime( w, h ); out.push( "ms" in t ? t.ms : t.missed ); }
+        return out;
+    },
+    // the frame of a view given no plan yet: why there is none
+    async frameTimeUnplanned() {
+        const v = createRayView( canvasOf( 32, 32 ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
+        const t = await v.frameTime( 32, 32 );
+        v.dispose();
+        return "ms" in t ? t.ms : t.missed;
+    },
     // the plan's volume by rays, n by n (`RayView.volume`), and how long it took once its program was compiled (ms)
     async volume( raw : RawRays, n : number ) {
         rays!.update( dataOf( raw ) );
