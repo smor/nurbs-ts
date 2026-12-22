@@ -241,7 +241,7 @@ through the rim between two faces leaves no pinhole, and a round's side is solve
 (Haines et al., Ray Tracing Gems, ch. 7, 2019), which keeps float32 from cancelling the hit's digits, also on a ray near
 its axis; its equation is taken as linear by a share of |d|^2, so a placement's scale does not change it. The drawing package draws a
 plan (`createRayView`, `packages/draw-three/src/RayView.ts`): one triangle over an opaque canvas, the plan's GLSL, the
-mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on Metal, #614), a pick
+mesh view's ground grid, nothing past the camera's far plane (as the mesh view clips it), four more rays on edges only (written out: a loop of them miscompiled on a real GPU, #614), a pick
 by one ray, and a new tree's program compiled in the background (three's `compileAsync`, KHR_parallel_shader_compile
 where the browser has it), the picture before kept until the new one has been drawn and finished by the GPU; a program that does not compile or
 link is never swapped in: `drawn()` resolves false, `failure()` gives the driver's log, and the picture before stays. A slider
@@ -381,7 +381,7 @@ in software (the editor reads the renderer's name once, from the mesh drawing's 
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,
 llvmpipe, softpipe, WARP; no canvas is made, so the page never waits for a picture by rays), when an
 operand has no formula (the note names it in the View menu's words, from the node's type: 'the extrusion "plate" is not
-drawn by rays yet', `editor/rays.ts`), on the shelf, when the browser gives no WebGL 2 context or loses it (a picture
+drawn by rays yet', `editor/rays.ts`), on a shelf one of whose pieces has no formula (the note names the piece), when the browser gives no WebGL 2 context or loses it (a picture
 being finished when the context goes is never shown, no plan is made or refused while the device's limit is unknown,
 and once the context is restored, after three's own handler, the programs are compiled anew and the canvas is shown only
 with the part drawn), when a
@@ -438,6 +438,45 @@ context lost at the first picture's fence, with the rays drawn, or while a shade
 `testEditorView.cjs` the editor under Rays on SwiftShader (the note, no rays' canvas, a face named and an answer within
 1 s).
 
+Slice 6 (#650) draws **the shelf by rays**. The preview engine answers `{ kind : "preview", outputs : "all" }` with
+every output's tree from one prepared document (`Graph.previewTrees`, `Model.previewTrees`: the outputs compiled once,
+prepared together under one union, each sketch's solve kept by its text across edits, each output's tree read alone). An
+output that cannot be read, or whose preparation fails, is said for itself and the others are given (a failed joint
+preparation prepares each output alone, so while one sketch is broken each shelf edit prepares the outputs one by one,
+the 73 of the pottery included); a document that cannot be compiled at all (an output that names no solid node)
+still throws, as `evaluate` does. The feed (`RaysFeed.shelfFrom`, `raysShelf`) takes each piece's **exact box** from its
+leaves' support functions (`RayPlans.leafBoxes`, `RayPlans.box`, `src/model/CanonicalSupport.ts`: h(v) = max v·p per
+kind, a curve's by dense samples, branch and bound on its spans' control hulls and a golden-section search, to
+`SUPPORT_T_TOL` of a span; R. Schneider, "Convex Bodies: The Brunn-Minkowski Theory", 1993), kept per piece by its leaves
+and expression (not the document's parameters), lays the pieces out with `Shelf.layout` and the document's `view.shelf`,
+as the mesh's shelf does from the view meshes' boxes (so the two layouts agree to the view mesh's facet sag, about 0.1 mm
+at the editor's chord), and composes them as one tree (`RayPlans.shelf`, each leaf moved by its piece's move;
+`RayData.pieces` names each leaf's piece, so the pick names the piece on the shelf). The plan
+(`RayPlans.plan( tree, { islands, dataTexture, leafBoxes } )`) splits the top union into **islands**, operands merged
+while their exact boxes, grown by `RAY_ISLAND_PAD`, meet; a ray traces only the islands whose box it enters before its
+nearest hit so far, each alone with its own windows, and the point tests read the current island's leaves only. Past the
+device's uniforms, its numbers are read from a float texture (`uPreviewData`, `RayPlan.dataWidth` texels a row,
+`previewDatum`): one program for the whole shelf, its uniforms the same few. Each pot wears its own looks and paint box
+(`RayView.looks`' `leafBoxes`, a row of the looks' texture; a part's shader reads the part's box, as slice 5's). Each
+piece's **volume by rays** is measured island by island, each over its island's box with each ray's length counted in
+that island alone (`RayView.volume( n, box, island )`, the shader's `gLengthIsland`), and summed (a piece of separate
+bodies makes several islands); kept by piece, so an edit measures only the pieces it changed; the piece's card says it
+("By rays: … cm³"). A piece one of whose islands holds another piece too (their boxes meet) has no volume of its own, and
+its card says why. `testRayShelf.cjs` holds every pot's box to its turned meridian densely sampled (within 1e-4 mm), every
+box to the export mesh (at 0.002 mm for ten parts of every kind, at 0.01 mm for the pots: within the mesh's own deviation
+inside and 0.05 mm outside), the shelf's plan ray for ray to each piece's own (12 and 73 pots) and each pot's volume by
+rays to Pappus's theorem on its meridian within 0.2 %; `testRayShelfDraw.cjs` draws a shelf of three pots on SwiftShader, two of
+them framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
+volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
+the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
+the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
+an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
+whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
+0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
+shelf is drawn by the GPU preview. A new view draws its first picture at the drawing's size, never at its hidden
+canvas's default (`RaysAdapter.show`): on a real GPU the shelf's first full-size picture right after
+that resize took about 1.2 s of GPU and lost the GPU process, every WebGL context of the page with it, on half the loads.
+
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
 pieces ("base.+z#2") is named without its piece; a camera inside the part sees nothing of it; a gap or a plate
@@ -446,8 +485,8 @@ shared face, as float32 cannot tell it from one (the same plate is drawn from 10
 the fragment shader's uniforms (200 vec4 when the device says no more; slice 6 reads them from a texture) and a ray
 keeps the nearest 32 crossings of its operands (`RAY_MAX_HITS`) and gathers the rest in windows (`RayPlan.windows`; past
 the last, a ray is drawn at its last group and the volume gives no number); sweeps have no formula yet (slice 3 drew extrusions,
-revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the shelf and
-the previews are the mesh's alone. A renderer that draws on the CPU but whose name the list above misses is not caught
+revolutions, polyhedra, sketches and pipes). Under Rays the mesh is still drawn under the rays' canvas (each frame costs both pictures); the previews
+are the mesh's alone, and so are the shelf's labels (the overlay's). A renderer that draws on the CPU but whose name the list above misses is not caught
 (no watchdog on the first picture's time yet).
 
 Known limits: the viewer and the playground (`createStage`) and the check pages do not draw through `ViewAdapter` yet,

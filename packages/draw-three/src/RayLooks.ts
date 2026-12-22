@@ -10,9 +10,12 @@ import type { DrawLook, DrawMaterial } from "./Types.js";
  * The rows of the looks' texture (`lookData`): a row of each leaf's first face and face count, a row of each face's style
  * plus one (0: none), then a column per style: its material's colour (linear, alpha 1 when it has a material), its
  * roughness, metalness, glaze and grain, its number of paint layers, and two rows per layer (colour and motif; from, to,
- * repeats).
+ * repeats); last, a row of each leaf's own box for its paint (`LOOK_BOX_ROW`: a shelf's piece, #650 slice 6: centre x, y,
+ * bottom, top; top not above bottom when the leaf has none, and the box given to `looks` places its paint).
  */
-export const LOOK_ROWS = 5 + 2 * LOOK_LAYERS;
+/** A leaf's box (mm), as `RayView`'s `RayBox`, which imports this module. */
+type LeafBox = { min : readonly [number, number, number], max : readonly [number, number, number] };
+export const LOOK_BOX_ROW = 5 + 2 * LOOK_LAYERS, LOOK_ROWS = LOOK_BOX_ROW + 1;
 
 /**
  * What the looks of a plan's faces use, which the ray program is compiled for (#650, slice 5): any look at all, a glaze
@@ -27,15 +30,17 @@ export const featureKey = ( f : LookFeatures ) : string => f.looked ? ` looks ${
 export const featureDefines = ( f : LookFeatures ) : string => (f.looked ? "#define RAY_LOOKS\n" : "") + (f.grain ? "#define RAY_GRAIN\n" : "") + `#define RAY_LAYERS ${String( f.layers )}\n`;
 
 /**
- * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and what its looks use.
+ * The looks' texture for a plan's faces (`LOOK_ROWS` rows; see there), its width, and what its looks use; `leafBoxes`,
+ * each leaf's own box for its paint on a shelf (none: the part's box places every leaf's).
  * Colours are linear, as three's materials take a CSS colour (`THREE.Color`).
  */
-export function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas ) : { data : Float32Array, width : number, features : LookFeatures } {
+export function lookData( faces : ReadonlyArray<ReadonlyArray<string>>, looks : ReadonlyArray<DrawLook>, plain : DrawMaterial, svg : SvgAtlas, leafBoxes : ReadonlyArray<LeafBox | null> = [] ) : { data : Float32Array, width : number, features : LookFeatures } {
     const { styles, of } = lookStyles( faces, looks );
     const total = faces.reduce( ( n, f ) => n + f.length, 0 ), width = Math.max( 1, faces.length, total, styles.length );
     const data = new Float32Array( 4 * width * LOOK_ROWS );
     const put = ( column : number, row : number, v : ArrayLike<number> ) => { for (let k = 0; k < v.length; k++) data[4 * (row * width + column) + k] = v[k] ?? 0; };
     let first = 0;
+    leafBoxes.forEach( ( b, leaf ) => { if (b != null && leaf < width) put( leaf, LOOK_BOX_ROW, [(b.min[0] + b.max[0]) / 2, (b.min[1] + b.max[1]) / 2, b.min[2], b.max[2]] ); } );
     of.forEach( ( fs, leaf ) => {
         put( leaf, 0, [first, fs.length] );
         fs.forEach( ( st, f ) => { put( first + f, 1, [st + 1] ); } );

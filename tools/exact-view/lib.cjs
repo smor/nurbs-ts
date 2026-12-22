@@ -48,7 +48,8 @@ function hook(fresh) {
 
 /**
  * Opens `arg` (see address) in a headless Chrome drawing on the GPU, at 1280 × 800 and device scale 2 (a retina screen).
- * @param opts `{ fresh, timeDraws, console }`: fresh shaders (hook), every draw timed, the page's warnings printed
+ * @param opts `{ fresh, timeDraws, console, script }`: fresh shaders (hook), every draw timed, the page's warnings printed,
+ *   and more script run before the page's own (a tool's own instrumentation)
  * @returns `{ ev, send, browser, close }`: ev(expression) its value, promises awaited
  */
 async function open(arg, opts) {
@@ -66,7 +67,7 @@ async function open(arg, opts) {
   await send('Page.enable'); await send('Runtime.enable');
   if (opts.console !== false) b.cdp.on(function (m) { if (m.sessionId === s && m.method === 'Runtime.consoleAPICalled' && /warn|error/.test(m.params.type)) console.log('  console', m.params.args.map(function (a) { return a.value || a.description; }).join(' ').slice(0, 300)); });
   await send('Emulation.setDeviceMetricsOverride', { width : 1280, height : 800, deviceScaleFactor : 2, mobile : false });
-  await send('Page.addScriptToEvaluateOnNewDocument', { source : hook(!!opts.fresh) + (opts.timeDraws ? 'window.__timeDraws = true;' : '') });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source : hook(!!opts.fresh) + (opts.timeDraws ? 'window.__timeDraws = true;' : '') + (opts.script || '') });
   var a = address(arg);
   await send('Page.navigate', { url : a.url });
   await until(ev, 'document.querySelector(".readout") != null', 30000);

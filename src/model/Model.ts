@@ -327,11 +327,50 @@ export class Model {
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
     public previewTree( given : ModelDocument ) : ModelPreview {
+        return this.previewTrees( given, [given.output] )[0] ?? { unsupported : "the document gave no preview tree", feature : given.output };
+    }
+
+    /**
+     * The preview trees of several features of one document (the shelf's outputs, #650 slice 6), the document read once:
+     * each as `previewTree` gives it with that feature as the output. With more than one, the document is prepared once
+     * for a union of them all (every sketch solved once, every feature they reach kept), and each output is resolved
+     * through its own switches (`choose` from that output); an output the preparation renamed is prepared on its own. Of
+     * several outputs, one that cannot be read is said for that output alone (`unsupported`, the feature its name); with
+     * one, it throws, as `previewTree` always has.
+     */
+    public previewTrees( given : ModelDocument, outputs : ReadonlyArray<string> ) : Array<ModelPreview> {
         // (its sketches reuse the diagnosis of their drawing's last solve: a preview while a value moves, #650; the
         // evaluation of the same values diagnoses afresh)
-        const { doc, params, num, point } = this.prepared( given, true );
-        const features = doc.features;
-        const leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
+        let union = "outputs";
+        while (own( given.features, union ) != null) union += "_";
+        let merged : ReturnType<Model["prepared"]> | null = null;
+        if (outputs.length > 1) {
+            try {
+                merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
+            } catch (err) {
+                // (one output that cannot be prepared spoils the union: each is then prepared alone, and the one that
+                // fails is said for itself; when every output is prepared alone, the union failed for a reason of its
+                // own, which is not hidden)
+                const alone : Array<ModelPreview> = outputs.map( o => {
+                    try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
+                    catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
+                } );
+                if (alone.every( t => t.unsupported == null )) throw err;
+                return alone;
+            }
+        }
+        let { doc, params, num, point } = merged ?? this.prepared( { ...given, output : outputs[0] ?? given.output }, true );
+        let features = doc.features;
+        // the feature an output stands for once its switches are resolved, read in the merged preparation when it holds it
+        const resolved = ( asked : string ) : string => {
+            if (merged == null) return doc.output;
+            const to = Model.choose( { ...given, output : asked }, merged.params ).output;
+            if (own( merged.doc.features, to ) != null) { ({ doc, params, num, point } = merged); features = doc.features; return to; }
+            ({ doc, params, num, point } = this.prepared( { ...given, output : asked }, true ));
+            features = doc.features;
+            return doc.output;
+        };
+        let leaves : Array<ModelPreviewLeaf> = [], names = new Set<string>();
         class Unsupported extends Error { constructor( public reason : string, public feature : string ) { super( reason ); } }
         const positive = (x : number, what : string) => { if (!(x > 0)) throw new Error( `Model: ${what} must be positive` ); return x; };
         // a feature's form; what refuses it is reported as `evaluate` reports it (`Model.failure`)
@@ -438,7 +477,7 @@ export class Model {
                     // slice 3); a part turn has no formula
                     const degrees = f.degrees == null ? 360 : num( f.degrees, "degrees" );
                     if (degrees != 360) throw new Unsupported( "a part turn has no formula for a preview yet", id );
-                    const o = Lathe.origin( Model.spec( f.profile ), degrees );
+                    const o = Model.originOf( Model.spec( f.profile ), degrees );
                     if (o.kind != "revolve") throw new Error( "Model: a lathe's origin is a revolution" );
                     return revolution( o.pieces, `a ${f.type} has no formula for a preview yet` );
                 }
@@ -460,17 +499,23 @@ export class Model {
                     throw new Unsupported( `a ${f.type} has no formula for a preview yet`, id );
             }
         };
-        try {
-            const whole = walk( doc.output, Canonical.IDENTITY, [] );
-            for (const l of leaves) {
-                if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${doc.output}"; place a copy with a transform` );
-                names.add( l.name );
+        return outputs.map( ( asked ) : ModelPreview => {
+            leaves = []; names = new Set<string>();
+            try {
+                const output = resolved( asked );
+                const whole = walk( output, Canonical.IDENTITY, [] );
+                for (const l of leaves) {
+                    if (names.has( l.name )) throw new Error( `Model: "${l.name}" is used twice in "${output}"; place a copy with a transform` );
+                    names.add( l.name );
+                }
+                return { leaves : leaves, form : whole, parameters : { ...params } };
+            } catch (e) {
+                if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
+                // (of several outputs, one that cannot be read is said for that output alone)
+                if (outputs.length > 1) return { unsupported : e instanceof Error ? e.message : String( e ), feature : asked };
+                throw e;
             }
-            return { leaves : leaves, form : whole, parameters : { ...params } };
-        } catch (e) {
-            if (e instanceof Unsupported) return { unsupported : e.reason, feature : e.feature };
-            throw e;
-        }
+        } );
     }
 
     // Regenerates a document. The model keeps what it built, so evaluating an edited document rebuilds only what
@@ -1027,6 +1072,12 @@ export class Model {
             if (!isFinite( x )) throw new Error( `Model: the sketch "${id}"'s parameter "${k}" is not finite` );
             values[k] = x;
         }
+        // a sketch met again as the same text (the same document sent again, as every edit of a shelf sends its 73 sketches,
+        // #650 slice 6) is found by that text first, which V8 hashes natively: its canonical form, keys sorted, took a third
+        // of the pottery shelf's preview trees after an edit. Equal texts have equal canonical forms, so the result is the same
+        const text = memo == null ? null : "sketch-text:" + JSON.stringify( [s.document, values, s.requireFull === true] );
+        const seen = text == null ? undefined : memo?.get( text ) as SolvedSketch | undefined;
+        if (seen != null && seen.id == id) { solved.set( id, seen ); return seen; }
         const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
         let r = memo?.get( key ) as SolvedSketch | undefined;
         if (r == null || r.id != id) {
@@ -1038,6 +1089,8 @@ export class Model {
             r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN, earlier );
             if (earlier == null) { memo?.set( key, r ); if (shape != null) memo?.set( shape, r.result.diagnosis ); }
         }
+        // (only a fully diagnosed solve is found by its text, as by its key: a reused diagnosis is a preview's alone)
+        if (text != null && memo?.get( key ) === r) memo.set( text, r );
         solved.set( id, r );
         return r;
     }
@@ -1066,7 +1119,7 @@ export class Model {
             try {
                 if (!Object.prototype.hasOwnProperty.call( sketches, key )) throw new Error( `Model: "${id}" takes its profile from the sketch "${key}", which is not a sketch of the document` );
                 const name = key.slice( key.lastIndexOf( "/" ) + 1 );
-                const profiles = Sketches.profiles( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"`, reuse ), name );
+                const profiles = Model.profilesOf( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"`, reuse ), name );
                 if (profiles.length > 1) throw new Error( `Model: the sketch "${key}" has ${String( profiles.length )} closed regions, and "${id}" takes one for now (choosing regions by name comes with #328); draw one region, or one sketch per region` );
                 const plane = own( sketches, key )?.plane;
                 if (plane != null && f.type != "extrude")
@@ -1120,6 +1173,30 @@ export class Model {
     }
 
     // a profile written out: after `Model.sketched`, every profile is one
+    // A solved sketch's profiles by the name of their paths, kept with the solve (a solve found in the cache gives the same
+    // profile objects again, so what is read from a profile can be kept with it too: `originOf`). Read them, never change
+    // them; the list is the caller's own.
+    private static readonly profiles = new WeakMap<SolvedSketch, Map<string, Array<ProfileSpec>>>();
+    private static profilesOf( s : SolvedSketch, name : string ) : Array<ProfileSpec> {
+        let byName = Model.profiles.get( s );
+        if (byName == null) { byName = new Map(); Model.profiles.set( s, byName ); }
+        let list = byName.get( name );
+        // (each profile is shared by every later read of the same solve: frozen, so that no reader changes another's)
+        if (list == null) { list = Sketches.profiles( s, name ); for (const p of list) Object.freeze( p ); byName.set( name, list ); }
+        return list.slice();
+    }
+
+    // A lathe's generatrix (`Lathe.origin`), kept with its profile object: the shelf's preview trees after an edit read the
+    // 73 pots' generatrices again, though only one sketch changed (#650 slice 6: a fifth of their time).
+    private static readonly origins = new WeakMap<ProfileSpec, Map<number, ReturnType<typeof Lathe.origin>>>();
+    private static originOf( profile : ProfileSpec, degrees : number ) : ReturnType<typeof Lathe.origin> {
+        let byTurn = Model.origins.get( profile );
+        if (byTurn == null) { byTurn = new Map(); Model.origins.set( profile, byTurn ); }
+        let o = byTurn.get( degrees );
+        if (o == null) { o = Lathe.origin( profile, degrees ); byTurn.set( degrees, o ); }
+        return o;
+    }
+
     private static spec( p : ProfileSpec | ModelSketchProfile ) : ProfileSpec {
         if (Model.fromSketch( p ) != null) throw new Error( `Model: the profile of the sketch "${(p as ModelSketchProfile).sketch}" was not written out` );
         return p as ProfileSpec;

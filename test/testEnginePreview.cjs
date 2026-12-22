@@ -29,6 +29,18 @@ describe('the engine\'s preview request (#650)', function () {
 		}
 	});
 
+	it('answers outputs "all" with every output\'s tree, each the one Graph.previewTree gives, keyed by output (#650, slice 6)', async function () {
+		var view = lib.EngineClient.local().view('shelf'), d = doc('test/fixtures/batten-bracket-holes.graph.json');
+		var r = await view.preview({ doc : d, outputs : 'all' });
+		r.ok.should.equal(true);
+		Object.keys(r.trees).should.eql(Object.keys(d.outputs));
+		Object.keys(d.outputs).forEach(function (o) { strip(r.trees[o]).should.eql(strip(new lib.Graph().previewTree(d, { output : o })), o); });
+		strip(r.tree).should.eql(strip(r.trees[Object.keys(d.outputs)[0]]), 'the first output\'s tree as tree');
+		var bad = await view.preview({ doc : d, outputs : 'some' });
+		bad.kind.should.equal('refused');
+		bad.error.should.match(/outputs "some" is not "all"/);
+	});
+
 	it('follows a value: each seq\'s reply holds the tree at that value, the newest last', async function () {
 		var client = lib.EngineClient.local(), view = client.view('drag');
 		var widths = [ 60, 62, 64 ], got = await Promise.all(widths.map(function (w) {
