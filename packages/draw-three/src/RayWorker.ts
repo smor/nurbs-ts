@@ -56,7 +56,9 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
         send( { t : "state", data : dataKey, current : view.current(), keeping : view.keeping(), failure : view.failure() } );
     };
     // the state once the latest plan's program is drawn and once the program kept is
-    const watch = ( v : RayView ) => { void v.drawn().then( state ); void v.kept().then( state ); };
+    // (kept asked once drawn: the faster program's compile starts with the first picture, and a view asked before it
+    // answers false at once)
+    const watch = ( v : RayView ) => { void v.drawn().then( () => { state(); return v.kept(); } ).then( state ); };
     let loser : WEBGL_lose_context | null = null;
     const vectors = () => view?.uniformVectors() ?? null;
     scope.addEventListener( "message", e => {
@@ -66,7 +68,7 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
         if (m.t == "init") {
             canvas = m.canvas;
             try {
-                view = createRayView( canvas, { ...m.options, svgHost, changed : () => { send( { t : "changed" } ); } } );
+                view = createRayView( canvas, { ...m.options, svgHost, changed : () => { state(); send( { t : "changed" } ); } } );
             } catch (err) {
                 send( { t : "failed", error : err instanceof Error ? err.message : String( err ) } );
                 return;
@@ -108,6 +110,9 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
             // (a fence's time, from this worker's clock to the page's: their origins differ)
             const value = m.m == "settled" && typeof r == "number" ? r + performance.timeOrigin : r;
             const transfer = m.m == "picture" && r != null ? [(r as { data : Uint8Array }).data.buffer] : [];
+            // (the state first: a page that awaited `kept` or `drawn` reads `keeping` and `current` at once; a render
+            // may have swapped the faster program in)
+            state();
             send( { t : "reply", id : m.id, v : value }, transfer as Array<Transferable> );
         } );
     } );

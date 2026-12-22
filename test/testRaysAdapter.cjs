@@ -64,7 +64,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 	var open = async function (software, where) {
 		var p = await chrome.page(browser, page);
 		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
-		var max = await p.value('window.ra.make(' + JSON.stringify(software) + ',' + JSON.stringify(where || 'page') + ')');
+		var max = await p.value('window.ra.made(' + JSON.stringify(software) + ',' + JSON.stringify(where || 'page') + ')');
 		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
 		await p.value('window.ra.turn()');
 		return { p : p, max : max };

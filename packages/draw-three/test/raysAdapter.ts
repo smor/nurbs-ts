@@ -16,6 +16,8 @@ const FAILING_WORKER = `onmessage = e => { if (e.data.t == "init") postMessage( 
 // how the rays draw: on the page; in a worker; in a worker that makes no view; or asked in a worker where the browser
 // cannot hand a canvas to one
 type Where = "page" | "worker" | "failing" | "no-offscreen";
+// the longest a worker may take to make its view (or say it cannot) on SwiftShader, in ms
+const WORKER_READY_MS = 20000;
 let where : Where = "page", worker : Worker | null = null;
 
 interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number }
@@ -29,7 +31,9 @@ let shownLost = false, fence : "real" | "hold" | "fail" = "real", held = 0;
 const raysCanvas = () => host.querySelector<HTMLCanvasElement>( "canvas.rays-view" );
 // whether a canvas was handed to a worker (asking it for a context then throws)
 const raysContextless = ( c : HTMLCanvasElement ) => { try { c.getContext( "webgl2" ); return false; } catch { return true; } };
-const raysGl = () => raysCanvas()?.getContext( "webgl2" ) ?? null;
+
+// (none for a canvas handed to a worker: asking it for a context throws)
+const raysGl = () => { const c = raysCanvas(); return c == null || raysContextless( c ) ? null : c.getContext( "webgl2" ); };
 // the extension that loses and restores the rays' context, kept from before the loss (a lost context gives none)
 let loser : WEBGL_lose_context | null = null;
 const realWait = WebGL2RenderingContext.prototype.clientWaitSync;
@@ -68,6 +72,14 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         rays = raysAdapter( draw, host, { software : () => software, ...made, maxPixelRatio : 1, fov : FOV, color : "#8fa7bf", background : "#ffffff", onChange : () => { changes++; if (rays?.drawing() === true && raysGl()?.isContextLost() === true) shownLost = true; } } );
         rays.activate( true );
         return rays.maxVectors();
+    },
+    // `make`, then, with a worker, waits until its view is made (or the page's stands in for it): its uniform vectors
+    async made( software : string | null, how : Where = "page" ) {
+        const max = this.make( software, how );
+        if (how == "page" || software != null) return max;
+        const t0 = performance.now();
+        while (rays!.maxVectors() == null && performance.now() - t0 < WORKER_READY_MS) await new Promise( r => setTimeout( r, 20 ) );
+        return rays!.maxVectors();
     },
     // the built part's view mesh, framed as the editor frames it, drawn
     solid( raw : Spec ) {
