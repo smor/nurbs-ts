@@ -177,7 +177,11 @@ Up to 16 operands, the expression is read as a truth table; with more, it is ask
 operands. Until #556, the active zones were dropped past 16 operands, every pair of faces was intersected, and the
 pieces of a face depended on operands far from it: 507's wheel united with 9 boxes far away had its caps in 25
 pieces instead of 19 (six more at the spokes' tips, beyond the ring), and took twice the time. `report.facePairs` counts the pairs
-intersected and skipped. On 507's six windows cut one after another from a disc (#66), the faces of different windows
+intersected and skipped. Past 16 operands, each such choice is asked of the expression once. At any
+count, a point is projected onto a face only when it is within the tolerance of the slab that holds the face's
+control points (`offSlab`): off a flat
+side's plane, it is known to be off the side. Without the two, the batten bracket (19 operands) paid 23.5% more an edit
+for its active zones (#706). On 507's six windows cut one after another from a disc (#66), the faces of different windows
 are no longer paired:
 
 | Windows | pairs intersected (before) | time (before) |
