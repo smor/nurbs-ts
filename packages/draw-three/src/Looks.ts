@@ -10,6 +10,8 @@ import type { DrawLook, DrawMaterial } from "./Types.js";
 
 /** The motifs a frieze draws, by their number in the shaders (0 is a plain band; SVG motifs are numbered by `SvgMotifs`). */
 const MOTIFS = ["band", "meander", "wave", "zigzag", "dots", "rays", "checker", "vine", "flower", "feather", "spiral"];
+/** The built-in motifs' numbers past the plain band (1 to 10): every one a shader may be compiled for (`lookFunctions`). */
+export const MOTIF_NUMBERS : ReadonlyArray<number> = MOTIFS.map( ( _, k ) => k ).filter( k => k > 0 );
 /** The motif number that covers nothing: a motif not known, or an SVG with no cell to read. */
 export const MOTIF_NONE = SVG_BASE - 1;
 

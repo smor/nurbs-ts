@@ -24,13 +24,13 @@ export type RayToWorker =
 export type RayFromWorker =
     | { t : "ready", vectors : number | null } | { t : "failed", error : string }
     | { t : "reply", id : number, v : unknown, m? : string, error? : string }
-    | { t : "state", data : string, current : boolean, keeping : boolean, failure : string | null }
+    | { t : "state", data : string, current : boolean, keeping : boolean, failure : string | null, generic : boolean }
     | { t : "changed" } | { t : "svg", id : number, doc : string } | { t : "lost" } | { t : "restored", vectors : number | null };
 
 // the kinds of message the view answers
 const KINDS = new Set( ["init", "call", "svg", "lose", "restore"] );
 /** The methods of a view the page may call, by name, with their plain-data arguments. */
-const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "moving", "dispose"] );
+const CALLS = new Set( ["update", "camera", "size", "render", "frameTime", "settled", "motifs", "picture", "shading", "volume", "pickAt", "forget", "colors", "looks", "highlight", "drawn", "kept", "moving", "role", "generic", "dispose"] );
 
 /**
  * Answers the page's messages in a worker: makes the ray view on the canvas the page transferred, calls its methods, and
@@ -53,7 +53,7 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
     const send = ( m : RayFromWorker, transfer : Array<Transferable> = [] ) => { scope.postMessage( m, transfer ); };
     const state = () => {
         if (view == null) return;
-        send( { t : "state", data : dataKey, current : view.current(), keeping : view.keeping(), failure : view.failure() } );
+        send( { t : "state", data : dataKey, current : view.current(), keeping : view.keeping(), failure : view.failure(), generic : view.programs().generic === true } );
     };
     // the state once the latest plan's program is drawn and once the program kept is
     // (kept asked once drawn: the faster program's compile starts with the first picture, and a view asked before it

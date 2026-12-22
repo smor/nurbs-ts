@@ -3,12 +3,12 @@
 // the same camera. Exposes `window.rays`. Made with `worker`, the ray views draw in a worker (rayWorker.ts, as the editor's
 // since #650 slice 7b) and the page reads their pictures and picks through it.
 import { createPreview, createRayView, createWorkerRayView } from "../src/index.js";
-import type { DrawImage, Preview, PreviewCamera, PreviewOutput, RayOutput, RayView, RayViewOptions, WorkerRayView } from "../src/index.js";
+import type { DrawImage, DrawLook, Preview, PreviewCamera, PreviewOutput, RayOutput, RayRole, RayView, RayViewOptions, WorkerRayView } from "../src/index.js";
 
 // the worker's source (rayWorker.ts), bundled by the spec (pages.bundle's `workers`)
 declare const RAY_WORKER_SOURCE : string;
 
-interface RawRays { key : string; glsl : string; fast? : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
+interface RawRays { key : string; glsl : string; fast? : string; code? : Array<number>; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
@@ -61,9 +61,14 @@ WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2R
     return realProgramParameter.call( this, program, pname );
 };
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
-    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
+    ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}),
+    ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}) } );
 let rays : RayView | null = null, exact : Preview | null = null, inWorker = false;
 const workers : Array<Worker> = [];
+// each worker's view's worker (a probe asks the view's own)
+const workerOf = new Map<RayView, Worker>();
+// the view made with the generic program (#650 slice 7c, `makeGeneric`)
+let gview : RayView | null = null;
 // a ray view on the page, or in a worker of its own (once the worker has made its view)
 const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : Promise<RayView> => {
     if (!inWorker) return createRayView( canvas, options );
@@ -71,6 +76,7 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
     workers.push( w );
     const v : WorkerRayView = createWorkerRayView( canvas, options, w );
     if (!(await v.ready)) throw new Error( "the worker made no ray view: " + String( v.failed() ) );
+    workerOf.set( v, w );
     return v;
 };
 // how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
@@ -92,9 +98,9 @@ const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | Dra
 // draw), in order, and the draws to targets: the page's own, or the first worker's
 let probed = 0;
 interface Probed { sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }
-const probe = ( markers : Array<string> ) : Promise<Probed> => {
+const probe = ( markers : Array<string>, of : RayView | null = null ) : Promise<Probed> => {
     if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice(), targets : targets.slice() } );
-    const w = workers[0]!, id = ++probed;
+    const w = (of != null ? workerOf.get( of ) : undefined) ?? workers[0]!, id = ++probed;
     return new Promise( resolve => {
         const heard = ( e : MessageEvent<Probed & { t : string, id : number }> ) => {
             if (e.data.t !== "probe" || e.data.id !== id) return;
@@ -295,6 +301,64 @@ const base64 = ( data : Uint8Array ) => {
         view.dispose();
         canvas.remove();
         return { drawn, marked };
+    },
+    // slice 7c (#650): a second ray view, made with the generic program (`RayViewOptions.generic`), on the page or in a worker
+    // of its own as the first; resolves once its generic program is compiled and drawn once, with how long that took (ms)
+    async makeGeneric( width : number, height : number, glsl : string, genericWidth : number ) {
+        const t0 = performance.now();
+        gview = await viewOf( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false, generic : { glsl, width : genericWidth } } );
+        gview.size( width, height );
+        const ok = await gview.generic();
+        return { ok, ms : performance.now() - t0 };
+    },
+    // a plan drawn on the generic view in `role` (`front`: by the generic program; `back`: by the part's own program), then
+    // its pictures from the camera: whether it was drawn, how many ray shaders were handed to WebGL between the plan and
+    // its first picture, whether the generic program drew it, whether the program is the one kept, and each picture's bytes
+    async genericPictures( raw : RawRays, role : RayRole, c : PreviewCamera, outputs : Array<RayOutput>, looks? : { looks : Array<DrawLook>, box : { min : [number, number, number], max : [number, number, number] } } ) {
+        const v = gview!;
+        v.role( role );
+        // (the looks' box follows the part's bounds as they move from the plan before, as in the editor: the plan given
+        // first under another key, in front by the generic program with no compile, so that the box is the plan's own
+        // whatever part was drawn before)
+        if (looks != null && role == "front") v.update( dataOf( { ...raw, key : raw.key + " (its bounds)" } ) );
+        if (looks != null) v.looks( looks.looks, looks.box );
+        v.camera( c );
+        const before = (await probe( ["rayTrace"], v )).sources.length;
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        const compiled = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
+        const generic = v.programs().generic === true;
+        if (looks != null) await v.motifs();
+        const pictures : { [output : string] : string } = {};
+        for (const o of outputs) pictures[o] = base64( (await pictureOf( v, o )).data );
+        return { drawn, compiled, generic, keeping : v.keeping(), pictures };
+    },
+    // a plan on the generic view alone (`whole`): how many ray shaders were handed to WebGL before its first picture, which
+    // program drew it, its depth and shaded pictures; then, once the part's own program is kept, the same, and a frame timed
+    async genericWhole( raw : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        const shots = async () => ({ depth : base64( (await pictureOf( v, "depth" )).data ), shaded : base64( (await pictureOf( v, "shaded" )).data ) });
+        const before = (await probe( ["rayTrace"], v )).sources.length;
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        const compiledFirst = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
+        const genericFirst = v.programs().generic === true, keepingFirst = v.keeping(), first = await shots();
+        const kept = await v.kept();
+        const compiledKept = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
+        const genericKept = v.programs().generic === true, keeping = v.keeping(), then = await shots();
+        const frame = await v.frameTime( 64, 48 );
+        return { drawn, compiledFirst, genericFirst, keepingFirst, first, kept, compiledKept, genericKept, keeping, then, frame : "ms" in frame ? frame.ms : frame.missed };
+    },
+    // a plan's volume by rays, n by n, on the generic view in `role`
+    async genericVolume( raw : RawRays, role : RayRole, n : number, box? : { min : [number, number, number], max : [number, number, number] }, island? : number ) {
+        const v = gview!;
+        v.role( role );
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        const generic = v.programs().generic === true;
+        return { drawn, generic, volume : await v.volume( n, box, island ) };
     },
     // the built part's mesh, drawn by the GPU preview's pass with every fragment kept
     exact( m : RawMesh ) {

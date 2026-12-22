@@ -32,6 +32,9 @@ var CREASE = 20, STEP = 3;
 
 var arr = function (a) { return Array.from(a); };
 var rawOf = function (plan) { return Object.assign({ key : plan.key, glsl : plan.glsl, rows : arr(plan.rows), values : arr(plan.values), faces : plan.faces, bounds : plan.bounds }, plan.texture ? { texture : true, dataWidth : plan.dataWidth } : {}); };
+// a plan as the generic program's specs give it (#650 slice 7c): its tree (`code`) and its faster program too, its key
+// tagged so that a program an earlier spec compiled is not reused
+var genericRawOf = function (plan, tag) { return Object.assign(rawOf(plan), { key : plan.key + ' ' + tag, code : arr(plan.code) }, plan.fast != null ? { fast : plan.fast } : {}); };
 var imageOf = function (page) { return async function (which, output) {
 	var r = await page.value('window.rays.image(' + JSON.stringify(which) + ',' + JSON.stringify(output) + ')');
 	return { width : r.width, height : r.height, data : new Uint8Array(Buffer.from(r.data, 'base64')) };
@@ -119,4 +122,4 @@ var compare = function (cam, a, b) {
 };
 
 module.exports = { ROOT : ROOT, W : W, H : H, DEPTH : DEPTH, ANGLE : ANGLE, SLOPE : SLOPE, LIMIT : LIMIT, CREASE : CREASE, STEP : STEP, OWN : OWN, FINE : FINE,
-	arr : arr, rawOf : rawOf, imageOf : imageOf, docOf : docOf, partDoc : partDoc, exactOf : exactOf, cameraFor : cameraFor, compare : compare };
+	arr : arr, rawOf : rawOf, genericRawOf : genericRawOf, imageOf : imageOf, docOf : docOf, partDoc : partDoc, exactOf : exactOf, cameraFor : cameraFor, compare : compare };

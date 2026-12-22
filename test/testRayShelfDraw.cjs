@@ -146,6 +146,48 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		});
 	});
 
+	// The generic program (#650 slice 7c) on the shelf of three: its tree, its islands and their boxes read from its data
+	// texture, it draws the reference plan's depth, normal and leaf pictures byte for byte, with no shader handed to WebGL
+	// between the plan and its first picture, and measures each pot's volume to the last bit.
+	it('the generic program draws the shelf of three as its reference plan, byte for byte, with no shader compiled for it, and measures the same volumes @slow', async function () {
+		this.timeout(budget(1200000));
+		var ref = shelfFew({ maxVectors : vectors - OWN, dataTexture : true, reference : true }).shelf.plan;
+		ref.code.should.be.instanceOf(Float32Array);
+		var made = await page.value('window.rays.makeGeneric(' + W + ',' + H + ',' + JSON.stringify(lib.RayPlans.GENERIC) + ',' + lib.RayPlans.GENERIC_WIDTH + ')');
+		console.log('      the generic program compiled and drawn once in ' + made.ms.toFixed(0) + ' ms on ' + device);
+		made.ok.should.be.true('the generic program compiles and draws');
+		var cam = cameraFor([ref.bounds.min[0], ref.bounds.min[1], ref.bounds.min[2], ref.bounds.max[0], ref.bounds.max[1], ref.bounds.max[2]]);
+		var outputs = ['depth', 'normal', 'leaf'], shots = {}, volumes = {};
+		for (var role of ['front', 'back']) {
+			var raw = draw.genericRawOf(ref, 'shelf ' + role);
+			// (the reference program in the back: the comparison is with the reference plan's own program)
+			delete raw.fast;
+			shots[role] = await page.value('window.rays.genericPictures(' + JSON.stringify(raw) + ',' + JSON.stringify(role) + ',' + JSON.stringify(cam) + ',' + JSON.stringify(outputs) + ')');
+			shots[role].drawn.should.be.true();
+			volumes[role] = [];
+			for (var k = 0; k < ref.islands.length; k++) {
+				var v = await page.value('window.rays.genericVolume(' + JSON.stringify(raw) + ',' + JSON.stringify(role) + ',' + LEVER_VOLUME_N + ',' + JSON.stringify(ref.islands[k].box) + ',' + k + ')');
+				volumes[role].push(v.volume == null ? null : v.volume.volume);
+			}
+		}
+		shots.front.generic.should.be.true('the first picture is the generic program\'s');
+		shots.front.compiled.should.equal(0, 'no ray shader handed to WebGL between the plan and its first picture');
+		shots.back.generic.should.be.false();
+		var covered = 0, differ = { depth : 0, normal : 0, leaf : 0 };
+		outputs.forEach(function (o) {
+			var a = Buffer.from(shots.front.pictures[o], 'base64'), b = Buffer.from(shots.back.pictures[o], 'base64');
+			for (var i = 0; i < W * H; i++) {
+				if (o == 'depth' && b[4 * i + 3] > 0) covered++;
+				for (var c = 0; c < 4; c++) if (a[4 * i + c] != b[4 * i + c]) { differ[o]++; break; }
+			}
+		});
+		console.log('      the shelf of three, generic against reference: ' + covered + ' pixels covered, ' + JSON.stringify(differ) + ' differ; volumes ' + volumes.front.join(', ') + ' against ' + volumes.back.join(', '));
+		covered.should.be.above(SHELF_COVERED);
+		differ.should.eql({ depth : 0, normal : 0, leaf : 0 });
+		volumes.back.every(function (v) { return v != null; }).should.be.true();
+		volumes.front.should.eql(volumes.back);
+	});
+
 	it('each pot\'s volume by 480 x 480 rays on the GPU over its own island is within 0.2 % of Pappus\'s theorem on its meridian, on the shelf of three @slow', async function () {
 		this.timeout(budget(300000));
 		var f = shelfFew({ maxVectors : vectors - OWN, dataTexture : true }), plan = f.shelf.plan;

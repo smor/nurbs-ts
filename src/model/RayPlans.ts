@@ -723,8 +723,8 @@ function genericData( plan : Pick<RayPlan, "code" | "rows" | "values"> ) : { dat
  * the pictures are the same, byte for byte (testRayDraw). Defines `RAY_ISLANDS`, as a shelf's program does: the volume's
  * `gLengthIsland` and a leaf's own paint box are read the same way, -1 and none for a part.
  */
-function genericGlsl() : string {
-    const all = Object.keys( KIND ) as Array<CanonicalShape["kind"]>;
+function genericGlsl( kinds : ReadonlyArray<CanonicalShape["kind"]> = Object.keys( KIND ) as Array<CanonicalShape["kind"]> ) : string {
+    const all = kinds;
     const shapes = [...new Set( all.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
     const head = "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\n#define RAY_ISLANDS\n#define RAY_GENERIC\n"
         + `const int RAY_LIST = ${String( RAY_MAX_HITS )};\nint RAY_LEAVES;\nint RAY_HITS;\nint RAY_WINDOWS;\nint RAY_ISLAND_COUNT;\nint RAY_ISLAND_AT;\n`
@@ -1124,5 +1124,10 @@ export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings,
     get GENERIC() : string { genericKept ??= genericGlsl(); return genericKept; },
     /** The texels a row of the generic program's texture holds (`genericData`). */
     GENERIC_WIDTH : RAY_DATA_WIDTH,
+    /**
+     * The generic program of some kinds only (`genericGlsl`): a plan with a leaf of another kind is drawn without it. For
+     * the specs of a view's own working, which compile it in seconds on a software GPU where `GENERIC` takes minutes.
+     */
+    genericOf( kinds : ReadonlyArray<CanonicalShape["kind"]> ) : string { return genericGlsl( kinds ); },
     /** The postfix of a plan's expression (`RayPlan.code`), and its stack's depth; for the tests. */
     postfix( form : CanonicalForm ) : { ops : Array<[number, number]>, depth : number } { const ops : Array<[number, number]> = []; return { depth : postfix( form, ops ), ops }; } } );

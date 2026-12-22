@@ -52,7 +52,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     let drawing = false;
     let vectors : number | null = null, failure : string | null = null, lost = false, sentKey : string | null = null;
     // the worker's latest state, and the plan key it is of (`current` and `keeping` hold for that key alone)
-    let state = { data : "", current : false, keeping : false, failure : null as string | null }, latest = "";
+    let state = { data : "", current : false, keeping : false, failure : null as string | null, generic : false }, latest = "";
     let lastPick : RayPick | null = null, called = 0;
     // the picks answered since the picture last changed (`epoch`), by their CSS pixel
     let epoch = 0;
@@ -93,7 +93,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             case "reply":
                 if (m.error != null) { breakDown( `the rays' worker failed in ${m.m ?? "a call"} (${m.error})` ); break; }
                 replies.get( m.id )?.resolve( m.v ); replies.delete( m.id ); break;
-            case "state": state = { data : m.data, current : m.current, keeping : m.keeping, failure : m.failure }; break;
+            case "state": state = { data : m.data, current : m.current, keeping : m.keeping, failure : m.failure, generic : m.generic }; break;
             case "changed": options.changed?.(); break;
             // (a motif that cannot be read is answered too, as unreadable: the worker's atlas never waits for it)
             case "svg": void readSvgBitmap( m.doc ).then( image => { post( { t : "svg", id : m.id, image }, image != null ? [image] : [] ); }, () => { post( { t : "svg", id : m.id, image : null } ); } ); break;
@@ -113,12 +113,12 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
     const waiting : { data? : RayData, size? : Array<unknown>, camera? : Array<unknown>, render? : boolean } = {};
     const sendUpdate = ( data : RayData ) => {
         // (the numbers copied into buffers of their own and transferred; the program texts once a key)
-        const rows = new Float32Array( data.rows ), values = new Float32Array( data.values );
+        const rows = new Float32Array( data.rows ), values = new Float32Array( data.values ), code = data.code != null ? new Float32Array( data.code ) : null;
         const same = sentKey == data.key;
-        const { glsl, fast, ...rest } = data;
-        const sent : RayWorkerData = { ...rest, rows, values, ...(same ? {} : { glsl, ...(fast != null ? { fast } : {}) }) };
+        const { glsl, fast, code : _code, ...rest } = data;
+        const sent : RayWorkerData = { ...rest, rows, values, ...(code != null ? { code } : {}), ...(same ? {} : { glsl, ...(fast != null ? { fast } : {}) }) };
         sentKey = data.key;
-        void call( "update", [sent], [rows.buffer, values.buffer] );
+        void call( "update", [sent], [rows.buffer, values.buffer, ...(code != null ? [code.buffer] : [])] );
     };
     const sendRender = () => {
         drawing = true;
@@ -156,11 +156,13 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         },
         drawn() { return inOrder<boolean>( "drawn", [], false ); },
         moving( on ) { void inOrder( "moving", [on] ); },
+        role( r ) { void inOrder( "role", [r] ); },
+        generic() { return inOrder<boolean>( "generic", [], false ); },
         kept() { return inOrder<boolean>( "kept", [], false ); },
         failure() { return ours() ? state.failure : null; },
         current() { return ours() && state.current; },
         keeping() { return ours() && state.keeping; },
-        programs() : RayPrograms { return { latest, shown : state.current ? state.data : null, drawn : state.current, keeping : view.keeping(), failure : view.failure() }; },
+        programs() : RayPrograms { return { latest, shown : state.current ? state.data : null, drawn : state.current, keeping : view.keeping(), failure : view.failure(), generic : ours() && state.generic }; },
         camera( c ) { changedPicture(); if (drawing) waiting.camera = [c]; else void call( "camera", [c] ); },
         size( width, height, pixelRatio ) {
             changedPicture();
@@ -181,7 +183,7 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             const at = epoch;
             return inOrder<RayPick | null>( "pickAt", [x, y] ).then( p => { lastPick = p; if (at == epoch) picks.set( `${String( x )},${String( y )}`, p ); return p; } );
         },
-        forget() { changedPicture(); flush(); sentKey = null; state = { data : "", current : false, keeping : false, failure : null }; void call( "forget" ); },
+        forget() { changedPicture(); flush(); sentKey = null; state = { data : "", current : false, keeping : false, failure : null, generic : false }; void call( "forget" ); },
         colors( c, b ) { void inOrder( "colors", [c, b] ); },
         looks( looks, box, leafBoxes ) { changedPicture(); void inOrder( "looks", [looks, box, leafBoxes] ); },
         highlight( leaf, face ) { void inOrder( "highlight", [leaf, face] ); },
