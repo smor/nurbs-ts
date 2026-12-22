@@ -177,8 +177,8 @@ export interface RayView {
      * The volume of the latest plan's part by rays: n by n parallel rays cast up the z axis across its box (`bounds`), one
      * in each cell at a place drawn from the cell's index (jittered, so that a part's straight edges do not line up with the
      * grid and err the same way all along), each giving how much of it lies in the part (`rayLength`); their sum times a
-     * cell's area. A program of its own, compiled once per tree in the background; read back without holding the page (a
-     * fence). Null when the plan has no box, the device cannot draw to float pixels (EXT_color_buffer_float), a plan of
+     * cell's area. A program of its own, compiled once per tree in the background; drawn once the GPU has finished the
+     * picture before it (so that it never delays that picture), and read back without holding the page (fences). Null when the plan has no box, the device cannot draw to float pixels (EXT_color_buffer_float), a plan of
      * another tree came before it was measured, or a ray met more crossings than its plan's windows hold (its length is not
      * known, and a sum without it would be too small). (The jitter: PCG's output function, M. E. O'Neill, "PCG: A family of
      * simple fast space-efficient statistically good algorithms for random number generation", HMC-CS-2014-0905, 2014.)
@@ -1149,6 +1149,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             if ((over ?? data?.bounds) == null || data == null || failure != null || renderer.extensions.get( "EXT_color_buffer_float" ) == null) return null;
             const v = volumeOf( data );
             if (!(await v.ready) || volumeProgram !== v || latestData?.key != v.key) return null;
+            // drawn once the GPU has finished the picture before it (a fence): sent right behind it, the driver may run the
+            // two as one batch, and the picture is then seen only once the volume is done too (measured on the vine column
+            // in a worker, #650 slice 7b: a picture's fence and the volume's ended together, 15 to 50 ms late)
+            await settledAt();
+            // (a plan of another tree given meanwhile: not measured; `latestData` is never unset once given)
+            if (volumeProgram !== v || latestData.key != v.key) return null;
             // the latest numbers of the same tree, and their box
             const now = latestData, b = over ?? now.bounds;
             if (b == null) return null;

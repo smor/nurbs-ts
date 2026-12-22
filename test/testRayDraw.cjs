@@ -461,6 +461,18 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		should(cut.first).equal(null, 'rays whose crossings outrun the windows give no volume');
 	});
 
+	// Slice 7b (#650): the volume is drawn once the GPU has finished the picture before it. Sent right behind it, a driver
+	// may run the two as one batch, and the picture is seen only once the volume is done too (the vine column in a worker:
+	// a picture's fence and its volume's ended together, 15 to 50 ms late). Its value is the same.
+	it('draws a part\'s volume only once the GPU has finished the picture before it, and measures the same volume @slow', async function () {
+		var plan = stack();
+		var r = await page.value('window.rays.volumeAfterPicture(' + JSON.stringify(rawOf(plan)) + ',' + VOLUME_N + ')');
+		should.exist(r.first, 'the device measured a volume');
+		r.after.length.should.be.above(0, 'the volume drawn');
+		r.after.forEach(function (done, i) { done.should.be.true('the volume\'s draw ' + i + ' waited for the picture\'s fence'); });
+		r.again.volume.should.equal(r.first.volume, 'the same rays give the same volume');
+	});
+
 	it('on a plate less a row of 40 slots whose tools stand above it, seen at a grazing angle, no pixel the twin sees the part in shows the background, and the shader\'s point past a full list is the twin\'s @slow', async function () {
 		var leaves = [ { kind : 'box', min : [-100, -10, 0], max : [100, 10, 2] } ];
 		for (var k = 0; k < 40; k++) leaves.push({ kind : 'box', min : [-98 + 5 * k, -12, -1], max : [-97 + 5 * k, 12, 30] });

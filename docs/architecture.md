@@ -375,7 +375,10 @@ exact result is drawn, with its gap to the exact volume. On SwiftShader, at 480:
 exact volume, the EIA2 krater within 0.011 % of its print mesh at 0.002 mm (the verdict's volume of a turned part reads
 its 64-facet mesh and is 0.16 % low, #612), a plate with a bore within 0.006 % of its closed form (`testRayDraw.cjs`).
 The volume's program is a second shader per tree (`RAY_VOLUME`), compiled in the background on first use; a picture's
-shader leaves `rayLength` out. The
+shader leaves `rayLength` out. The volume is drawn only once the GPU has finished the picture before it (a fence): sent
+right behind it, the driver may run the two as one batch, and the picture is then seen only when the volume is done too
+(the vine column in the rays' worker, #650 slice 7b: pictures 15 to 50 ms late on the values a second tree drew with its
+first program). The
 mesh stands in, and the adapter's `fallback()` says why in a note over the view (`.view-note`), when the GPU is emulated
 in software (the editor reads the renderer's name once, from the mesh drawing's own context when the view is made, by
 `WEBGL_debug_renderer_info`: read later from a new context, it waited 140 ms on the busy GPU process; SwiftShader,

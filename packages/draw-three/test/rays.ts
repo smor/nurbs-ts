@@ -145,6 +145,42 @@ const base64 = ( data : Uint8Array ) => {
         const t0 = performance.now(), again = await rays!.volume( n );
         return { first, again, ms : performance.now() - t0 };
     },
+    // the plan drawn, a picture drawn again, then its volume, n by n: for each draw of the volume (to its n by n target),
+    // whether a fence made after the last picture had been seen signalled before it (the GPU had finished that picture);
+    // and the volume, with the one measured at once again
+    async volumeAfterPicture( raw : RawRays, n : number ) {
+        rays!.update( dataOf( raw ) );
+        await rays!.drawn();
+        const fenceSync = WebGL2RenderingContext.prototype.fenceSync, clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+        const draw = WebGL2RenderingContext.prototype.drawArrays;
+        const madeAfter = new Map<WebGLSync, number>(), after : Array<boolean> = [];
+        let pictures = 0, finished = false;
+        WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
+            const sync = fenceSync.call( this, condition, flags );
+            if (sync != null) madeAfter.set( sync, pictures );
+            return sync;
+        };
+        WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+            const status = clientWaitSync.call( this, sync, flags, timeout );
+            if (status != this.TIMEOUT_EXPIRED && status != this.WAIT_FAILED && madeAfter.get( sync ) == pictures && pictures > 0) finished = true;
+            return status;
+        };
+        WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
+            if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
+            else if ((this.getParameter( this.VIEWPORT ) as Int32Array)[2] == n) after.push( finished );
+            draw.call( this, mode, first, count );
+        };
+        try {
+            rays!.render();
+            const first = await rays!.volume( n );
+            const again = await rays!.volume( n );
+            return { after, first, again };
+        } finally {
+            WebGL2RenderingContext.prototype.fenceSync = fenceSync;
+            WebGL2RenderingContext.prototype.clientWaitSync = clientWaitSync;
+            WebGL2RenderingContext.prototype.drawArrays = draw;
+        }
+    },
     // a shelf's volume of each island (its box given, the island's index its place in `boxes`), n by n rays each
     // (`RayView.volume` with a box and an island)
     async volumes( raw : RawRays, n : number, boxes : Array<{ min : [number, number, number], max : [number, number, number] }> ) {
