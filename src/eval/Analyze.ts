@@ -1,7 +1,7 @@
 // Gauss-Legendre abscissae and weights below are tabulated to more digits than a double holds, on purpose.
 /* eslint-disable no-loss-of-precision */
 import { ArrayExtensions } from "../core/ArrayExtensions.js";
-import { Constants } from "../core/Constants.js";
+import { CLOSEST_POLE_TOLERANCE, CLOSEST_SINGULAR_DIAGONAL, CLOSEST_SINGULAR_JACOBIAN, Constants } from "../core/Constants.js";
 import { KnotArray, NurbsCurveData, NurbsSurfaceData, Point, UV } from "../core/Data.js";
 import { Mat } from "../core/Mat.js";
 import { Trig } from "../core/Trig.js";
@@ -16,6 +16,12 @@ import { AdaptiveRefinementOptions, Tess } from "./Tess.js";
 //* Determining knot structure
 //* Evaluating geometric properties (like arc length) of NURBS curves
 //* Determining the parameter of at arc length of NURBS curves
+
+/** Samples per knot span of the free parameter along a pole, when seeking the direction that leaves it towards a point
+ * (the closest-point search, #633). */
+const POLE_SAMPLES = 8;
+/** Newton steps from a start found along a pole's directions (the first search, from the tessellation, takes 5). */
+const POLE_ITERATIONS = 20;
 
 export class Analyze {
 
@@ -86,17 +92,22 @@ export class Analyze {
         return Eval.rationalSurfacePoint( surface, uv[0], uv[1] );
     }
 
-    //Determine the closest parameters on a NURBS surface to a given point. *This is an experimental method and not hightly reliable.*
-    //
-    //**params**
-    //
-    //* The NURBS surface
-    //* The point to which we're trying to locate the closest parameters on the surface
-    //
-    //**returns**
-    //
-    //* The closest parameters on the surface, bounded by the parametric domain of the surface
-
+    /**
+     * The parameters of the point of a NURBS surface closest to `p`: a start from the surface's tessellation, then
+     * Newton's method on the gradient of |S(u, v) - p|² (Piegl and Tiller, The NURBS Book, 2nd ed., Springer 1997,
+     * section 6.1). *Experimental: it finds a local minimum near the tessellation's closest vertex.*
+     *
+     * The parameters are always finite and inside the surface's knot ranges (a closed direction wraps around). At a pole,
+     * where one boundary row of control points is a single point (the centre of a disk, a cone's apex, a sphere's poles),
+     * the other parameter does not move the point: when the closest point is the pole itself, the pole's parameter is
+     * returned with the other one at the start of its range. Near a pole, the Newton system is singular (Su or Sv is
+     * zero there), so each parameter is stepped on its own, and the start is also sought along the directions that leave
+     * the pole (#633).
+     *
+     * @param surface the NURBS surface
+     * @param p the point to project
+     * @returns the closest parameters, inside the surface's domain
+     */
     public static rationalSurfaceClosestParam( surface : NurbsSurfaceData, p : Point ) : UV {
 
         //for surfaces, we try to minimize the following:
@@ -142,7 +153,6 @@ export class Analyze {
         //
 
         const maxits = 5;
-        let i = 0;
         let e;
         const eps1 = 0.0001;
         const eps2 = 0.0005;
@@ -154,7 +164,7 @@ export class Analyze {
         const maxv = ArrayExtensions.last(surface.knotsV);
         const closedu = Analyze.isRationalSurfaceClosed(surface);
         const closedv = Analyze.isRationalSurfaceClosed(surface, false);
-        let cuv = [0.0, 0.0]; // FIXME: this is not correct
+        let seed : UV = [0.0, 0.0];
 
         //todo: divide surface instead of a full on tessellation
 
@@ -169,7 +179,7 @@ export class Analyze {
 
             if ( d < dmin ){
                 dmin = d;
-                cuv = tess.uvs[i];
+                seed = tess.uvs[i] ?? seed;
             }
         }
 
@@ -212,99 +222,225 @@ export class Analyze {
             //		     Su*Sv   +  Svu * r      |Sv|^2  +  Svv * r
             //
 
+            //on a pole, with p on the surface (r = 0), Su and Suu are zero and so is a row of J: the system is singular, and
+            //LU would divide by zero; step each parameter on its own then, by its own diagonal term where that is a
+            //positive part of J's scale, and not at all otherwise (the one that does not move the point)
+            const det = J00 * J11 - J01 * J10;
+            if (!(Math.abs( det ) > CLOSEST_SINGULAR_JACOBIAN * ( Math.abs( J00 * J11 ) + Math.abs( J01 * J10 ) ))) {
+                const scale = Math.max( Math.abs( J00 ), Math.abs( J11 ) );
+                const du = J00 > CLOSEST_SINGULAR_DIAGONAL * scale ? -f / J00 : 0;
+                const dv = J11 > CLOSEST_SINGULAR_DIAGONAL * scale ? -g / J11 : 0;
+                return Vec.add( [ du, dv ], uv );
+            }
+
             const d = Mat.solve( J, k );
 
             return Vec.add( d, uv );
 
         }
 
-        while( i < maxits ){
-
-            e = f(cuv);
-            dif = Vec.sub(e[0][0], p );
-
-            //  point coincidence
-            //
-            //		|S(u,v) - p| < e1
-            const c1v = Vec.norm( dif );
-
-            //
-            //  cosine
-            //
-            //   |Su(u,v)*(S(u,v) - P)|
-            //   ----------------------  < e2
-            //   |Su(u,v)| |S(u,v) - P|
-            //
-            //   |Sv(u,v)*(S(u,v) - P)|
-            //   ----------------------  < e2
-            //   |Sv(u,v)| |S(u,v) - P|
-            //
-            const c2an = Vec.dot( e[1][0], dif);
-            const c2ad = Vec.norm( e[1][0] ) * c1v;
-
-            const c2bn = Vec.dot( e[0][1], dif);
-            const c2bd = Vec.norm( e[0][1] ) * c1v;
-
-            const c2av = c2an / c2ad;
-            const c2bv = c2bn / c2bd;
-
-            const c1 = c1v < eps1;
-            const c2a = c2av < eps2;
-            const c2b = c2bv < eps2;
-
-            //if all of the tolerance are met, we're done
-            if (c1 && c2a && c2b){
-                return cuv;
-            }
-
-            //otherwise, take a step
-            let ct = n(cuv, e, dif);
-            const ct0 = ct;
-
-            //correct for exceeding bounds
-            if ( ct[0] < minu ){
-                ct = closedu ? [ maxu - ( ct[0] - minu ), ct[1] ] : [ minu + Constants.EPSILON, ct[1] ];
-            } else if (ct[0] > maxu){
-                ct = closedu ? [ minu + ( ct[0] - maxu ), ct[1] ] : [ maxu - Constants.EPSILON, ct[1] ];
-            }
-
-            if ( ct[1] < minv ){
-                ct = closedv ? [ ct[0], maxv - ( ct[1] - minv ) ] : [ ct[0], minv + Constants.EPSILON ];
-            } else if (ct[1] > maxv){
-                ct = closedv ? [ ct[0], minv + ( ct[0] - maxv ) ] : [ ct[0], maxv - Constants.EPSILON ];
-            }
-
-            //on an edge the step to the outside is cut off, and the other parameter, solved for jointly with it, is
-            //off too: step it alone, along the edge (the closest point of a point on the edge would never be reached)
-            const heldU = !closedu && ct[0] != ct0[0], heldV = !closedv && ct[1] != ct0[1];
-            if (heldU != heldV) {
-                const k = heldU ? 1 : 0, at : UV = heldU ? [ct[0], cuv[1]] : [cuv[0], ct[1]];
-                const g = Eval.rationalSurfaceDerivatives( surface, at[0], at[1], 2 ), r = Vec.sub( g[0][0], p );
-                const d1 = heldU ? g[0][1] : g[1][0], d2 = heldU ? g[0][2] : g[2][0];
-                const den = Vec.dot( d1, d1 ) + Vec.dot( d2, r );
-                if (den > 0) {
-                    const lo = heldU ? minv : minu, hi = heldU ? maxv : maxu;
-                    at[k] = Math.min( hi, Math.max( lo, at[k] - Vec.dot( d1, r ) / den ) );
-                    ct = at;
-                }
-            }
-
-            //if |(u* - u) C'(u)| < e3, halt: Newton's steps shrink quadratically, so a step that moves the point by
-            //less than e3 is the last one that matters (a looser test, e1, left the point 2e-5 off a surface it lies on)
-            const c3v0 =  Vec.norm( Vec.mul(ct[0] - cuv[0], e[1][0] ) );
-            const c3v1 =  Vec.norm( Vec.mul(ct[1] - cuv[1], e[0][1] ) );
-
-            if (c3v0 + c3v1 < eps3) {
-                return ct;
-            }
-
-            cuv = ct;
-            i++;
-
+        function wrap(x : number, lo : number, hi : number) : number {
+            const t = hi - lo, y = lo + ( ( ( x - lo ) % t ) + t ) % t;
+            return Math.min( hi, Math.max( lo, y ) );
         }
 
-        return cuv;
+        //`exact`: the cosine tests compare the cosine's size, not its signed value (the first search keeps the signed
+        //test it has always had, which a negative cosine passes, so that the parts it builds stay as they are)
+        function search(start : UV, its : number, exact : boolean) : UV {
+            let cuv = start;
+            let i = 0;
+            while( i < its ){
 
+                e = f(cuv);
+                dif = Vec.sub(e[0][0], p );
+
+                //  point coincidence
+                //
+                //		|S(u,v) - p| < e1
+                const c1v = Vec.norm( dif );
+
+                //
+                //  cosine
+                //
+                //   |Su(u,v)*(S(u,v) - P)|
+                //   ----------------------  < e2
+                //   |Su(u,v)| |S(u,v) - P|
+                //
+                //   |Sv(u,v)*(S(u,v) - P)|
+                //   ----------------------  < e2
+                //   |Sv(u,v)| |S(u,v) - P|
+                //
+                const c2an = Vec.dot( e[1][0], dif);
+                const c2ad = Vec.norm( e[1][0] ) * c1v;
+
+                const c2bn = Vec.dot( e[0][1], dif);
+                const c2bd = Vec.norm( e[0][1] ) * c1v;
+
+                //a derivative of zero length (at a pole) or a point on the surface leaves nothing to test in that direction
+                const c2av = c2ad > 0 ? c2an / c2ad : 0;
+                const c2bv = c2bd > 0 ? c2bn / c2bd : 0;
+
+                const c1 = c1v < eps1;
+                const c2a = ( exact ? Math.abs( c2av ) : c2av ) < eps2;
+                const c2b = ( exact ? Math.abs( c2bv ) : c2bv ) < eps2;
+
+                //if all of the tolerance are met, we're done
+                if (c1 && c2a && c2b){
+                    return cuv;
+                }
+
+                //otherwise, take a step
+                let ct = n(cuv, e, dif);
+                const ct0 = ct;
+
+                //correct for exceeding bounds: a closed direction wraps around by whole periods (a step below the start comes
+                //back from the end), an open one stops just inside
+                if ( ct[0] < minu || ct[0] > maxu ){
+                    ct = [ closedu ? wrap( ct[0], minu, maxu ) : ct[0] < minu ? minu + Constants.EPSILON : maxu - Constants.EPSILON, ct[1] ];
+                }
+
+                if ( ct[1] < minv || ct[1] > maxv ){
+                    ct = [ ct[0], closedv ? wrap( ct[1], minv, maxv ) : ct[1] < minv ? minv + Constants.EPSILON : maxv - Constants.EPSILON ];
+                }
+
+                //on an edge the step to the outside is cut off, and the other parameter, solved for jointly with it, is
+                //off too: step it alone, along the edge (the closest point of a point on the edge would never be reached)
+                const heldU = !closedu && ct[0] != ct0[0], heldV = !closedv && ct[1] != ct0[1];
+                if (heldU != heldV) {
+                    const k = heldU ? 1 : 0, at : UV = heldU ? [ct[0], cuv[1]] : [cuv[0], ct[1]];
+                    const g = Eval.rationalSurfaceDerivatives( surface, at[0], at[1], 2 ), r = Vec.sub( g[0][0], p );
+                    const d1 = heldU ? g[0][1] : g[1][0], d2 = heldU ? g[0][2] : g[2][0];
+                    const den = Vec.dot( d1, d1 ) + Vec.dot( d2, r );
+                    if (den > 0) {
+                        const lo = heldU ? minv : minu, hi = heldU ? maxv : maxu;
+                        at[k] = Math.min( hi, Math.max( lo, at[k] - Vec.dot( d1, r ) / den ) );
+                        ct = at;
+                    }
+                }
+
+                //if |(u* - u) C'(u)| < e3, halt: Newton's steps shrink quadratically, so a step that moves the point by
+                //less than e3 is the last one that matters (a looser test, e1, left the point 2e-5 off a surface it lies on)
+                const c3v0 =  Vec.norm( Vec.mul(ct[0] - cuv[0], e[1][0] ) );
+                const c3v1 =  Vec.norm( Vec.mul(ct[1] - cuv[1], e[0][1] ) );
+
+                if (c3v0 + c3v1 < eps3) {
+                    return ct;
+                }
+
+                cuv = ct;
+                i++;
+
+            }
+
+            return cuv;
+        }
+
+        const u0 = surface.knotsU[0] ?? 0, v0 = surface.knotsV[0] ?? 0;
+        const inside = (uv : UV) : UV => [ Math.min( maxu, Math.max( u0, uv[0] ?? u0 ) ), Math.min( maxv, Math.max( v0, uv[1] ?? v0 ) ) ];
+        const at = (uv : UV) : Point => Eval.rationalSurfacePoint( surface, uv[0] ?? u0, uv[1] ?? v0 );
+        const far = (uv : UV) : number => {
+            const d = Vec.dist( at( uv ), p );
+            return Number.isFinite( d ) ? d : Infinity;
+        };
+        const found = search( seed, maxits, false );
+        let best : UV = Number.isFinite( found[0] ) && Number.isFinite( found[1] ) ? inside( found ) : inside( seed );
+        let bestD = far( best );
+
+        //poles: leave each one along the direction its other parameter gives that points most towards p, and search from
+        //there (Newton started at the pole itself cannot choose that parameter, since it does not move the point)
+        const poles = Analyze.surfacePoles( surface, CLOSEST_POLE_TOLERANCE );
+        for (const pole of poles) {
+            const fixed = pole.uDir ? 0 : 1, free = 1 - fixed;
+            const lo = fixed == 0 ? u0 : v0;
+            const into = pole.at == lo ? 1 : -1;
+            const q = Vec.sub( p, pole.point );
+            //a pole matters only when it is nearer p than the point found, or the point found is no farther from it than p
+            //is: elsewhere the first search stands (and costs nothing more)
+            const nearPole = Vec.norm( q ) < bestD ||
+                Vec.dist( at( best ), pole.point ) <= Vec.norm( q );
+            if (!nearPole) continue;
+            const knots = free == 0 ? surface.knotsU : surface.knotsV;
+            const breaks = Analyze.knotMultiplicities( knots ).map( (m) => m.knot );
+            let start : UV | null = null, startD = Infinity;
+            for (let k = 0; k + 1 < breaks.length; k++) {
+                for (let j = 0; j < POLE_SAMPLES; j++) {
+                    const s = ( breaks[k] ?? 0 ) + ( ( breaks[k + 1] ?? 0 ) - ( breaks[k] ?? 0 ) ) * ( j + 0.5 ) / POLE_SAMPLES;
+                    const g = fixed == 0 ? Eval.rationalSurfaceDerivatives( surface, pole.at, s, 2 ) : Eval.rationalSurfaceDerivatives( surface, s, pole.at, 2 );
+                    const row1 = g[fixed == 0 ? 1 : 0] ?? [], row2 = g[fixed == 0 ? 2 : 0] ?? [];
+                    const d1 = row1[fixed == 0 ? 0 : 1] ?? [ 0, 0, 0 ], d2 = row2[fixed == 0 ? 0 : 2] ?? [ 0, 0, 0 ];
+                    //first order: S(pole + t) ~ P0 + t S', so t = S'.q / |S'|^2. Where S' is zero too (a control row repeated at
+                    //the pole, so the surface leaves it quadratically), the first order says nothing: second order then,
+                    //S ~ P0 + t^2 S''/2, so t^2 / 2 = S''.q / |S''|^2
+                    const len1 = Vec.dot( d1, d1 ), len2 = Vec.dot( d2, d2 ), h = len2 > 0 ? Vec.dot( d2, q ) / len2 : 0;
+                    const t = len1 > 0 ? into * Vec.dot( d1, q ) / len1 : h > 0 ? Math.sqrt( 2 * h ) : 0;
+                    if (!( t > 0 )) continue;
+                    const c = inside( fixed == 0 ? [ pole.at + into * t, s ] : [ s, pole.at + into * t ] );
+                    const d = far( c );
+                    if (d < startD) { start = c; startD = d; }
+                }
+            }
+            if (start == null) {
+                //p is the pole, or lies behind it: the pole itself is the closest point of its neighbourhood
+                const onPole : UV = fixed == 0 ? [ pole.at, v0 ] : [ u0, pole.at ];
+                const d = far( onPole );
+                if (d <= bestD) { best = onPole; bestD = d; }
+                continue;
+            }
+            const r = search( start, POLE_ITERATIONS, true );
+            const c = Number.isFinite( r[0] ) && Number.isFinite( r[1] ) ? inside( r ) : start;
+            const d = far( c );
+            if (d < bestD) { best = c; bestD = d; }
+        }
+
+        //a result on a pole (or held just inside it, as an open direction's edge is): the parameter that does not move the
+        //point is set to the start of its range, only when that point is no farther from p (it is the same point on a true
+        //pole, so this never moves a result)
+        const bu = best[0] ?? u0, bv = best[1] ?? v0;
+        for (const pole of poles) {
+            const off = Math.abs( ( pole.uDir ? bu : bv ) - pole.at );
+            const onPole : UV = pole.uDir ? [ pole.at, v0 ] : [ u0, pole.at ];
+            if (off <= Constants.EPSILON && far( onPole ) <= bestD) best = onPole;
+        }
+
+        return best;
+
+    }
+
+    /**
+     * The poles of a NURBS surface: the boundary rows of control points that are one point, within `tol` times the
+     * diagonal of the control net's bounding box. `uDir` says the pole is at u = `at` (a row of constant u), otherwise at
+     * v = `at`.
+     *
+     * @param surface the NURBS surface
+     * @param tol the fraction of the control net's size under which two control points of a row count as one
+     * @returns the poles, with their parameter and their point
+     */
+    private static surfacePoles( surface : NurbsSurfaceData, tol : number ) : Array<{ uDir : boolean, at : number, point : Point }> {
+        const pts = Eval.dehomogenize2d( surface.controlPoints );
+        const out : Array<{ uDir : boolean, at : number, point : Point }> = [];
+        //the net's size, the diagonal of its bounding box: a row is a pole when it is small against the whole surface, which
+        //neither a translation nor a scale of the surface changes
+        const all = pts.flat();
+        const lo = all.reduce( (m, x) => m.map( (c, i) => Math.min( c, x[i] ?? c ) ), ArrayExtensions.first( all ) );
+        const hi = all.reduce( (m, x) => m.map( (c, i) => Math.max( c, x[i] ?? c ) ), ArrayExtensions.first( all ) );
+        const lim = tol * Vec.dist( lo, hi );
+        const one = (row : Array<Point>) : Point | null => {
+            if (row.length == 0) return null;
+            const first = ArrayExtensions.first( row );
+            return row.every( (x) => Vec.dist( x, first ) <= lim ) ? first : null;
+        };
+        const lastU = pts.length - 1, lastV = ( pts[0]?.length ?? 1 ) - 1;
+        const rows : Array<[ boolean, number, Array<Point> ]> = [
+            [ true, surface.knotsU[0] ?? 0, pts[0] ?? [] ],
+            [ true, ArrayExtensions.last( surface.knotsU ), pts[lastU] ?? [] ],
+            [ false, surface.knotsV[0] ?? 0, pts.map( (r) => r[0] ?? [] ) ],
+            [ false, ArrayExtensions.last( surface.knotsV ), pts.map( (r) => r[lastV] ?? [] ) ],
+        ];
+        for (const [ uDir, at, row ] of rows) {
+            const point = one( row );
+            if (point != null) out.push( { uDir, at, point } );
+        }
+        return out;
     }
 
     //Determine the closest point on a NURBS curve to a given point.
