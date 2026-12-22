@@ -205,13 +205,18 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.againFast.should.be.belowOrEqual(u.fastShaders, 'opened again: the faster program\'s shaders at most as many as the first open\'s');
 	});
 
+	// the egg's plan with shader texts and a key of its own (a comment): a program an earlier spec compiled is not compiled
+	// again, nor its faster program kept already, which would hide the compile these specs count
+	var freshEgg = function (egg, tag) {
+		var mark = '\n// ' + tag + '\n';
+		return Object.assign(rawOf(egg), { key : egg.key + ' ' + tag, glsl : egg.glsl + mark, fast : egg.fast + mark });
+	};
 	// Slice 7b (#650, review): another tree given while a plan waits to compile its faster program: that faster program is
 	// not compiled while the other tree's first program compiles (the first picture waits for no other compile), nor after
 	it('compiles no faster program of a plan left for another tree while that tree\'s first program compiles @slow', async function () {
 		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
 		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
-		// (fresh shader texts: a program compiled by an earlier spec is not compiled again, and would hide the compile)
-		var raw = Object.assign(rawOf(egg), { fast : egg.fast }), other = rawOf(cube);
+		var raw = freshEgg(egg, 'superseded'), other = rawOf(cube);
 		var u = await page.value('window.rays.supersededUpgrade(' + JSON.stringify(raw) + ',' + JSON.stringify(other) + ',"int raySolve6(")');
 		console.log('      the egg, then the snub cube: ' + JSON.stringify(u));
 		u.drawn.should.be.true();
@@ -225,7 +230,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	it('a plan given again before the other tree is drawn still gets its faster program kept @slow', async function () {
 		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
 		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
-		var u = await page.value('window.rays.returnedUpgrade(' + JSON.stringify(Object.assign(rawOf(egg), { fast : egg.fast })) + ',' + JSON.stringify(rawOf(cube)) + ',"int raySolve6(")');
+		var u = await page.value('window.rays.returnedUpgrade(' + JSON.stringify(freshEgg(egg, 'returned')) + ',' + JSON.stringify(rawOf(cube)) + ',"int raySolve6(")');
 		console.log('      the egg, the cube, the egg again: ' + JSON.stringify(u));
 		u.drawn.should.be.true();
 		u.kept.should.be.true('the egg\'s faster program is kept');
