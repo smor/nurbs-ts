@@ -17,6 +17,14 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
   wheel 19.4 → 5.3; the six windows' five 8.5-8.7 → 5.3-6.2; fern 15.5 → 13.4; sketched plate 30.3 → 19.0. The vine
   column, dragged across a change of its tree (turns 1.5 to 2.5), is mixed in medians and better in means: 20.7, 23.2,
   24.0 → 23.1, 25.0, 17.2 (means 332, 247, 29 → 63, 61, 46: the page path froze on the new tree's compile, up to 5 s).
+- The vine column per value, traced stage by stage (#371, after f18377f9; inputs paced so that both builds draw all 23
+  values, each picture's end read by a fence polled the same way on both and its GPU time by a timer query; 3 pairs
+  alternated at a load under 2; median ms, 40e15964 → after): turns 1.5 to 2.1, 19.8, 36.3, 21.6 → 15.8, 16.2, 16.6;
+  turns 1.5 to 2.5, 36.2, 37.4, 23.3 → 28.4, 17.4, 21.4, and on the values the second tree draws with its first program
+  (8 to 15), 30.2 → 25.5 over the three pairs (one pair 23.3 → 24.9). Before f18377f9 those values took 40.6 against
+  25.3: the volume by rays, drawn right behind each picture, ran with it as one batch in the worker. A drag at one input
+  every 16 ms, each input to the first picture of its value or a later one: 81.2 → 53.3 (1.5 to 2.1), 99.0 → 92.3 (1.5 to
+  2.5). The owner's fallback (2026-12-22, #650: the volume measured again only when a drag slows or stops) was not needed.
 - The page no longer freezes while a part's program compiles: the rays draw in a worker (the owner's decision of
   2026-12-22). The page's longest stall until the first picture by rays: vase 3.7-7.4 s → 0.58-0.65 s, tulip 7.5-7.6 s
   → 0.71-0.74 s, vine 3.7 s → 0.20-0.22 s; during the swap to the faster program, 5-14 ms. The first picture comes as
@@ -55,6 +63,8 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
 7. latency.cjs times each value to the GPU's end of its own draw, by a fence nothing waits for, on the page and in the
    worker alike (`fenceDraws`). Before, the first draw after an input was often the previous value's, and a read-back
    after each draw held the worker.
+8. The volume by rays is drawn once the GPU has finished the picture before it (`RayView.volume`, a fence): sent right
+   behind it, the driver may run the two as one batch, and the picture is seen only once the volume is done.
 
 ## Proof
 
