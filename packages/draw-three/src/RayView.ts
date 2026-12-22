@@ -268,7 +268,7 @@ export const FENCE_WAIT_MS = 2000;
  * program starts compiling in the background, in ms (`RayView.moving`). Measured on a recent laptop GPU (2026-12-22): the
  * vine column dragged while its faster program compiled took 34 ms a value against 17 to 27 without the compile.
  */
-export const RAY_SWAP_IDLE_MS = 1500;
+const RAY_SWAP_IDLE_MS = 1500;
 /** How often a faster program waiting for the input to stop asks again, in ms. */
 const RAY_SWAP_POLL_MS = 100;
 // the ground grid, as the mesh view's (View.ts: GridHelper( 200, 20, 0x888888 ) at 18 % opacity): its side and its cell in
