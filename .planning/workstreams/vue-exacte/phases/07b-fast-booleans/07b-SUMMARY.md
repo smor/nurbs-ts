@@ -5,20 +5,35 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
 
 ## What the owner sees
 
-- Under Auto, 23 of the menu's 97 outputs are drawn by rays on a recent laptop GPU (auto.cjs, one run, 2026-12-22;
-  20 before): every output except Helix frames (previewed values, phase 7d) and the pottery shelf (73 outputs).
-  **The goal of 96 is not met**: the shelf is judged at 61 to 62 ms against the 35 ms bar. Its frame is now about 21 ms;
-  the rest is the shelf's round trip and plan for a value (about 30 ms) and the 10 ms margin. The levers of this slice do
-  not reach that part.
-- Drags are faster where the Booleans were slow (latency.cjs, median ms, before → after): TV assemblage 56 → 15-16,
-  façade 44 → 15, attache 34-35 → 16, support 20-22 → 15, the 507 three 17-18 → 15.6, fern 22-23 → 16, sketched plate
-  26 → 16, vine column 23-27 → 17 (once its faster program is in); the six windows' five stay at the frame floor (15.6-15.8
-  both).
+- Under Auto, on a recent laptop GPU (auto.cjs, one run on the final tree, 2026-12-22): 22 of the menu's 97 outputs timed
+  and drawn by rays, and the vase drawn by rays but not timed in that run ("the page stayed busy"); counted alone, the vase
+  is timed at about 17 ms and kept on rays, so 23 of 97 (20 before this slice). Every output is drawn by rays except Helix
+  frames (previewed values, slice 7d) and the pottery shelf (73 outputs, judged at 60 ms against the 35 ms bar). The
+  shelf is its own slice: its frame is now about 21 ms; the rest is its round trip and plan for a value (about 30 ms) and
+  the 10 ms margin.
+- Drags are faster (latency.cjs on the final tree, each value timed to the GPU's end of its own picture by a fence,
+  median ms, before (40e15964) → after, one pair alternated, 20 s after the first picture): TV assemblage 61.2 → 9.0,
+  support 22.0 → 8.9, façade 50.9 → 8.9, attache 37.6 → 14.1; the 507 flywheel 19.7 → 5.5, its overlap 20.2 → 5.4, the
+  wheel 19.4 → 5.3; the six windows' five 8.5-8.7 → 5.3-6.2; fern 15.5 → 13.4; sketched plate 30.3 → 19.0. The vine
+  column, dragged across a change of its tree (turns 1.5 to 2.5), is mixed in medians and better in means: 20.7, 23.2,
+  24.0 → 23.1, 25.0, 17.2 (means 332, 247, 29 → 63, 61, 46: the page path froze on the new tree's compile, up to 5 s).
 - The page no longer freezes while a part's program compiles: the rays draw in a worker (the owner's decision of
-  2026-12-22). The page's longest stall until the first picture by rays: vase 3.7-7.4 s → 0.58-0.65 s, tulip 7.5-7.6 s →
-  0.71-0.74 s, vine 3.7 s → 0.20-0.22 s; during the swap to the faster program, 5-14 ms. The first picture by rays comes
-  as soon as before (vase 11.3-11.7 s → 11.2-12.5 s from load; tulip 11.9-12.9 → 11.7-13.0; vine 12.7-13.7 → 12.7-14.2).
+  2026-12-22). The page's longest stall until the first picture by rays: vase 3.7-7.4 s → 0.58-0.65 s, tulip 7.5-7.6 s
+  → 0.71-0.74 s, vine 3.7 s → 0.20-0.22 s; during the swap to the faster program, 5-14 ms. The first picture comes as
+  soon as before.
 - The batten bracket, on the mesh at 483 ms before, is drawn by rays at about 19 ms.
+
+## Known limits
+
+- **The first-picture stall of 0.2-0.7 s stays** (the owner's decision A of 2026-12-22): the browser's GPU process runs
+  every context's commands on one thread, and the mesh drawing's program with the part's looks, made after the plan is
+  sent, waits for the worker's compile. With the mesh alone, 19-27 ms. The way to remove it later is to hold the plan
+  until the mesh's programs are linked, for at most 2 s: the stall would fall under 50 ms and the rays' first picture would
+  come about 1 s later. three's `compileAsync` for the mesh was tried and made it worse (the tulip 3.2 s).
+- **On a fresh shader cache only**, a drag in the seconds after the faster program's compile starts may wait up to about
+  5 s: its first draw holds the worker's thread (two holds of about 5.8 s on the vine). A second context in the same
+  worker does not help (its first draw held the thread 5.8 s too); the fix, a second worker, is in slice 7c (the owner's
+  decision of 2026-12-22). No mesh is put on screen meanwhile (the owner's rule).
 
 ## What was built
 
@@ -33,24 +48,31 @@ not run (the coordinator's lock decides when). The PR, when asked, has base `mai
    updates of 2,244 to 3,220 floats).
 4. Auto's dropped first frame is asked again while it times out (`AUTO_WARM_TRIES`): the faster program's compile for a
    render target took 5.9 s on the vase, and probes after it counted 2000 ms each.
+5. The faster program is compiled only once no value has been dragged for `RAY_SWAP_IDLE_MS` (1.5 s), and swapped in
+   after a drag (`RayView.moving`): compiled during a drag, it slowed the vine's drag from 23-27 ms to 34.
+6. One picture in flight (`RayViewWorker`): the worker answers a render once the GPU has finished it, and the latest plan,
+   size and camera wait meanwhile. Sent one by one, the vine's values reached the screen 40 to 90 ms after their input.
+7. latency.cjs times each value to the GPU's end of its own draw, by a fence nothing waits for, on the page and in the
+   worker alike (`fenceDraws`). Before, the first draw after an input was often the previous value's, and a read-back
+   after each draw held the worker.
 
 ## Proof
 
 - Byte for byte on SwiftShader (first and faster program against the reference plan; depth, normal, leaf, shaded):
-  TV support, one-by-one-6, 507 flywheel, krater, the shelf of three with its volumes; on the page path and again on the
-  worker path (`RAYS_WORKER=1`).
-- testRayDraw on the worker path: 37 of 37 (36 in the full run, then the swap spec after its fix); testRayShelfDraw on
-  the worker path: 4 passing; testRaysAdapter: 15 passing (two new: the worker's picture is the page path's, 0.000 %
-  differs, 192 picks the same, the picture after a lost context the same; a failing worker and a browser without
-  `transferControlToOffscreen` draw on the page); testRayPlans 54, testRayRoots 5, testEditorAuto 31, testEditorDev 11.
+  TV support, the six windows one by one, 507 flywheel, krater, the shelf of three with its volumes; on the page path and
+  on the worker path (`RAYS_WORKER=1`).
+- On the final tree, run one spec file at a time: testRayDraw with `RAYS_WORKER=1`, 37 of 37. Under `taskpolicy -b` the
+  run took 2 h, and the five specs that wait for the faster program (the four identities and the swap spec) passed 32 and
+  timed out at 600 s; each passed alone at nice 15, in 104 to 292 s (the 507 flywheel the slowest). testRaysAdapter: 15
+  passing at nice 15 (under `taskpolicy -b`, 14 and one timing failure). testEditorAuto: 31 passing at nice 15 (under
+  `taskpolicy -b`, 29 and two timing failures). Earlier in the slice: testRayShelfDraw on the worker path 4, testRayPlans
+  54, testRayRoots 5, testEditorDev 11.
 - SwiftShader gives WebGL 2 in a worker, so the gate reads the worker path.
 
 ## Open
 
-- **The shelf** keeps the mesh (61-62 ms), so 23 of 97, not 96. Its frame is no longer the cost; its round trip is.
-- **A drag while the faster program compiles** (the first 20 s or so on the vine) measured 34 ms on the worker path,
-  against 23-27 ms before this slice (no background compile then): the compile in the browser's GPU process delays the
-  frames. Once the faster program is in, 17 ms. Auto does not time those drags, but the owner would feel them.
-- **The page still stalls 0.2-0.7 s** at a first picture: the mesh drawing's own program compile (the part's looks,
-  arriving after the plan) waits for the GPU process while it translates the worker's program. With the mesh alone,
-  19-27 ms. Target was under 50 ms.
+- **The shelf** keeps the mesh (60 ms): a slice of its own, for its round trip and plan per value.
+- **Helix frames**: slice 7d.
+- **A second worker** for a program's first draw: slice 7c.
+- **Under background priority** (`taskpolicy -b`) the specs that wait for the faster program on SwiftShader may pass their
+  600 s timeout; the gate's priority decides whether that matters.
