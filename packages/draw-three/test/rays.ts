@@ -56,6 +56,8 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
 };
 // how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
 const HELD_COMPILE_MS = 3000;
+// how soon `returnedUpgrade` gives the first plan again, in ms (well inside the other's held compile)
+const RETURN_AFTER_MS = 200;
 // compiles held for `ms`: on the page, or in the worker (rayWorker.ts)
 const holdFor = ( ms : number ) => {
     if (inWorker) { workers[0]!.postMessage( { t : "hold", ms } ); return; }
@@ -208,6 +210,22 @@ const base64 = ( data : Uint8Array ) => {
         const shaders = (await probe( marks )).sources.slice( again ).filter( x => x[0] === true );
         return { drawn, drawnBeforeFast, fastShaders, keepingAtFirst, kept, keptMs, keeping, covered, differ, frame : "ms" in frame ? frame.ms : frame.missed, otherDrawn, againDrawn, keepingAgain,
             againFast : shaders.filter( x => x[1] === true ).length, againFirst : shaders.filter( x => x[1] !== true ).length };
+    },
+    // a plan with a faster program drawn, then another tree's plan (its compile held), then the first plan again before
+    // the other is drawn, as a drag that comes back: whether the first plan's program kept is its faster one, and how
+    // many of the faster program's shaders were handed to WebGL
+    async returnedUpgrade( raw : RawRays, other : RawRays, marker : string ) {
+        const marks = [ "rayTrace", marker ];
+        rays!.update( dataOf( raw ) );
+        const drawn = await rays!.drawn();
+        const from = (await probe( marks )).sources.length;
+        holdFor( HELD_COMPILE_MS );
+        rays!.update( dataOf( other ) );
+        await new Promise( r => setTimeout( r, RETURN_AFTER_MS ) );
+        rays!.update( dataOf( raw ) );
+        const kept = await rays!.kept(), keeping = rays!.keeping();
+        const fast = (await probe( marks )).sources.slice( from ).filter( x => x[0] === true && x[1] === true ).length;
+        return { drawn, kept, keeping, fast };
     },
     // a plan with a faster program drawn, then at once another tree's plan: how many of the first plan's faster program's
     // shaders were handed to WebGL while the other's first program compiled (until its first picture), and after it

@@ -808,6 +808,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     let upgrade : { program : Program, done : Promise<boolean> } | null = null;
     const fastReady = new Set<string>(), fastFailed = new Set<string>();
     let keeping : { key : string, done : Promise<boolean> } | null = null;
+    // the shown program's own `keeping`, kept while another tree's plan is given: a plan given again before that tree is
+    // drawn (a drag that comes back) answers `kept` for its own program kept again
+    let shownKeeping : { key : string, done : Promise<boolean> } | null = null;
     // three checks a program when it is first used, not when compileAsync resolves (which it does whether the shader
     // compiled or not): its report of a link failure is kept here, the programs that failed by their plan's key (three
     // keeps a program by its source and checks it once), and the latest plan's failure
@@ -935,9 +938,10 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // the input (`moving`): whether a value is being dragged now, and when the latest input or first picture was
     let movingNow = false, stirred = -Infinity;
     const restful = () => !movingNow && performance.now() - stirred >= RAY_SWAP_IDLE_MS;
-    // resolves once the view is at rest (`restful`), or with false once `stale` says the wait is for nothing
-    const rest = ( stale : () => boolean ) => new Promise<boolean>( resolve => {
-        const look = () => { if (stale()) resolve( false ); else if (restful()) resolve( true ); else setTimeout( look, RAY_SWAP_POLL_MS ); };
+    // resolves once the view is at rest (`restful`) and `ready` holds, or with false once `stale` says the wait is for
+    // nothing (for good: a wait that is only not ready yet goes on)
+    const rest = ( stale : () => boolean, ready : () => boolean = () => true ) => new Promise<boolean>( resolve => {
+        const look = () => { if (stale()) resolve( false ); else if (restful() && ready()) resolve( true ); else setTimeout( look, RAY_SWAP_POLL_MS ); };
         look();
     } );
     const dropUpgrade = () => { if (upgrade != null) { release( upgrade.program.material, upgrade.program.own ); upgrade = null; } };
@@ -1011,6 +1015,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 setOwn( shown.own, data );
                 shown.faces = data.faces;
                 if (upgrade != null) { setOwn( upgrade.program.own, data ); upgrade.program.faces = data.faces; }
+                if ((keeping == null || keeping.key != key) && shownKeeping != null && shownKeeping.key == key) keeping = shownKeeping;
                 return "uniforms";
             }
             dropUpgrade();
@@ -1061,7 +1066,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 // the first picture waits for no other compile, and a drag for none)
                 if (!program.fast) {
                     stirred = Math.max( stirred, performance.now() );
-                    asked = rest( () => shown !== program || latest != key ).then( ok => {
+                    // (another tree given meanwhile: not yet, its first program compiling waits for no compile of ours;
+                    // back to this plan before that tree is drawn, the wait goes on, and the faster program is asked)
+                    asked = rest( () => shown !== program, () => latest == key ).then( ok => {
                         if (!ok) return false;
                         startUpgrade( data, key, curvature, f, env );
                         return upgrade != null ? upgrade.done : false;
@@ -1071,6 +1078,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             } );
             pending = p;
             settling = { key, done : p.done };
+            if (keeping != null && shown != null && keeping.key == shown.key) shownKeeping = keeping;
             keeping = { key, done : p.done.then( ok => ok && (program.fast ? true : (asked ?? Promise.resolve( false )).then( up => up || (shown === program && fastFailed.has( key )) )) ) };
             return "program";
         },

@@ -220,6 +220,19 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.during.should.equal(0, 'no shader of the egg\'s faster program while the snub cube\'s first program compiles');
 	});
 
+	// The same, the drag coming back (review of finding 3): the egg, the cube, the egg again before the cube is drawn; the
+	// egg's faster program is still asked and kept once the input rests, not left on the first program for good
+	it('a plan given again before the other tree is drawn still gets its faster program kept @slow', async function () {
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN }), cube = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('snubCube')), { maxVectors : vectors - OWN });
+		await page.value('window.rays.camera(' + JSON.stringify(cameraFor([egg.bounds.min[0], egg.bounds.min[1], egg.bounds.min[2], egg.bounds.max[0], egg.bounds.max[1], egg.bounds.max[2]])) + ')');
+		var u = await page.value('window.rays.returnedUpgrade(' + JSON.stringify(Object.assign(rawOf(egg), { fast : egg.fast })) + ',' + JSON.stringify(rawOf(cube)) + ',"int raySolve6(")');
+		console.log('      the egg, the cube, the egg again: ' + JSON.stringify(u));
+		u.drawn.should.be.true();
+		u.kept.should.be.true('the egg\'s faster program is kept');
+		u.keeping.should.be.true();
+		u.fast.should.be.above(0, 'its shaders handed to WebGL');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)
