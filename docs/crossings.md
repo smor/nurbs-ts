@@ -13,7 +13,7 @@ some multiple of it (as `Intersect.curves` does at `tolerance * 5`).
 
 | Result | When | Example |
 |---|---|---|
-| `overlap` | the zone holds ends of the curves more than `tol` apart along both curves | two collinear segments; two arcs of one circle; an arc on a circle; two equal circles |
+| `overlap` | the zone holds ends or corners of the curves more than `tol` apart along both curves | two collinear segments; two arcs of one circle; an arc on a circle; two equal circles; an L-shaped polyline whose first leg lies on a segment |
 | point, `end` | an end of either curve is in the zone | a T-junction; an arc ending on a line; a shared corner; collinear segments meeting end to end |
 | point, `cross` | both curves go on, and the second passes from one side of the first to the other | an X; a line through a circle; a cubic through its inflection tangent |
 | point, `touch` | both curves go on, and the second leaves on the side it came from | a line tangent to a circle; two circles touching |
@@ -40,6 +40,14 @@ Results are sorted along the first curve, which is the order in which a sketch n
 * A segment that ends at a shallow angle within `tol` of another gives one `end`, even when the carrier lines cross
   further on: the zone holds the end, so topologically the segment ends on the other.
 * A NURBS curve whose two ends are within `tol` is closed: it has no ends, and a zone may run across its seam.
+* **A corner ends an overlap as an end does** (#344, the owner's decision of 2026-12-13). A corner is a knot of a NURBS
+  curve where it turns visibly at the contact distance: with unit tangents `t₋` and `t₊` on either side and `L` the
+  shorter chord of the two Bézier pieces that meet there, `L·|t₊ − t₋| > tol` (the seam of a closed curve included).
+  Pieces no larger than `tol` (a repeated vertex, a tiny chamfer) are stepped over, so a turn split over them is one
+  corner. An
+  L-shaped polyline whose first leg lies on a segment overlaps it from its start to its corner, and a polyline that
+  leaves a segment and comes back across a gap under `2·tol` gives one overlap on each side of the gap. A corner alone
+  makes no point: a polyline's vertex on a line still touches or crosses it. Segments, circles and arcs have no corners.
 
 ## Curves
 
@@ -100,11 +108,15 @@ and a radius and an arc larger; anything else is refused with a `CrossingError` 
   tangentially those ends are known only to about √(2·r·tol). Another, shorter contact of the second curve with the
   first is not reported separately, and in the other order (the curve with the detour first) the zone holds no curve
   end, so the rule makes it one point (zones are taken along the first curve).
-* **An overlap ends only at curve ends.** By the rule, an overlap runs between ends of the curves. A NURBS curve can
-  also leave contact in its middle, at a corner or by bending away: an L-shaped polyline whose first leg lies on a
-  segment gives one `end` point (its start), not an overlap, in either order. Likewise a curve that leaves the other
-  and comes back across a gap under `2·tol` is judged on each of its own stretches of contact, never as one stretch
-  through its detour. Segments, circles and arcs leave each other only at their ends, so this concerns NURBS only.
+* **An overlap ends only at curve ends and corners.** A NURBS curve that leaves contact in its middle by bending away
+  smoothly (a quadratic that starts along a segment and curves off; a turn too small to be a corner) is not cut there:
+  the zone holds only its start, which gives one `end` point, not an overlap, in either order. A curve that leaves the
+  other and comes back across a gap under `2·tol` is judged on each of its own stretches of contact, never as one
+  stretch through its detour. Cutting at a smooth departure would need the point where the curves are exactly `tol`
+  apart, refined on the curves. Segments, circles and arcs leave each other only at their ends, so this concerns NURBS
+  only.
+* **Corners are not read on a closed curve wholly in contact.** A zone that covers the whole of a closed first curve is
+  read from the second curve's ends and its own zones (above), never from corners.
 * **A corner at a shallow angle can be an overlap.** Two segments meeting at 30° with their ends 1.9·tol apart stay
   within `tol` over more than `tol` along both: an overlap by the rule (in either order).
 * **Self-crossings** of one curve are not covered yet.

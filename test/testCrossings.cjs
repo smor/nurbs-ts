@@ -393,16 +393,132 @@ describe('Crossings of plane curves (#327)', () => {
 			}
 		});
 
-		it('an open polyline that leaves a segment and comes back across a gap under 2·tol shares nothing across the gap', () => {
+		it('an open polyline that leaves a segment and comes back across a gap under 2·tol: two overlaps, nothing across the gap', () => {
 			// found by CodeRabbit: the segment sees one zone, so the stretch between the polyline's two ends was an overlap,
-			// detour included. The polyline's own stretches of contact each hold one end: one end point each, in either order
+			// detour included. The polyline's own stretches of contact are judged apart, and its corners where it leaves and
+			// comes back end an overlap as its ends do (#344): one overlap on each side of the detour, in either order
 			const d = 0.75 * TOL;
 			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
 			const b = nurbs(poly([ [ 1, 0 ], [ 5 - d, 0 ], [ 5 - d, -1 ], [ 5 + d, -1 ], [ 5 + d, 0 ], [ 9, 0 ] ])), a = seg([ 0, 0 ], [ 10, 0 ]);
 			const r = Crossings.of(a, b, TOL);
-			r.map(c => [ c.kind, c.contact, c.end1 ]).should.eql([ [ 'point', 'end', 'start' ], [ 'point', 'end', 'end' ] ]);
-			r.map(c => c.u0).should.eql([ 0.1, 0.9 ]);
-			Crossings.of(b, a, TOL).map(c => [ c.kind, c.contact, c.end0 ]).should.eql([ [ 'point', 'end', 'start' ], [ 'point', 'end', 'end' ] ]);
+			r.map(c => c.kind).should.eql([ 'overlap', 'overlap' ]);
+			r[0].u0[0].should.be.approximately(0.1, 1e-12);
+			r[0].u0[1].should.be.approximately(0.5 - d / 10, 1e-12);
+			r[1].u0[0].should.be.approximately(0.5 + d / 10, 1e-12);
+			r[1].u0[1].should.be.approximately(0.9, 1e-12);
+			r.map(c => c.u1).should.eql([ [ 0, 1 ], [ 4, 5 ] ]);
+			// nothing across the detour: the first overlap ends before the second begins
+			r[0].u0[1].should.be.below(r[1].u0[0]);
+			const s = Crossings.of(b, a, TOL);
+			s.map(c => c.kind).should.eql([ 'overlap', 'overlap' ]);
+			s.map(c => c.u0).should.eql([ [ 0, 1 ], [ 4, 5 ] ]);
+			s[0].u1[0].should.be.approximately(0.1, 1e-12);
+			s[1].u1[1].should.be.approximately(0.9, 1e-12);
+		});
+
+		describe('a corner of a NURBS curve ends an overlap, like a curve end (#344)', () => {
+			const poly = p => ({ degree : 1, knots : [ 0, ...p.map((_, i) => i), p.length - 1 ], controlPoints : p.map(q => [ q[0], q[1], 1 ]) });
+			const at = (c, u) => verb.eval.Eval.rationalCurvePoint(c, u);
+			// each end of an overlap lies on both curves, within tol of its counterpart
+			const matched = (r, c0, c1) => r.u0.forEach((u, k) => dist(at(c0, u), at(c1, r.u1[k])).should.be.belowOrEqual(TOL));
+
+			it('an L-shaped polyline whose first leg lies on a segment: one overlap from x = 1 to x = 9, in both orders', () => {
+				const L = poly([ [ 1, 0 ], [ 9, 0 ], [ 9, -5 ] ]), s = seg([ 0, 0 ], [ 10, 0 ]), S = asNurbs(s).curve;
+				const r = Crossings.of(s, nurbs(L), TOL);
+				r.should.have.length(1);
+				r[0].should.match({ kind : 'overlap', sameDirection : true });
+				r[0].u0[0].should.be.approximately(0.1, 1e-12);
+				r[0].u0[1].should.be.approximately(0.9, 1e-12);
+				r[0].u1.should.eql([ 0, 1 ]);
+				matched(r[0], S, L);
+				const q = Crossings.of(nurbs(L), s, TOL);
+				q.should.have.length(1);
+				q[0].should.match({ kind : 'overlap', sameDirection : true });
+				q[0].u0.should.eql([ 0, 1 ]);
+				q[0].u1[0].should.be.approximately(0.1, 1e-12);
+				q[0].u1[1].should.be.approximately(0.9, 1e-12);
+				matched(q[0], L, S);
+				// the same, run backwards: the overlap still runs from the corner to the end
+				const back = poly([ [ 9, -5 ], [ 9, 0 ], [ 1, 0 ] ]), t = Crossings.of(s, nurbs(back), TOL);
+				t.should.have.length(1);
+				t[0].should.match({ kind : 'overlap', sameDirection : false });
+				t[0].u1.should.eql([ 2, 1 ]);
+			});
+
+			it('a polyline whose middle leg lies on a segment: one overlap between its two corners', () => {
+				const Z = poly([ [ 2, 3 ], [ 2, 0 ], [ 7, 0 ], [ 7, -3 ] ]), s = seg([ 0, 0 ], [ 10, 0 ]);
+				for (const [ r, mine, theirs ] of [ [ Crossings.of(s, nurbs(Z), TOL)[0], 'u1', 'u0' ], [ Crossings.of(nurbs(Z), s, TOL)[0], 'u0', 'u1' ] ]) {
+					r.kind.should.equal('overlap');
+					r[mine].should.eql([ 1, 2 ]);
+					r[theirs][0].should.be.approximately(0.2, 1e-12);
+					r[theirs][1].should.be.approximately(0.7, 1e-12);
+				}
+				Crossings.of(s, nurbs(Z), TOL).should.have.length(1);
+				Crossings.of(nurbs(Z), s, TOL).should.have.length(1);
+			});
+
+			it('a closed square against one of its own edges as a segment: one overlap along that edge, in both orders', () => {
+				const square = poly([ [ 0, 0 ], [ 1, 0 ], [ 1, 1 ], [ 0, 1 ], [ 0, 0 ] ]), edge = seg([ 1, 0 ], [ 1, 1 ]);
+				const r = Crossings.of(nurbs(square), edge, TOL);
+				r.should.have.length(1);
+				r[0].should.match({ kind : 'overlap', sameDirection : true });
+				r[0].u0[0].should.be.approximately(1, 1e-12);
+				r[0].u0[1].should.be.approximately(2, 1e-12);
+				const q = Crossings.of(edge, nurbs(square), TOL);
+				q.should.have.length(1);
+				q[0].should.match({ kind : 'overlap', sameDirection : true });
+				q[0].u1[0].should.be.approximately(1, 1e-12);
+				q[0].u1[1].should.be.approximately(2, 1e-12);
+			});
+
+			it('a vertex touching the segment inside a detour stays a touch, in both orders (found by review)', () => {
+				// the detour above, with a vertex rising to touch the segment from below in the middle of the gap
+				const d = 0.75 * TOL, s = seg([ 0, 0 ], [ 10, 0 ]);
+				const b = nurbs(poly([ [ 1, 0 ], [ 5 - d, 0 ], [ 5 - d, -1 ], [ 5, 0 ], [ 5 + d, -1 ], [ 5 + d, 0 ], [ 9, 0 ] ]));
+				for (const r of [ Crossings.of(s, b, TOL), Crossings.of(b, s, TOL) ]) r.map(c => c.kind + (c.contact ?? '')).should.eql([ 'overlap', 'pointtouch', 'overlap' ]);
+			});
+
+			it('a repeated vertex, or a chamfer shorter than tol, at the corner is still one corner (found by review)', () => {
+				const s = seg([ 0, 0 ], [ 10, 0 ]);
+				for (const L of [ poly([ [ 1, 0 ], [ 9, 0 ], [ 9, 0 ], [ 9, -5 ] ]), poly([ [ 1, 0 ], [ 9 - 1e-7, 0 ], [ 9, -1e-7 ], [ 9, -5 ] ]) ]) {
+					const r = Crossings.of(s, nurbs(L), TOL), q = Crossings.of(nurbs(L), s, TOL);
+					r.should.have.length(1); q.should.have.length(1);
+					r[0].kind.should.equal('overlap'); q[0].kind.should.equal('overlap');
+					r[0].u0[0].should.be.approximately(0.1, 1e-12);
+					r[0].u0[1].should.be.approximately(0.9, 1e-7);
+					q[0].u1[1].should.be.approximately(0.9, 1e-7);
+					matched(r[0], asNurbs(s).curve, L); matched(q[0], L, asNurbs(s).curve);
+				}
+			});
+
+			it('a corner alone is no end: a polyline\'s vertex on a line still touches or crosses it', () => {
+				const s = seg([ 0, 0 ], [ 10, 0 ]);
+				const vee = poly([ [ 3, 2 ], [ 5, 0 ], [ 7, 2 ] ]), zig = poly([ [ 3, 2 ], [ 5, 0 ], [ 7, -2 ] ]);
+				for (const r of [ Crossings.of(s, nurbs(vee), TOL), Crossings.of(nurbs(vee), s, TOL) ]) r.map(c => c.kind + c.contact).should.eql([ 'pointtouch' ]);
+				for (const r of [ Crossings.of(s, nurbs(zig), TOL), Crossings.of(nurbs(zig), s, TOL) ]) r.map(c => c.kind + c.contact).should.eql([ 'pointcross' ]);
+			});
+
+			it('a curve that bends away smoothly is unchanged: its start on the segment is one end point (a known limit)', () => {
+				// a quadratic starting along the segment and curving off: no corner, so the contact ends where it leaves,
+				// which is no end of either curve; the rule still gives one end point, its start
+				const smooth = { degree : 2, knots : [ 0, 0, 0, 1, 1, 1 ], controlPoints : [ [ 1, 0, 1 ], [ 5, 0, 1 ], [ 9, 4, 1 ] ] };
+				const s = seg([ 0, 0 ], [ 10, 0 ]);
+				for (const [ r, key ] of [ [ Crossings.of(s, nurbs(smooth), TOL), 'end1' ], [ Crossings.of(nurbs(smooth), s, TOL), 'end0' ] ]) {
+					r.should.have.length(1);
+					r[0].should.match({ kind : 'point', contact : 'end', [key] : 'start' });
+				}
+			});
+
+			it('a turn too small to tell from straight at tol is no corner: the polyline leaves as a smooth curve does', () => {
+				// the second leg turns by 1e-9 rad: 4 units along each leg from the knot (the shorter leg), the legs are 4e-9
+				// apart, far under tol, so the knot is no corner, and the overlap does not stop there. The second leg leaves the
+				// segment only about 1000 units on, which is no end: one end point, as for a smooth departure (the known limit)
+				const bent = poly([ [ 1, 0 ], [ 5, 0 ], [ 10005, 1e-5 ] ]), s = seg([ 0, 0 ], [ 2000, 0 ]);
+				for (const [ r, key ] of [ [ Crossings.of(s, nurbs(bent), TOL), 'end1' ], [ Crossings.of(nurbs(bent), s, TOL), 'end0' ] ]) {
+					r.should.have.length(1);
+					r[0].should.match({ kind : 'point', contact : 'end', [key] : 'start' });
+				}
+			});
 		});
 
 		it('refuses curves that are not plane, not finite, or with a weight that is not positive', () => {
