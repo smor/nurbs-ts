@@ -12,7 +12,8 @@ boundaries and how they would map to packages, so new code respects them now.
 | `solid` | B-reps, surface/surface intersection, Booleans, fillets (new edges and own edges, `BrepEdges`), triangle meshes, makeability checks, implicit solids and lattices (`Implicit`), differential growth (`Growth`), parameterised primitive solids (`solid/primitives/`: `Profile`, `Profiles`, `Polyhedra`, `Primitives`, `Catalog`, and the Grasshopper-style builders `Nodes`), and the edges and seams of a Boolean result as lines (`FaceEdges`) | core, eval |
 | `recipes` | parametric objects (vessels, mug, appliance, …) | core, eval, solid |
 | `model` | the feature tree: documents of parameters and features regenerated into named solids (`Model`); a part's preview tree, the canonical solids' membership by formula (`Canonical`) and the plan a drawing adapter draws a preview from, with its GLSL (`PreviewPlans`, #497) | core, eval, solid |
-| `io` | file formats: STEP export of B-rep results (`Step`) | core, eval, solid |
+| `io` | file formats: STEP export of B-rep results (`Step`), SVG export of profiles and planar curves (`Svg`) | core, eval, solid |
+| `laser` | laser cutting on exact profiles (#380): the kerf's cut path (`Laser.kerf`, #690). **The owner's decision, 2026-12-21** (#690): it lives in the library, above `solid` (its offset, `ProfileOffset`, needs `Extrusion` and so most of the B-rep code), and moves into a workspace package once "brep" is one. Known limit: a step or a chamfer shorter than about the kerf at a concave corner is refused as a feature that narrow, until `ProfileOffset` drops a used-up segment (#699) | core, eval, solid |
 | `view` | `Inspect`, display data for curves, surfaces, B-reps and meshes, and `ViewScene`, which writes such a view as a scene | core, eval, solid, scene |
 | `scene` | the scene (#194): what is shown, as glTF 2.0 data. Its types (`Gltf`), how a part is built from an engine mesh (`Scenes.part`) and read back, how .glb and .gltf files are written and read (`Scenes`), and the shelf's layout of parts, written as each part node's translation (`Shelf`). Plain data: no engine, no view, no package, no framework | core (for `core/Fdlibm` only) |
 | `engine` | the graph engine: evaluates documents for a page, a worker or a Node script through a typed message protocol (`Engine`, `EngineClient`, `Meshes`; [engine.md](engine.md)). It emits scenes (`Parts`) | core, eval, solid, model, scene |
@@ -30,7 +31,7 @@ Dependencies only point down this table: no folder imports from one below it.
 3. **brep**: `Brep`, `SurfaceIntersect`, `BrepBoolean`, `BrepShell` (with `Seams`), `ShellMesher`, `PointInFace`, `MassProperties`, `Clearance`, `Extrusion`, `Lathe`, `Fillet`, `Shell`, and the primitives (`solid/primitives/`). Depends on nurbs and mesh.
 4. **recipes**: depends on nurbs and brep.
 5. **model**: `model/`. Depends on nurbs and brep. The modelling front end that recipes and apps build on.
-6. **io**: `io/Step.ts`. Depends on nurbs and brep. It could live in brep; on its own it keeps file formats out of the
+6. **io**: `io/Step.ts`, `io/Svg.ts`. Depends on nurbs and brep. It could live in brep; on its own it keeps file formats out of the
    modelling package, and new formats (IGES, 3MF) join it.
 7. **inspect**: `view/Inspect.ts`, which turns objects into plain layers, and `view/ViewScene.ts`, which writes a view as a
    scene. Depends on nurbs, brep, mesh and scene.

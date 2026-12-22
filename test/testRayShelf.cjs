@@ -275,8 +275,11 @@ describe('the volume of each piece on the shelf by rays is its exact volume (#65
 	// Rays up the z axis over each piece's island box, from under it, their length counted in that island alone (the
 	// shader's gLengthIsland): the other pieces of its column are never counted. The truth is Pappus's theorem on the pot's
 	// meridian (`pappus`).
-	var LIMIT = 0.002, N = 200, doc = fixture(POTTERY), trees = null;
-	before(function () { this.timeout(budget(60000)); trees = new lib.Graph().previewTrees(doc); });
+	// One Graph for the trees and the jug's mesh: the pottery's sketches, solved for the trees, are not solved again in the
+	// jug's test, which ran past its 60 s beside two other workers (#705).
+	var LIMIT = 0.002, N = 200, doc = fixture(POTTERY), graph = null, trees = null;
+	before(function () { this.timeout(budget(60000)); graph = new lib.Graph(); trees = graph.previewTrees(doc); });
+	after(function () { graph = trees = null; });
 	var measure = function (names, seed) {
 		var s = shelfOf(trees, names, doc.view.shelf, { maxVectors : 200, dataTexture : true }), worst = 0;
 		names.forEach(function (n, pi) {
@@ -301,7 +304,7 @@ describe('the volume of each piece on the shelf by rays is its exact volume (#65
 	});
 	it('Pappus agrees with the export mesh at 0.002 mm on the jug, within the mesh\'s shortfall (a check of the truth) @slow', function () {
 		this.timeout(budget(60000));
-		var g = new lib.Graph(), ex = g.evaluate(doc, { output : 'EBA_jug', mesh : { chordal : 0.002 } }).export, v = 0;
+		var ex = graph.evaluate(doc, { output : 'EBA_jug', mesh : { chordal : 0.002 } }).export, v = 0;
 		ex.mesh.triangles.forEach(function (t) { var a = ex.mesh.vertices[t[0]], b = ex.mesh.vertices[t[1]], c = ex.mesh.vertices[t[2]]; v += lib.Vec.dot(a, lib.Vec.cross(b, c)) / 6; });
 		var p = pappus(trees.EBA_jug.leaves[0].shape);
 		console.log('      the jug: Pappus ' + p.toFixed(2) + ' mm3, export mesh ' + v.toFixed(2) + ' mm3');

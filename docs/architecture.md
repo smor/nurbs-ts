@@ -574,6 +574,8 @@ and the overlay is the editor's own folder until a second app takes it (it then 
 | Display data | `src/view/Inspect.ts` |
 | Evaluating documents for an app, a worker or a Node script | `src/engine/`, [engine.md](engine.md) |
 | STEP export | `src/io/Step.ts`, [step.md](step.md) |
+| SVG export of profiles and planar curves | `src/io/Svg.ts`, [svg.md](svg.md) |
+| Laser cutting: the kerf's cut path (#690) | `src/laser/Laser.ts` |
 | Feature tree, persistent names, verdict | `src/model/Model.ts`, [model.md](model.md) |
 | Node graphs and the node editor | `src/model/Graph.ts`, `editor/`, [visual-programming.md](visual-programming.md) |
 | Graph and model file formats, schemas, stability | `schema/`, `test/testFormats.cjs`, [formats.md](formats.md) |
