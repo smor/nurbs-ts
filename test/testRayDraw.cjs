@@ -376,6 +376,23 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.frame.should.be.a.Number();
 	});
 
+	// a view alone made with the generic program, during a drag: a new tree is drawn at once by the generic program, and its
+	// first program is compiled at once and takes its place while the drag goes on, with the same bytes, as slice 7b
+	// compiles a new tree's first program at once (the drag is not left on the generic program until it rests)
+	it('a view made with the generic program, during a drag, has a new tree\'s own program compiled at once and swapped in before the drag ends, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
+		// (how long the drag waits for the egg's own program: its compile on SwiftShader, well within)
+		var DRAG_WAIT_MS = 240000;
+		var u = await page.value('window.rays.genericDrag(' + JSON.stringify(genericRawOf(egg, 'drag ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ',' + DRAG_WAIT_MS + ')');
+		console.log('      the egg during a drag: generic first ' + u.genericFirst + ', its own program in ' + u.waited.toFixed(0) + ' ms (' + u.own + '), shaders ' + u.compiled);
+		u.drawn.should.be.true();
+		u.genericFirst.should.be.true('the first picture is the generic program\'s');
+		u.own.should.be.true('the part\'s own program swapped in while the drag goes on');
+		u.compiled.should.be.above(0);
+		differing(u.first, u.then).n.should.equal(0, 'the same shaded bytes');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)

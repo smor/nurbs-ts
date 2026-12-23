@@ -109,6 +109,11 @@ export interface RayViewOptions {
     plain? : Pick<DrawMaterial, "roughness" | "metalness">;
     /** Called when the picture is to be drawn again by itself: an SVG motif the looks wear has been read (`motifs`). */
     changed? : () => void;
+    /**
+     * Called when the view has put another program of the part in place by itself and drawn it (the part's own program in
+     * the generic program's place, or its faster one): a worker tells the page its state then (#650 slice 7c).
+     */
+    swapped? : () => void;
     /** The pixel ratio a `size` without one draws at (capped by `maxPixelRatio`); the page's `devicePixelRatio` when left out (a worker has none). */
     pixelRatio? : number;
     /** Where the SVG motifs are drawn (`SvgHost`): the page's when left out; in a worker, one the page reads them for (#650 slice 7b). */
@@ -1118,7 +1123,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // finished by the GPU once before it is said kept. One that does not compile leaves the first kept, and is not asked again
     // (`text`: the program swapped in, the plan's faster one after its first; after the generic program, the part's own:
     // its faster one, or its first where it has none or the faster one did not compile, #650 slice 7c)
-    const startUpgrade = ( data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null, text : string | undefined = data.fast ) => {
+    // (`now`: swapped in once compiled, during a drag too: a drag's first program after the generic program, #650 slice 7c)
+    const startUpgrade = ( data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null, text : string | undefined = data.fast, now = false ) => {
         // (only for the plan given last: another tree's first program compiling, this one waits for no compile of ours)
         if (text == null || fastFailed.has( key ) || shown == null || shown.key != key || latest != key) return;
         dropUpgrade();
@@ -1127,7 +1133,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         const material = litMaterial( data, own, curvature, f, key, text );
         const mesh = new THREE.Mesh( geometry, material );
         mesh.frustumCulled = false;
-        const program : Program = { key, mesh, material, own, faces : shown.faces, curvature, looksKey : featureKey( f ), fast : true };
+        const fastOne = text === data.fast || data.fast == null;
+        const program : Program = { key, mesh, material, own, faces : shown.faces, curvature, looksKey : featureKey( f ), fast : fastOne };
         const alone = new THREE.Scene();
         alone.environment = env;
         alone.add( mesh );
@@ -1153,15 +1160,17 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             }
             // (compiled during a drag: swapped in once it ends, the drag drawn by the first program)
             const showing = () => shown != null && shown.key == key ? shown : null;
-            if (movingNow && !(await rest( () => upgrade !== u || showing() == null ))) { if (upgrade === u) { upgrade = null; release( material, own ); } return false; }
-            const now = showing();
-            if (now == null) return false;
+            if (!now && movingNow && !(await rest( () => upgrade !== u || showing() == null ))) { if (upgrade === u) { upgrade = null; release( material, own ); } return false; }
+            const on = showing();
+            if (on == null || upgrade !== u) return false;
             upgrade = null;
-            program.faces = now.faces;
+            program.faces = on.faces;
             swap( program );
-            fastReady.add( key );
+            if (fastOne) fastReady.add( key );
             draw( "shaded", null );
-            return (await finished()) && shown === program;
+            const done = (await finished()) && shown === program;
+            if (done) options.swapped?.();
+            return done;
         } );
         upgrade = u;
     };
@@ -1193,9 +1202,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
 
     // a plan drawn by the generic program (#650 slice 7c): its numbers in the generic program's texture, the program swapped
     // in at the next turn (no compile: it waits only for the generic program's own, made with the view), drawn and finished
-    // by the GPU; then, in a view alone (`whole`), the part's own program (its faster one, else its first) compiled once the
-    // input has rested and swapped in, as slice 7b's faster program is. Where the generic program did not compile, the plan
-    // is drawn as in slice 7b
+    // by the GPU; then, in a view alone (`whole`), the part's first program compiled at once and swapped in once compiled
+    // (its faster one where it has none, or compiled it before), and its faster program once the input has rested, as in
+    // slice 7b. Where the generic program did not compile, the plan is drawn as in slice 7b
     const genericUpdate = ( data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null, g : NonNullable<typeof gen> ) : "program" => {
         const program = g.program;
         let asked : Promise<boolean> | null = null;
@@ -1218,11 +1227,22 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             if (!(await finished()) || shown !== program || program.key != key) return false;
             shownDrawn = true;
             if (myRole == "whole") {
-                stirred = Math.max( stirred, performance.now() );
-                asked = rest( () => shown !== program || program.key != key, () => latest == key ).then( up => {
+                // (the part's first program compiled at once and swapped in once compiled, during a drag too, as slice 7b
+                // compiles a new tree's first program at once: a drag is not left on the generic program, about 1.2 times
+                // the reference program's GPU time; its faster program then once the input has rested)
+                const first = data.fast == null || fastReady.has( key ) ? data.fast ?? data.glsl : data.glsl;
+                startUpgrade( data, key, curvature, f, env, first, true );
+                const compiled = upgrade != null ? upgrade.done : Promise.resolve( false );
+                asked = compiled.then( up => {
                     if (!up) return false;
-                    startUpgrade( data, key, curvature, f, env, data.fast ?? data.glsl );
-                    return upgrade != null ? upgrade.done : false;
+                    const on = shown;
+                    if (on == null || on.key != key || on.fast) return up;
+                    stirred = Math.max( stirred, performance.now() );
+                    return rest( () => shown !== on, () => latest == key ).then( ok => {
+                        if (!ok) return false;
+                        startUpgrade( data, key, curvature, f, env );
+                        return upgrade != null ? upgrade.done : false;
+                    } );
                 } );
             }
             return true;
@@ -1230,7 +1250,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         pending = p;
         settling = { key, done : p.done };
         if (keeping != null && shown != null && keeping.key == shown.key) shownKeeping = keeping;
-        keeping = { key, done : p.done.then( ok => ok && (asked ?? Promise.resolve( false )).then( up => up || (shown === program && program.key == key && fastFailed.has( key )) ) ) };
+        keeping = { key, done : p.done.then( ok => ok && (asked ?? Promise.resolve( false )).then( up => up || (shown != null && shown.key == key && fastFailed.has( key )) ) ) };
         return "program";
     };
 

@@ -68,7 +68,7 @@ export function serveRayView( scope : { postMessage( m : RayFromWorker, transfer
         if (m.t == "init") {
             canvas = m.canvas;
             try {
-                view = createRayView( canvas, { ...m.options, svgHost, changed : () => { state(); send( { t : "changed" } ); } } );
+                view = createRayView( canvas, { ...m.options, svgHost, changed : () => { state(); send( { t : "changed" } ); }, swapped : state } );
             } catch (err) {
                 send( { t : "failed", error : err instanceof Error ? err.message : String( err ) } );
                 return;

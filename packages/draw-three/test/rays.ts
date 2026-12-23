@@ -86,9 +86,9 @@ const RETURN_AFTER_MS = 200;
 // how long `updateNow` (with its picture) and `superseded` hold the new plan's compile, in ms: the stand-in GPU would finish
 // it at its first look, and in the worker that look comes before the page's next call (the picture, the plan after it)
 const NEW_PLAN_HOLD_MS = 500;
-// compiles held for `ms`: on the page, or in the worker (rayWorker.ts)
-const holdFor = ( ms : number ) => {
-    if (inWorker) { workers[0]!.postMessage( { t : "hold", ms } ); return; }
+// compiles held for `ms`: on the page, or in the worker (rayWorker.ts): the view `of`'s, else the first
+const holdFor = ( ms : number, of : RayView | null = null ) => {
+    if (inWorker) { ((of != null ? workerOf.get( of ) : undefined) ?? workers[0]!).postMessage( { t : "hold", ms } ); return; }
     holdCompile = true;
     setTimeout( () => { holdCompile = false; }, ms );
 };
@@ -98,6 +98,16 @@ const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | Dra
 // draw), in order, and the draws to targets: the page's own, or the first worker's
 let probed = 0;
 interface Probed { sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }
+// how many of the sources holding the first marker were handed WebGL after the `from`-th event and before the first draw
+// that came after it (a part's first picture: the shaders compiled for it, not those handed once it was drawn)
+const beforeDraw = ( p : Probed, from : number ) : number => {
+    let n = 0;
+    for (const e of p.events.slice( from )) {
+        if (e === "draw") return n;
+        if (p.sources[e]?.[0] === true) n++;
+    }
+    return n;
+};
 const probe = ( markers : Array<string>, of : RayView | null = null ) : Promise<Probed> => {
     if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice(), targets : targets.slice() } );
     const w = (of != null ? workerOf.get( of ) : undefined) ?? workers[0]!, id = ++probed;
@@ -340,16 +350,42 @@ const base64 = ( data : Uint8Array ) => {
         v.role( "whole" );
         v.camera( c );
         const shots = async () => ({ depth : base64( (await pictureOf( v, "depth" )).data ), shaded : base64( (await pictureOf( v, "shaded" )).data ) });
-        const before = (await probe( ["rayTrace"], v )).sources.length;
+        const p0 = await probe( ["rayTrace"], v ), before = p0.sources.length;
+        // (the part's own program is compiled at once after the first picture: held meanwhile, so that the first picture
+        // is read before it can take its place)
+        holdFor( HELD_COMPILE_MS, v );
         v.update( dataOf( raw ) );
         const drawn = await v.drawn();
-        const compiledFirst = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
+        const compiledFirst = beforeDraw( await probe( ["rayTrace"], v ), p0.events.length );
         const genericFirst = v.programs().generic === true, keepingFirst = v.keeping(), first = await shots();
         const kept = await v.kept();
         const compiledKept = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
         const genericKept = v.programs().generic === true, keeping = v.keeping(), then = await shots();
         const frame = await v.frameTime( 64, 48 );
         return { drawn, compiledFirst, genericFirst, keepingFirst, first, kept, compiledKept, genericKept, keeping, then, frame : "ms" in frame ? frame.ms : frame.missed };
+    },
+    // on the generic view alone (`whole`), during a drag (`moving`): a new tree drawn by the generic program, then whether
+    // the part's own program took its place while the drag goes on (waited for up to `ms`), how many ray shaders were handed
+    // to WebGL for it, and both pictures' shaded bytes; the drag then ends
+    async genericDrag( raw : RawRays, c : PreviewCamera, ms : number ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        v.moving( true );
+        const before = (await probe( ["rayTrace"], v )).sources.length;
+        // (held, so that the first picture is read before the part's own program can take its place)
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        const genericFirst = v.programs().generic === true;
+        const first = base64( (await pictureOf( v, "shaded" )).data );
+        const t0 = performance.now();
+        while (v.programs().generic === true && performance.now() - t0 < ms) await new Promise( r => setTimeout( r, 50 ) );
+        const own = v.programs().generic !== true, waited = performance.now() - t0;
+        const compiled = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
+        const then = base64( (await pictureOf( v, "shaded" )).data );
+        v.moving( false );
+        return { drawn, genericFirst, own, waited, compiled, first, then };
     },
     // on the generic view alone (`whole`): a plan, kept on its own program; another tree, drawn by the generic program; the
     // first again: how many ray shaders were handed to WebGL for it the second time, whether the generic program drew it,
@@ -361,6 +397,8 @@ const base64 = ( data : Uint8Array ) => {
         v.update( dataOf( a ) );
         const kept = await v.kept();
         const before = base64( (await pictureOf( v, "shaded" )).data );
+        // (the other tree's own program, compiled at once after its first picture, held: it is drawn by the generic program)
+        holdFor( HELD_COMPILE_MS, v );
         v.update( dataOf( b ) );
         const other = await v.drawn(), otherGeneric = v.programs().generic === true;
         const sources = (await probe( ["rayTrace"], v )).sources.length;
