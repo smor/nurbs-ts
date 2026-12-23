@@ -366,7 +366,7 @@ const base64 = ( data : Uint8Array ) => {
     },
     // on the generic view alone (`whole`), during a drag (`moving`): a new tree drawn by the generic program, then whether
     // the part's own program took its place while the drag goes on (waited for up to `ms`), how many ray shaders were handed
-    // to WebGL for it, and both pictures' shaded bytes; the drag then ends
+    // to WebGL for it, and both pictures' shaded bytes; the drag then ends, and whether the program kept follows
     async genericDrag( raw : RawRays, c : PreviewCamera, ms : number ) {
         const v = gview!;
         v.role( "whole" );
@@ -384,8 +384,10 @@ const base64 = ( data : Uint8Array ) => {
         const own = v.programs().generic !== true, waited = performance.now() - t0;
         const compiled = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
         const then = base64( (await pictureOf( v, "shaded" )).data );
+        // (the drag ends: its faster program follows after the rest, waited for, so that nothing compiles past this step)
         v.moving( false );
-        return { drawn, genericFirst, own, waited, compiled, first, then };
+        const kept = await v.kept();
+        return { drawn, genericFirst, own, waited, compiled, first, then, kept };
     },
     // on the generic view alone (`whole`): a plan, kept on its own program; another tree, drawn by the generic program; the
     // first again: how many ray shaders were handed to WebGL for it the second time, whether the generic program drew it,

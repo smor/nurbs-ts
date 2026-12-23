@@ -391,6 +391,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.own.should.be.true('the part\'s own program swapped in while the drag goes on');
 		u.compiled.should.be.above(0);
 		differing(u.first, u.then).n.should.equal(0, 'the same shaded bytes');
+		u.kept.should.be.true('its faster program kept once the drag has ended');
 	});
 
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
