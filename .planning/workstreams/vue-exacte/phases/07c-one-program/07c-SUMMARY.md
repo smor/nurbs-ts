@@ -1,0 +1,55 @@
+# 07c summary: one generic program, and a second ray worker
+
+Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merged in (a merge). Not pushed.
+
+## What was built
+
+- **The generic program** (`RayPlans.GENERIC`, `genericData`, `RayPlan.code`): one fragment program, the reference
+  program of every kind, reads the part from a data texture (header, leaves' kinds, offsets and islands, the expression
+  as a postfix of bits, the islands' tables, then the rows and values). A part is one island holding every ray.
+- **The generic-first view** (`RayViewOptions.generic`, roles `whole`, `front`, `back`): the generic program compiled
+  once when the view is made (one-pixel target, canvas, volume on a float target), with every look feature; a plan with a
+  tree for it is drawn by it at once; the part's own program follows after the rest, or in the other worker.
+- **Two workers** (`createRayViewPair`, `RaysAdapter`, `editor/main.tsx`): the front draws what is on screen, the back
+  compiles the part's own program and draws it once on its hidden canvas, then the canvases swap at a frame.
+
+## Specs (SwiftShader)
+
+- testRayPlans, the generic program's tables and postfix: 11 of 11.
+- testRayDraw, generic against the part's own program, byte for byte: wall bracket, egg, dressed krater (page path);
+  egg and dressed krater (worker path); volumes of the TV support and the krater equal to the last bit (both paths);
+  the whole-mode swap on the egg (both paths). The other nine parts of GENERIC_PARTS were not run one by one here.
+- testRayShelfDraw, the shelf of three, generic against its reference plan: 1 of 1 (page path).
+- testRaysAdapter, the whole file: 19 of 19 (the two pair specs: a one-worker loss; a drag to a new tree). The
+  breaking-worker spec failed 3 times in 6 with two workers (the frame was asked after the page had gone on without the
+  worker, so it waited for the page view's compile); it now asks the frame as the worker breaks: 6 of 6.
+- Whole spec files after main's merge (page path): testRayDraw 56 of 56, testRayShelfDraw 5 of 5, testRayPlans 65 of
+  65, testEditorAuto 31 of 31, testEditorView 4 of 4, testRaysCoverage 3 of 3.
+- gate:fast, three runs: 2175 / 2176 / 2176 passing and 4 / 3 / 4 failing; the @slow step was not reached. The
+  failures are testEditorAuto's two shelf specs ("no view mesh again", "picture took 67 to 81 ms past the 35 ms bar"),
+  testGoldenSolves and testTransfinite timeouts. origin/main alone, same machine and hour, failed the same testEditorAuto
+  specs (plus a third, and two check-page specs of the comparison worktree's links): load, not this slice. Both
+  testEditorAuto shelf specs pass alone on both builds (2 of 2 runs each). The gate is not green here.
+- The full generic program compiles in about 325 s on SwiftShader, once per browser run.
+
+## Measures (recent laptop GPU, by hand)
+
+- Bench, the vine at 2.5 turns, full frame 2560x1600: reference program 103 ms, faster program 63.7 ms, generic 122 ms
+  (+19% over reference). Volume at 160x160 about 16 ms with each.
+- First picture of a part after its pick, Rays on, warm cache: 7b links 3 programs first (3.9 to 4.8 s after the pick);
+  7c draws it by the generic program 0 to 2 ms after its plan, 0 programs linked (TV stand, six windows, vine, crank,
+  sketched plate, art nouveau, the pottery). Cold cache: Rays chosen to on screen 4.7 to 5.1 s (the generic compile).
+- Paced traces, the vine, own latency medians per pair, 7b against 7c (before the routing fix): turns 1.5 to 2.1:
+  17.4 / 16.8 / 16.3 against 16.3 / 17.3 / 16.6; turns 1.5 to 2.5: 22.0 / 21.0 / 21.3 against 20.1 / 21.4 / 21.3
+  (p90 48.1 / 40.4 / 59.1 against 48.2 / 42.1 / 46.9). GPU time per value on 1.5 to 2.5: 10.4 against 14.4 ms (more values
+  on the generic or first program while the tree changes).
+- Not measured: paced traces of the final version (with routing), the TV support and the flywheel, the fresh-cache
+  drag, auto.cjs. The machine's load stayed above 2 for three hours from programs outside this work.
+
+## Known limits
+
+- No Curvature in the generic program: a part shaded by curvature waits for its own program (in the back worker).
+- A tree nested deeper than 31 levels has no code and keeps slice 7b's path.
+- The specs pay the generic program's SwiftShader compile, about 325 s per spec file that uses it.
+- The generic program costs about 1.2x the reference program on the GPU; during a tree change a drag's GPU time per
+  value is higher until the own program flips in.
