@@ -536,10 +536,10 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the worker\'s rays reach the screen');
 		(await o.p.value('window.ra.state()')).inWorker.should.be.true();
-		await o.p.value('window.ra.breakWorker()');
-		await o.p.value('window.ra.orbit(0.02)');
-		// (Auto's measure asked of the broken worker: answered, not left waiting)
-		var timed = await o.p.value('Promise.race([window.ra.frameTimes(1).then(r => r.frames), new Promise(r => setTimeout(() => r("waited"), 5000))])');
+		// (Auto's measure asked of the worker as it breaks, before the page knows: answered, not left waiting. Asked once the
+		// page has gone on without the worker, it would be the page's view's frame, which waits for that view's program:
+		// with two workers, #650 slice 7c, the page may know before the frame is asked)
+		var timed = await o.p.value('(async () => { window.ra.breakWorker(); const t = window.ra.frameTimes(1).then(r => r.frames); await window.ra.orbit(0.02); return Promise.race([t, new Promise(r => setTimeout(() => r("waited"), 5000))]); })()');
 		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')'), st = await o.p.value('window.ra.state()');
 		console.log('      broken: a frame asked answered ' + JSON.stringify(timed) + '; drawn ' + done.drawing + ' in ' + Math.round(done.ms) + ' ms, in a worker ' + st.inWorker + ', ' + st.canvases + ' rays canvas');
 		timed.should.not.equal('waited', 'a frame asked of the broken worker is answered');

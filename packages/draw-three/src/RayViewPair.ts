@@ -71,7 +71,8 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         }
     };
     // a promise of the key's own program on screen by a change of roles (false once another part is given)
-    const flippedTo = ( key : string ) : Promise<boolean> => new Promise( resolve => { waiters.push( { key, resolve } ); } );
+    // (at once false where no change of roles can come: a worker broken, the pair disposed, a context lost)
+    const flippedTo = ( key : string ) : Promise<boolean> => broken || disposed || lost[0] || lost[1] ? Promise.resolve( false ) : new Promise( resolve => { waiters.push( { key, resolve } ); } );
     // (by index, 0 or 1, without an index that might be past the end)
     const viewAt = ( i : number ) => i == 0 ? views[0] : views[1], canvasAt = ( i : number ) => i == 0 ? canvases[0] : canvases[1];
     const front = () => viewAt( f ), back = () => viewAt( 1 - f );
