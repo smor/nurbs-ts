@@ -75,6 +75,8 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
   a program swapped and a context given back mark the canvas stale): the front drew the new tree's picture twice, the
   second one holding value 8 on the worker's thread. Value 8 of the vine: 56, 46 and 21 ms after (load 3.2 to 3.9).
   Spec: testRayDraw "draws no picture for a render asked with nothing changed", page and worker paths (fails before).
+  The same camera and size given again (the page gives them with each picture) change nothing: the size no longer
+  resizes the canvas then, which would clear it.
 - Still open: during the swap both workers draw the drag's values, sharing the GPU (value 9's GPU time 31 to 35 ms
   against 15).
 - startUpgrade's retry with the first program after a faster one that did not compile now keeps `now`.

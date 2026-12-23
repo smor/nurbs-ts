@@ -894,6 +894,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // asked behind it drew the same picture again (measured 2026-12-23 on the vine column in two workers: the front's second
     // picture of the new tree, 28 ms of GPU, held the next value 50 ms on the worker's thread)
     let canvasStale = true;
+    // the camera and size last given (`camera`, `size`)
+    let cameraKey : string | null = null, sizeKey : string | null = null;
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
         // (the SVG motifs' numbers changed since the looks' texture was made: made again)
         if (svgAtlas.version() != lookVersion) { relook( lookFaces ); refeature(); }
@@ -1415,6 +1417,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         role( r ) { myRole = r; },
         generic() { if (gen == null && !warmed) warm(); return gen?.ready ?? Promise.resolve( false ); },
         camera( c ) {
+            // (the same camera given again, as the page gives it with each picture: nothing changes, and the canvas keeps
+            // its picture)
+            const key = JSON.stringify( [c.position, c.target, c.up ?? null, c.near, c.far] );
+            if (key == cameraKey) return;
+            cameraKey = key;
+            canvasStale = true;
             const up = c.up ?? [0, 0, 1];
             cam.up.set( up[0], up[1], up[2] );
             cam.position.set( c.position[0], c.position[1], c.position[2] );
@@ -1425,6 +1433,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         },
         size( width, height, pixelRatio ) {
             const ratio = Math.min( pixelRatio ?? deviceRatio(), options.maxPixelRatio );
+            // (the same size given again, as the page gives it with each picture: the canvas is not resized, which would
+            // clear it, and keeps its picture)
+            const key = `${String( width )} ${String( height )} ${String( ratio )}`;
+            if (key == sizeKey) return;
+            sizeKey = key;
+            canvasStale = true;
             if (renderer.getPixelRatio() != ratio) renderer.setPixelRatio( ratio );
             renderer.setSize( width, height, false );
             given.width = width; given.height = height;
@@ -1604,15 +1618,15 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         },
     };
     // (every call but those that only read, measure or draw offscreen may change the picture: the canvas then waits for
-    // its render)
-    const reads = new Set<string>( ["render", "frameTime", "settled", "image", "volume", "pick", "pickAt", "picture", "drawn", "kept", "keeping", "programs", "failure", "current", "uniformVectors", "moving"] );
+    // its render; the camera and the size say so themselves, only when they change)
+    const reads = new Set<string>( ["camera", "size", "render", "frameTime", "settled", "image", "volume", "pick", "pickAt", "picture", "drawn", "kept", "keeping", "programs", "failure", "current", "uniformVectors", "moving"] );
     const calls = view as unknown as Record<string, unknown>;
     for (const name of Object.keys( calls )) {
         const f = calls[name];
         if (reads.has( name ) || typeof f != "function") continue;
         calls[name] = ( ...a : Array<unknown> ) : unknown => { canvasStale = true; return (f as ( ...b : Array<unknown> ) => unknown).apply( view, a ); };
     }
-    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; } );
+    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; cameraKey = null; sizeKey = null; } );
     if (options.warm !== false) warm();
     return view;
 }

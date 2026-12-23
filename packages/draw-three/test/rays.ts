@@ -63,6 +63,8 @@ WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2R
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
     ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}),
     ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}) } );
+// the generic view's size (`makeGeneric`)
+let gsize : [number, number] = [1, 1];
 let rays : RayView | null = null, exact : Preview | null = null, inWorker = false;
 const workers : Array<Worker> = [];
 // each worker's view's worker (a probe asks the view's own)
@@ -316,6 +318,7 @@ const base64 = ( data : Uint8Array ) => {
     // of its own as the first; resolves once its generic program is compiled and drawn once, with how long that took (ms)
     async makeGeneric( width : number, height : number, glsl : string, genericWidth : number ) {
         const t0 = performance.now();
+        gsize = [width, height];
         gview = await viewOf( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false, generic : { glsl, width : genericWidth } } );
         gview.size( width, height );
         const ok = await gview.generic();
@@ -409,6 +412,9 @@ const base64 = ( data : Uint8Array ) => {
         const drawn = await v.drawn();
         await v.settled();
         const atFirst = await pictures();
+        // (the same camera and size given again, as the page gives them with each picture)
+        v.camera( c );
+        v.size( gsize[0], gsize[1] );
         v.render();
         await v.settled();
         const afterSame = (await pictures()) - atFirst;

@@ -404,7 +404,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 
 	// A render asked when nothing changed draws nothing (#650 slice 7c): a new tree's picture is drawn as its program is
 	// swapped in, and the render asked behind it drew it again, holding the next value on the GPU and the worker's thread
-	it('a view draws no picture for a render asked with nothing changed since its last whole picture, and one after a camera change @slow', async function () {
+	it('a view draws no picture for a render asked with nothing changed since its last whole picture (the same camera and size given again), and one after a camera change @slow', async function () {
 		await withGeneric();
 		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
 		var u = await page.value('window.rays.genericRedraw(' + JSON.stringify(genericRawOf(egg, 'redraw ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
