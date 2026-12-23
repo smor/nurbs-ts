@@ -32,7 +32,7 @@ let where : Where = "page", worker : Worker | null = null;
 const workers : Array<Worker> = [];
 let terminatedCount = 0;
 
-interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number; code? : Array<number>; fast? : string }
+interface RawRays { key : string; glsl : string; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; pieces? : Array<string>; texture? : boolean; dataWidth? : number; code? : Array<number>; fast? : string; bounds? : { min : [number, number, number], max : [number, number, number] } }
 
 const host = document.getElementById( "host" )!;
 let draw : Drawing | null = null, rays : RaysAdapter | null = null, changes = 0;
@@ -119,7 +119,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     show( raw : RawRays | { unsupported : string } ) {
         rays!.show( "unsupported" in raw ? raw : { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, ...(raw.pieces != null ? { pieces : raw.pieces } : {}),
             ...(raw.texture === true && raw.dataWidth != null ? { texture : true, dataWidth : raw.dataWidth } : {}),
-            ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}) } );
+            ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}),
+            ...(raw.bounds != null ? { bounds : raw.bounds } : {}) } );
         return this.state();
     },
     // what the view shows: the rays or the mesh, why the mesh, the rays' canvas's display (null: none made), the changes
@@ -262,6 +263,8 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
     },
     // a drag of a value begun or ended (the editor's `moving`)
     moving( on : boolean ) { rays!.moving( on ); },
+    // the part's volume by the rays, on an n x n grid over its plan's box (null where none is measured)
+    async volume( n : number ) { return (await rays!.volume( n ))?.volume ?? null; },
     // a worker's compiles held for `ms` (the specs' stand-in for a GPU that is still compiling: rayWorker.ts `hold`)
     hold( index : number, ms : number ) { workers[index]?.postMessage( { t : "hold", ms } ); },
     // Auto's measures (#650 slice 7): the part's frames as a drag draws it (`frameTime`), n of them; the losses counted

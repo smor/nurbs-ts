@@ -492,10 +492,10 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		plan.fast.should.be.a.String();
 		var tag = process.pid + ' ' + Date.now();
 		var rawOfTree = function (n) {
-			return Object.assign(rawOf(plan), { key : plan.key + ' tree ' + n + ' ' + tag, glsl : '// first ' + n + ' ' + tag + '\n' + plan.glsl, fast : '// faster ' + n + ' ' + tag + '\n' + plan.fast, code : Array.from(plan.code) });
+			return Object.assign(rawOf(plan), { key : plan.key + ' tree ' + n + ' ' + tag, glsl : '// first ' + n + ' ' + tag + '\n' + plan.glsl, fast : '// faster ' + n + ' ' + tag + '\n' + plan.fast, code : Array.from(plan.code), bounds : plan.bounds });
 		};
 		var one = rawOfTree(1), two = rawOfTree(2);
-		var markers = [ '// first 1 ' + tag, '// faster 1 ' + tag, '// first 2 ' + tag, '// faster 2 ' + tag ];
+		var markers = [ '// first 1 ' + tag, '// faster 1 ' + tag, '// first 2 ' + tag, '// faster 2 ' + tag, '#define RAY_VOLUME' ];
 		var until = async function (test, ms) {
 			var t0 = Date.now(), now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
 			while (!test(now) && Date.now() - t0 < ms) { await new Promise(function (r) { setTimeout(r, 100); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
@@ -506,6 +506,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		var first = await until(function (s) { return s.front == 1; }, COMPILE_MS);
 		first.front.should.equal(1, 'the first tree\'s own program on screen, by the second worker');
 		first.workers[1].marked[1].should.be.above(0, 'its faster program');
+		first.workers[1].marked[4].should.be.above(0, 'and its volume program, at rest, before its canvas took over');
 		// a drag reaches the second tree: drawn at once by the generic program; its first program compiled in the other
 		// worker during the drag, whose canvas takes over
 		await p.value('window.ra.moving(true)');
@@ -516,6 +517,16 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		during.workers[0].marked[2].should.be.above(0, 'its first program compiled');
 		during.workers[0].marked[3].should.equal(0, 'not its faster one, during the drag');
 		during.workers[1].marked[2].should.equal(0, 'nothing of it compiled in the worker on screen');
+		// (its volume program waits for the volume to be asked: a program's first draw holds the GPU process's main thread,
+		// which the front's values wait for too)
+		during.workers[0].marked[4].should.equal(first.workers[0].marked[4], 'no volume program compiled in the back during the drag');
+		// the volume asked during the drag (the editor asks it when the drag slows): measured by the generic program's volume
+		// program, already compiled, which gives the part's own program's number to the last bit (testRayDraw), not by a
+		// volume program of the part's own compiled then
+		var dragged = await p.value('window.ra.volume(64)');
+		dragged.should.be.a.Number().and.above(0);
+		var asked = await until(function () { return true; }, 0);
+		asked.workers[0].marked[4].should.equal(first.workers[0].marked[4], 'no volume program compiled for a volume asked during the drag');
 		// back to the first tree, still dragging: the second worker draws its program kept aside, with no compile
 		var compiled = during.workers.map(function (w) { return w.marked[0] + w.marked[1]; });
 		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
@@ -525,6 +536,15 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		back.workers.map(function (w) { return w.marked[0] + w.marked[1]; }).should.eql(compiled, 'no program of the first tree compiled again');
 		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
 		await p.value('window.ra.moving(false)');
+		// at rest, the second tree again: its volume asked is measured by its own volume program, compiled now, with the same
+		// number as the generic program's during the drag
+		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
+		await until(function (s) { return s.front == 0; }, COMPILE_MS);
+		await new Promise(function (r) { setTimeout(r, 2000); });
+		var rested = await p.value('window.ra.volume(64)');
+		var after = await until(function () { return true; }, 0);
+		after.workers[0].marked[4].should.be.above(asked.workers[0].marked[4], 'its own volume program compiled at rest');
+		rested.should.equal(dragged, 'the same volume, to the last bit');
 		await p.close();
 	});
 

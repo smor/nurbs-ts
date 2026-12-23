@@ -392,6 +392,14 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.compiled.should.be.above(0);
 		differing(u.first, u.then).n.should.equal(0, 'the same shaded bytes');
 		u.kept.should.be.true('its faster program kept once the drag has ended');
+		// the volume asked during the drag: measured by the generic program's volume program, already compiled, not by a
+		// volume program compiled then (a program's first draw holds the GPU process's main thread, which the picture on
+		// screen waits for too); at rest by its own, compiled then, with the same number to the last bit
+		console.log('      its volume during the drag ' + u.dragVolume + ' (volume programs compiled ' + u.dragVolumes + '), at rest ' + u.restVolume + ' (' + u.restVolumes + ')');
+		u.dragVolume.should.be.a.Number().and.above(0);
+		u.dragVolumes.should.equal(0, 'no volume program compiled for a volume asked during the drag');
+		u.restVolumes.should.equal(1, 'its own volume program compiled at rest');
+		u.restVolume.should.equal(u.dragVolume, 'the same volume, to the last bit');
 	});
 
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader

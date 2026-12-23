@@ -1152,7 +1152,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 // (after the generic program, a faster program that did not compile gives way to the plan's first)
                 if (error != null && shown?.generic === true && text === data.fast && data.glsl !== text) {
                     console.warn( `nurbs-ts rays: the faster program did not compile; the first is compiled in its place: ${error}` );
-                    startUpgrade( data, key, curvature, f, env, data.glsl );
+                    startUpgrade( data, key, curvature, f, env, data.glsl, now );
                     return upgrade != null ? (upgrade as { done : Promise<boolean> }).done : false;
                 }
                 if (error != null) { fastFailed.add( key ); console.warn( `nurbs-ts rays: the faster program did not compile; the first is kept: ${error}` ); }
@@ -1350,8 +1350,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 shownDrawn = false;
                 draw( "shaded", null );
                 if (!(await finished()) || shown !== program) return false;
-                // (the back view of a pair: the part's volume program compiled and drawn once too, before the page shows it)
-                if (backing() && data.bounds != null && renderer.extensions.get( "EXT_color_buffer_float" ) != null) await volumeOf( latestData != null && latestData.key == data.key ? latestData : data ).ready;
+                // (the back view of a pair at rest: the part's volume program compiled and drawn once too, before the page shows
+                // it. Not during a drag, `back-first`: a program's first draw runs in the GPU process's one main thread, which
+                // every context's commands wait for, so the front's values waited for it too, measured 2026-12-23 on a fresh
+                // shader cache: two first draws of about 3.3 s each, the picture's and the volume's, the second one now left
+                // for when the volume is asked)
+                if (myRole == "back" && data.bounds != null && renderer.extensions.get( "EXT_color_buffer_float" ) != null) await volumeOf( latestData != null && latestData.key == data.key ? latestData : data ).ready;
                 if (shown !== program) return false;
                 shownDrawn = true;
                 // the faster program, compiled once the first picture is on the canvas and the input has rested (not before:
@@ -1444,8 +1448,19 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             // (the generic program's volume while it draws the part, #650 slice 7c: no program of the part's own is compiled
             // for it; its numbers are the generic program's texture, which follows the plan's)
             const g = gen, generic = g != null && g.ok === true && shown === g.program && shown.key == latest;
-            const v = generic ? { key : data.key, mesh : g.volume, own : g.program.own, ready : g.ready } : volumeOf( data );
-            const stale = () => generic ? shown !== g.program || g.program.key != latest : volumeProgram !== v;
+            // (the part's own program on screen, its volume program not compiled yet, and the input not at rest: measured by
+            // the generic program's volume program too, which gives the same number to the last bit, its texture written with
+            // the plan's numbers; the part's own is compiled once the input has rested. A program's first draw holds the GPU
+            // process's main thread, which every context's draws wait for: measured 2026-12-23 on the vine column in two
+            // workers, a volume program's compile and first draw asked as a drag slowed held the picture on screen 380 ms)
+            const borrow = !generic && g != null && g.ok === true && data.code != null && !restful() && (volumeProgram == null || volumeProgram.key != data.key);
+            if (borrow) {
+                genericOwn( data );
+                const key = data.key;
+                void rest( () => latest != key ).then( ok => { if (ok && latestData != null && latestData.key == key && failure == null && (volumeProgram == null || volumeProgram.key != key)) volumeOf( latestData ); } );
+            }
+            const v = generic || borrow ? { key : data.key, mesh : g.volume, own : g.program.own, ready : g.ready } : volumeOf( data );
+            const stale = () => generic ? shown !== g.program || g.program.key != latest : borrow ? latest != v.key : volumeProgram !== v;
             if (!(await v.ready) || stale() || latestData?.key != v.key) return null;
             // drawn once the GPU has finished the picture before it (a fence): sent right behind it, the driver may run the
             // two as one batch, and the picture is then seen only once the volume is done too (measured on the vine column
@@ -1458,7 +1473,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             // the latest numbers of the same tree, and their box
             const now = latestData, b = over ?? now.bounds;
             if (b == null) return null;
-            if (!generic) setOwn( v.own, now );
+            if (borrow) genericOwn( now );
+            else if (!generic) setOwn( v.own, now );
             const volumeTarget = volumeTargetOf( n );
             box.uVolMin.value.set( b.min[0], b.min[1], b.min[2] );
             box.uVolMax.value.set( b.max[0], b.max[1], b.max[2] );

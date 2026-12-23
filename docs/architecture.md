@@ -627,8 +627,15 @@ canvas, then draws the latest numbers and camera; once the GPU has finished that
 the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
 front. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
 input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
-as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one waits for
-the rest. The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
+as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
+volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has
+not rested (the editor asks it as a drag slows) is measured by the generic program's volume program, which gives the same
+number to the last bit; the part's own is compiled once the input has rested. The reason: a program's first draw (its
+pipeline built by the driver, after the link) runs on the GPU process's one main thread, which every context's commands
+wait for, so a compile in the back still holds the front's pictures while it lasts (measured on 2026-12-23 in a Chrome trace
+of the vine column at turns 1.5 to 2.5: a volume program's first draw held the GPU process 382 ms and the picture on screen
+403 ms; with an empty shader cache, the first program's two first draws held it 3.5 s each, which no change of ours can
+shorten). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
 shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
 swap is dropped when a later one overtook it, the tree changed, a worker broke or a context was lost meanwhile. Each worker keeps the part's own program
 it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the

@@ -384,10 +384,18 @@ const base64 = ( data : Uint8Array ) => {
         const own = v.programs().generic !== true, waited = performance.now() - t0;
         const compiled = (await probe( ["rayTrace"], v )).sources.slice( before ).filter( x => x[0] === true ).length;
         const then = base64( (await pictureOf( v, "shaded" )).data );
+        // the volume asked during the drag, and again at rest (the editor asks it when a drag slows): the volume programs
+        // compiled for each
+        const volumes = async () => (await probe( ["#define RAY_VOLUME"], v )).sources.filter( x => x[0] === true ).length;
+        const volumesBefore = await volumes();
+        const dragVolume = (await v.volume( 64 ))?.volume ?? null;
+        const dragVolumes = (await volumes()) - volumesBefore;
         // (the drag ends: its faster program follows after the rest, waited for, so that nothing compiles past this step)
         v.moving( false );
         const kept = await v.kept();
-        return { drawn, genericFirst, own, waited, compiled, first, then, kept };
+        const restVolume = (await v.volume( 64 ))?.volume ?? null;
+        const restVolumes = (await volumes()) - volumesBefore - dragVolumes;
+        return { drawn, genericFirst, own, waited, compiled, first, then, kept, dragVolume, dragVolumes, restVolume, restVolumes };
     },
     // on the generic view alone (`whole`): a plan, kept on its own program; another tree, drawn by the generic program; the
     // first again: how many ray shaders were handed to WebGL for it the second time, whether the generic program drew it,

@@ -57,6 +57,19 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
   (testRayDraw's drag spec: page and worker paths pass, fails before).
 - testRayShelfDraw's generic spec compares the shaded picture too: 0 pixels differ.
 
+## The stall while the back compiles (traced 2026-12-23)
+
+- Mechanism, from Chrome traces of the vine column (turns 1.5 to 2.5): a program's first draw runs on the GPU process's
+  main thread, which every context's commands wait for, so a compile in the back worker still holds the front's
+  pictures. Warm cache: the volume program's first draw held the GPU main thread 382 ms, value 11 took 403 ms (the 387 and
+  434 ms values of the paced pairs). Empty shader cache: the first program's two first draws took 3.5 s each, the
+  front's values 13 and 14 waited 3.4 to 3.6 s each (7b pays the same in its value 7: the compile is the driver's).
+- Fix: the back no longer compiles the volume program during a drag (only at rest, role `back`), and a volume asked
+  while the input has not rested and the part's own volume program is not compiled is measured by the generic
+  program's volume program (the same number to the last bit); the part's own is compiled at rest. Specs:
+  testRaysAdapter's pair drag (fails before), testRayDraw's drag (page and worker paths, fails before).
+- startUpgrade's retry with the first program after a faster one that did not compile now keeps `now`.
+
 ## Known limits
 
 - No Curvature in the generic program: a part shaded by curvature waits for its own program (in the back worker).
