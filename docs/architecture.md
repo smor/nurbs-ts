@@ -635,7 +635,8 @@ pipeline built by the driver, after the link) runs on the GPU process's one main
 wait for, so a compile in the back still holds the front's pictures while it lasts (measured on 2026-12-23 in a Chrome trace
 of the vine column at turns 1.5 to 2.5: a volume program's first draw held the GPU process 382 ms and the picture on screen
 403 ms; with an empty shader cache, the first program's two first draws held it 3.5 s each, which no change of ours can
-shorten). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
+shorten). For the same reason the back's first draw of a program is one pixel of its hidden canvas (the pipeline built), and
+its whole picture is drawn once, as its canvas comes on screen. The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
 shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
 swap is dropped when a later one overtook it, the tree changed, a worker broke or a context was lost meanwhile. Each worker keeps the part's own program
 it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the

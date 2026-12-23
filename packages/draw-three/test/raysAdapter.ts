@@ -240,9 +240,9 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         made.forEach( c => { if (!order.has( c )) order.set( c, order.size ); } );
         for (const c of all) if (!order.has( c )) order.set( c, order.size );
         const front = all.find( c => c.classList.contains( "rays-view" ) );
-        const probes = await Promise.all( workers.map( ( w, i ) => new Promise<{ sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }>( resolve => {
+        const probes = await Promise.all( workers.map( ( w, i ) => new Promise<{ sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]>, dots : number }>( resolve => {
             const id = 1000 + i + 10 * ++probes0;
-            const heard = ( e : MessageEvent<{ t : string, id : number, sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }> ) => {
+            const heard = ( e : MessageEvent<{ t : string, id : number, sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]>, dots : number }> ) => {
                 if (e.data.t !== "probe" || e.data.id !== id) return;
                 w.removeEventListener( "message", heard );
                 resolve( e.data );
@@ -252,7 +252,7 @@ const whole = ( name : string ) => name.replace( /#\d+$/, "" );
         } ) ) );
         return { front : front == null ? -1 : order.get( front ) ?? -1, shown : front?.style.display ?? null, canvases : all.length,
             workers : probes.map( p => ({ marked : markers.map( ( _, k ) => p.sources.filter( x => x[k] === true ).length ),
-                pictures : p.events.filter( e => e === "draw" ).length - p.targets.length }) ) };
+                pictures : p.events.filter( e => e === "draw" ).length - p.targets.length, dots : p.dots }) ) };
     },
     // one worker's context lost or given back (`index`: in the order made), resolved once the adapter has heard
     async workerOne( index : number, t : "lose" | "restore" ) {

@@ -1348,7 +1348,15 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 pending = null;
                 swap( program );
                 shownDrawn = false;
+                // (the back view of a pair: one pixel of its hidden canvas, as the program's first draw for that canvas, its
+                // pipeline built by the driver; the whole picture is drawn as its canvas comes on screen. During a drag its
+                // pictures share the GPU with the front's: measured 2026-12-23 on the vine column, the back's whole picture
+                // here ran with the front's value after the new tree, which took 105 ms against about 22 for the values
+                // around it; with one pixel, 39 and 80 ms)
+                const onePixel = backing();
+                if (onePixel) { renderer.setScissor( 0, 0, 1, 1 ); renderer.setScissorTest( true ); }
                 draw( "shaded", null );
+                if (onePixel) renderer.setScissorTest( false );
                 if (!(await finished()) || shown !== program) return false;
                 // (the back view of a pair at rest: the part's volume program compiled and drawn once too, before the page shows
                 // it. Not during a drag, `back-first`: a program's first draw runs in the GPU process's one main thread, which

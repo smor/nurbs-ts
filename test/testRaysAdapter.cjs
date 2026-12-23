@@ -517,6 +517,9 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		during.workers[0].marked[2].should.be.above(0, 'its first program compiled');
 		during.workers[0].marked[3].should.equal(0, 'not its faster one, during the drag');
 		during.workers[1].marked[2].should.equal(0, 'nothing of it compiled in the worker on screen');
+		// (its first draw on the back's hidden canvas is one pixel, the pipeline built: during a drag the back's pictures
+		// share the GPU with the front's; the whole picture is drawn as its canvas comes on screen)
+		during.workers[0].dots.should.be.above(first.workers[0].dots, 'the back\'s first draw of the new tree is one pixel');
 		// (its volume program waits for the volume to be asked: a program's first draw holds the GPU process's main thread,
 		// which the front's values wait for too)
 		during.workers[0].marked[4].should.equal(first.workers[0].marked[4], 'no volume program compiled in the back during the drag');
