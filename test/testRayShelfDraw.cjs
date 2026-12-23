@@ -147,9 +147,9 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 	});
 
 	// The generic program (#650 slice 7c) on the shelf of three: its tree, its islands and their boxes read from its data
-	// texture, it draws the reference plan's depth, normal and leaf pictures byte for byte, with no shader handed to WebGL
+	// texture, it draws the reference plan's depth, normal, leaf and shaded pictures byte for byte, with no shader handed to WebGL
 	// between the plan and its first picture, and measures each pot's volume to the last bit.
-	it('the generic program draws the shelf of three as its reference plan, byte for byte, with no shader compiled for it, and measures the same volumes @slow', async function () {
+	it('the generic program draws the shelf of three as its reference plan, plain and shaded, byte for byte, with no shader compiled for it, and measures the same volumes @slow', async function () {
 		this.timeout(budget(600000));
 		var ref = shelfFew({ maxVectors : vectors - OWN, dataTexture : true, reference : true }).shelf.plan;
 		ref.code.should.be.instanceOf(Float32Array);
@@ -157,7 +157,7 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		console.log('      the generic program compiled and drawn once in ' + made.ms.toFixed(0) + ' ms on ' + device);
 		made.ok.should.be.true('the generic program compiles and draws');
 		var cam = cameraFor([ref.bounds.min[0], ref.bounds.min[1], ref.bounds.min[2], ref.bounds.max[0], ref.bounds.max[1], ref.bounds.max[2]]);
-		var outputs = ['depth', 'normal', 'leaf'], shots = {}, volumes = {};
+		var outputs = ['depth', 'normal', 'leaf', 'shaded'], shots = {}, volumes = {};
 		for (var role of ['front', 'back']) {
 			var raw = draw.genericRawOf(ref, 'shelf ' + role);
 			// (the reference program in the back: the comparison is with the reference plan's own program)
@@ -173,7 +173,7 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		shots.front.generic.should.be.true('the first picture is the generic program\'s');
 		shots.front.compiled.should.equal(0, 'no ray shader handed to WebGL between the plan and its first picture');
 		shots.back.generic.should.be.false();
-		var covered = 0, differ = { depth : 0, normal : 0, leaf : 0 };
+		var covered = 0, differ = { depth : 0, normal : 0, leaf : 0, shaded : 0 };
 		outputs.forEach(function (o) {
 			var a = Buffer.from(shots.front.pictures[o], 'base64'), b = Buffer.from(shots.back.pictures[o], 'base64');
 			for (var i = 0; i < W * H; i++) {
@@ -183,7 +183,7 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		});
 		console.log('      the shelf of three, generic against reference: ' + covered + ' pixels covered, ' + JSON.stringify(differ) + ' differ; volumes ' + volumes.front.join(', ') + ' against ' + volumes.back.join(', '));
 		covered.should.be.above(SHELF_COVERED);
-		differ.should.eql({ depth : 0, normal : 0, leaf : 0 });
+		differ.should.eql({ depth : 0, normal : 0, leaf : 0, shaded : 0 });
 		volumes.back.every(function (v) { return v != null; }).should.be.true();
 		volumes.front.should.eql(volumes.back);
 	});

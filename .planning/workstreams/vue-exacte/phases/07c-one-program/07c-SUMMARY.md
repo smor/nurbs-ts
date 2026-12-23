@@ -46,10 +46,21 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
 - Not measured: paced traces of the final version (with routing), the TV support and the flywheel, the fresh-cache
   drag, auto.cjs. The machine's load stayed above 2 for three hours from programs outside this work.
 
+## Review fixes (after a fresh review)
+
+- RayViewPair: the front changes only at the swap; the caller's showing kept by the pair (`display`); a swap dropped
+  when overtaken, the tree changed, a worker broke or a context was lost; a new tree's first program compiled in the back
+  at once (the front's generic picture no longer counts as keeping it; trees with no faster program too); a worker's
+  held key cleared when it is given another tree and on forget; `current` false for a routed tree; the second canvas
+  removed in the one-worker fallback. testRayViewPair.cjs 5 of 5 (all 5 fail before).
+- A view alone compiles a new tree's first program at once after the generic picture, during a drag too, as 7b
+  (testRayDraw's drag spec: page and worker paths pass, fails before).
+- testRayShelfDraw's generic spec compares the shaded picture too: 0 pixels differ.
+
 ## Known limits
 
 - No Curvature in the generic program: a part shaded by curvature waits for its own program (in the back worker).
-- A tree nested deeper than 31 levels has no code and keeps slice 7b's path.
+- A tree nested deeper than 30 levels (a stack of 31 bits) has no code and keeps slice 7b's path.
 - The specs pay the generic program's SwiftShader compile, about 325 s per spec file that uses it.
 - The generic program costs about 1.2x the reference program on the GPU; during a tree change a drag's GPU time per
   value is higher until the own program flips in.

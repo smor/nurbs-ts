@@ -612,26 +612,34 @@ that draw on a hidden canvas, slice 7c (below).
 
 Slice 7c (#650) draws **a part's first picture with no compile, and a program's first draw in a second worker**. One
 **generic program** (`RayPlans.GENERIC`) reads the part from a data texture (`RayPlans.genericData`): the plan's header,
-each leaf's kind, offset and island, the expression as a postfix of bits (`RayPlan.code`, at most 31 levels deep,
-`RAY_GENERIC_DEPTH`; a deeper tree has no code and keeps slice 7b's path), the islands' tables, then the rows and values.
+each leaf's kind, offset and island, the expression as a postfix of bits (`RayPlan.code`: a stack of at most 31 bits,
+`RAY_GENERIC_DEPTH`, so a tree nested at most 30 levels deep; a deeper tree has no code and keeps slice 7b's path), the islands' tables, then the rows and values.
 It is the reference program of every kind, compiled with every look feature, once, when the view is made
 (`RayViewOptions.generic`); the browser keeps it in its shader cache. Its pictures equal each part's own program's byte
 for byte (testRayDraw: twelve parts of every kind, the Booleans of several, a part dressed in looks; testRayShelfDraw: the
-shelf of three), and so do its volumes. The Rays adapter now draws in **two workers** (`createRayViewPair`, the owner's
+shelf of three, plain and shaded), and so do its volumes. It costs about 1.2 times the reference program's GPU time (the
+vine column at 2.5 turns, full frame on a recent laptop GPU: 122 ms against 103 ms, the faster program 64 ms), so the part's
+own program replaces it as soon as it is compiled. The Rays adapter now draws in **two workers** (`createRayViewPair`, the owner's
 decision of 2026-12-22), each with its own canvas and context. The front one draws what is on screen: the generic program
 at once for a new part, or the part's own program once it has it. Once the input has rested for 1.5 s (`PAIR_IDLE_MS`), the
 back one compiles the part's own program (`fast`, else `glsl`) and its volume program, draws them once on its hidden
 canvas, then draws the latest numbers and camera; once the GPU has finished that picture, the page swaps the canvases at
 the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
-front. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A drag that reaches a new
-tree has that tree's first program (`glsl`, role `back-first`) compiled in the back at once, as a view alone compiles it
-then, but without holding the front's thread; its faster one waits for the rest. Each worker keeps the part's own program
+front. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
+as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one waits for
+the rest. The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
+shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
+swap is dropped when a later one overtook it, the tree changed, a worker broke or a context was lost meanwhile. Each worker keeps the part's own program
 it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the
-worker that keeps it, alone, and shown once drawn, with no compile. A lost context in either
-worker shows the mesh until both are back; where the second worker cannot be made or cannot draw, the first draws alone,
-as in slice 7b (with the generic program first, then its own program after the rest). Limits: the generic program has no
-Curvature (its probes would quadruple the trace code), so a part shaded by curvature waits for its own program, drawn by
-the back worker; on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
+worker that keeps it, alone, and shown once drawn, with no compile (a worker given another tree to compile lets that
+program go, and the pair forgets it held it). A lost context in either worker shows the mesh until both are back; where
+the second worker cannot be made or cannot draw, the first draws alone and the second canvas is removed, as in slice 7b
+(the generic program's picture first, then the part's first program compiled at once and swapped in, during a drag too,
+and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make
+the generic program's compile longer, for a shading chosen by hand), so a part shaded by curvature waits for its own
+program, drawn by the back worker; the generic program's 1.2 times GPU cost holds for the values a drag draws on a new
+tree until its own program is compiled; on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
 not the owner).
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
