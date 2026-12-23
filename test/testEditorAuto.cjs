@@ -13,13 +13,27 @@ var budget = require('./support/budget.cjs');
 // by hand on a GPU (tools/exact-view/auto.cjs).
 
 var ROOT = path.join(__dirname, '..');
-var E;
-before(function () {
-	var out = esbuild.buildSync({ stdin : { contents : 'export * from "./rays.ts"; export * from "./auto.ts"; export * from "./autoView.ts";', resolveDir : path.join(ROOT, 'editor'), loader : 'ts' },
-		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+var E, S;
+// the page's RayPlans.plan calls (#650 slice 7e): the feed's bundle reads the library through a stand-in that counts them
+// (the preview worker's planner, editor/shelfPlanning.ts, is bundled apart, with the library as it is)
+var pagePlans = { n : 0, lib : lib };
+var countPlans = { name : 'count-plans', setup : function (b) {
+	b.onResolve({ filter : /\/src\/index\.js$/ }, function (a) { return a.importer.indexOf(path.join(ROOT, 'editor')) == 0 ? { path : 'library', namespace : 'counted' } : undefined; });
+	b.onLoad({ filter : /.*/, namespace : 'counted' }, function () {
+		return { contents : 'const lib = globalThis.__pagePlans.lib; module.exports = Object.assign({}, lib, { RayPlans : Object.assign({}, lib.RayPlans, { plan : function () { globalThis.__pagePlans.n++; return lib.RayPlans.plan.apply(null, arguments); } }) });', loader : 'js' };
+	});
+} };
+before(async function () {
+	globalThis.__pagePlans = pagePlans;
+	var out = await esbuild.build({ stdin : { contents : 'export * from "./rays.ts"; export * from "./auto.ts"; export * from "./autoView.ts";', resolveDir : path.join(ROOT, 'editor'), loader : 'ts' },
+		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', plugins : [countPlans] });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
 	E = m.exports;
+	var planner = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'shelfPlanning.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+	var n = { exports : {} };
+	new Function('module', 'exports', 'require', planner.outputFiles[0].text)(n, n.exports, require);
+	S = n.exports;
 });
 
 var docOf = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
@@ -35,7 +49,18 @@ var trees = function () {
 	f.asked = 0;
 	return f;
 };
-var shelfTrees = function () { return function (doc) { var t = new lib.Graph().previewTrees(doc); return new Promise(function (ok) { setImmediate(function () { ok({ trees : t, ms : 2 }); }); }); }; };
+// the preview engine's shelf as the feed sees it (#650 slice 7e): every output's tree, planned by the worker's own planner
+// (editor/shelfPlanning.ts, a cache kept between values as the worker keeps one), answering a turn later
+var shelfTrees = function () {
+	var g = new lib.Graph(), cache = new S.ShelfPlanCache();
+	var f = function (doc, maxVectors) {
+		f.asked++;
+		var t = g.previewTrees(doc), p = S.planShelf(t, (doc.view || {}).shelf || null, maxVectors, cache);
+		return new Promise(function (ok) { setImmediate(function () { ok(p.unsupported != null ? { unsupported : p.unsupported, ms : 2 } : { plan : p, ms : 2 }); }); });
+	};
+	f.asked = 0;
+	return f;
+};
 // a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
 // answer), its losses (lose/restore), a shader failure, the GPU's end of a drag's picture (`finished`, held with `hold`).
 // Like the real adapter, each show, and each change of activation, calls its `onChange`, which feedOf wires as main.tsx
@@ -613,6 +638,29 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.expects(true).should.equal(true);
 		leafBoxes.length.should.be.above(0);
 		leafBoxes.every(function (b) { return b != null; }).should.equal(true, 'each leaf takes its piece\'s exact box');
+	});
+
+	it('the page makes no ray plan of the shelf: neither at its result nor at its trial\'s rounds, which ask the preview worker for the plan; a single part is still planned on the page (#650 slice 7e, XV-40)', async function () {
+		var rays = gpu(5), feed = feedOf(rays), doc = docOf(BATTENS), source = shelfTrees();
+		feed.shelfFrom(source, { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} });
+		var before = pagePlans.n;
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		await settle();
+		should.not.exist(rays.part.unsupported, 'the shelf is drawn by rays');
+		rays.part.pieces.length.should.be.above(1);
+		source.asked.should.equal(1 + 1 + E.AUTO_PROBES, 'its result, a first round dropped, and AUTO_PROBES rounds: each one request for the plan');
+		(pagePlans.n - before).should.equal(0, 'no RayPlans.plan on the page');
+		// a second shelf result: still none
+		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		await settle();
+		(pagePlans.n - before).should.equal(0);
+		// (the count is the page's own: a single part's tree is planned on the page, as before)
+		feed.result({ seq : 3, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		await settle();
+		(pagePlans.n - before).should.be.above(0);
 	});
 });
 

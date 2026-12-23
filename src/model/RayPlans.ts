@@ -1,6 +1,6 @@
 import { Fdlibm } from "../core/Fdlibm.js";
 import { RAY_CULL_PAD_REL, RAY_DATA_WIDTH, RAY_HAIR_ABS, RAY_HAIR_REL, RAY_ISLAND_PAD, RAY_ISLAND_PAD_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
-import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
+import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalPacked, type CanonicalShape, type Triple } from "./Canonical.js";
 import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
 import { CanonicalRevolution } from "./CanonicalRevolution.js";
 import { CanonicalTube } from "./CanonicalTube.js";
@@ -112,6 +112,12 @@ export interface RayPlanOptions {
      * unchanged by an edit); computed here when left out.
      */
     leafBoxes? : ReadonlyArray<RayBounds | null>;
+    /**
+     * A leaf's packing, its shape's `Canonical.pack`, when the caller keeps it (#650 slice 7e: a shelf's pieces that a
+     * value did not change, kept by the preview worker): given the leaf and its index in the tree, it must answer what
+     * `Canonical.pack` answers for that leaf's shape, and the answer is only read. Packed here when left out.
+     */
+    pack? : ( leaf : ModelPreviewLeaf, index : number ) => CanonicalPacked;
     /**
      * Write the program without slice 7b's speed levers (#650): every leaf gathered along every ray and judged at every
      * point, and the generic root solver. The tests hold the fast program's pictures to it, byte for byte; the drawing
@@ -415,8 +421,8 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     if (tree.unsupported != null) return tree;
     const rows : Array<number> = [], values : Array<number> = [], kinds : Array<CanonicalShape["kind"]> = [], offsets : Array<number> = [], keys : Array<string> = [];
     let hits = 0;
-    for (const l of tree.leaves) {
-        const k = Canonical.pack( l.shape ), start = values.length;
+    for (const [j, l] of tree.leaves.entries()) {
+        const k = options.pack != null ? options.pack( l, j ) : Canonical.pack( l.shape ), start = values.length;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
         kinds.push( k.kind );

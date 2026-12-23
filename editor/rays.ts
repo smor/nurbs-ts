@@ -3,14 +3,12 @@
 // Boolean is run), or why the rays cannot draw it, in words, while the mesh stands in. The tree comes from the preview
 // engine (editor/previewTrees.ts, slice 4): the page's thread solves no sketch. While a value is dragged, the rays draw each
 // value's tree as it comes (slice 4), and the exact result takes over once it is built.
-import { RayPlans, Shelf } from "../src/index.js";
-import type { GraphDocument, ModelPreview, RayBounds } from "../src/index.js";
+import { RayPlans } from "../src/index.js";
+import type { GraphDocument } from "../src/index.js";
 import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
-import type { ShelfSpec } from "./shelf.js";
+import type { RaysPieceIslands } from "./shelfPlanning.js";
 import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AUTO_WARM_TRIES, AutoChooser } from "./auto.js";
-// a shelf piece's key: its leaves and its expression, the parts of its tree that make its boxes and its volume
-const shelfKey = ( t : ModelPreview ) : string => t.unsupported != null ? `unsupported ${t.unsupported}` : JSON.stringify( [t.leaves, t.form] );
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
 export const RAYS_SHARED_ISLAND = "its box meets another piece's: its volume by rays is not told apart";
 /** Under Auto, why a part with previewed values beside it is drawn as the mesh (only the mesh drawing draws previews). */
@@ -125,55 +123,7 @@ export interface RaysShelfHost {
     onTrees?( ms : number ) : void;
 }
 
-/** Where a shelf's piece's volume is measured: each island its leaves make up, with its box (`RayView.volume`). */
-export type RaysPieceIslands = ReadonlyArray<{ island : number, box : RayBounds }>;
-
-/**
- * The shelf by rays (#650 slice 6, XV-20): every output's tree (`trees`), laid out by `Shelf.layout` on their exact boxes
- * (`RayPlans.box` over each leaf's box, kept by the caller: an edit computes again only the leaves of the pieces it
- * changed) and the document's `view.shelf`, as one tree (`RayPlans.shelf`), planned in islands, past the uniforms in a
- * data texture; or why not.
- *
- * @param trees every output's tree, in the document's order
- * @param spec where the document puts its outputs (null for a grid)
- * @param maxVectors the uniform vectors the device has for a plan
- * @param leafBoxesOf a piece's leaves' exact boxes in its own frame (a cache over `RayPlans.leafBoxes`)
- */
-export function raysShelf( trees : { readonly [output : string] : ModelPreview }, spec : ShelfSpec | null, maxVectors : number,
-    leafBoxesOf : ( output : string, tree : ModelPreview ) => ReadonlyArray<RayBounds | null> = ( _n, t ) => RayPlans.leafBoxes( t ) )
-    : { data : RayData, names : Array<string>, moves : { [output : string] : [number, number, number] }, islands : ReadonlyArray<RaysPieceIslands | null>, boxes : { [output : string] : RayBounds } } | { unsupported : string } {
-    const names = Object.keys( trees ), boxes : { [output : string] : RayBounds } = {}, own : { [output : string] : ReadonlyArray<RayBounds | null> } = {};
-    for (const n of names) {
-        const t = trees[n];
-        if (t == null) continue;
-        if (t.unsupported != null) return { unsupported : `the piece "${n}" is not drawn by rays (${t.unsupported})` };
-        own[n] = leafBoxesOf( n, t );
-        const b = RayPlans.box( t, own[n] );
-        if (b == null) return { unsupported : `the piece "${n}" has an empty box` };
-        boxes[n] = b;
-    }
-    const L = Shelf.layout( boxes, spec ), moves : { [output : string] : [number, number, number] } = {};
-    const placed : Array<RayBounds | null> = [];
-    const pieces = Object.keys( boxes ).map( n => {
-        const m = L.move[n] ?? [0, 0, 0];
-        moves[n] = [m[0], m[1], m[2]];
-        for (const b of own[n] ?? []) placed.push( b == null ? null : { min : [b.min[0] + m[0], b.min[1] + m[1], b.min[2] + m[2]], max : [b.max[0] + m[0], b.max[1] + m[1], b.max[2] + m[2]] } );
-        return { name : n, tree : trees[n] ?? { unsupported : "no tree", feature : n }, move : moves[n] };
-    } );
-    const s = RayPlans.shelf( pieces );
-    const plan = RayPlans.plan( s.tree, { maxVectors, islands : true, dataTexture : true, leafBoxes : placed } );
-    if (plan.unsupported != null) return { unsupported : plan.unsupported };
-    const order = pieces.map( p => p.name );
-    // each piece's islands (a piece of separate bodies makes several), where its volume is measured, island by island;
-    // null when one of them holds another piece too (their boxes meet: that island's rays cross both, so the piece's own
-    // volume is not told)
-    const islands = order.map( ( _n, k ) => {
-        const mine = (plan.islands ?? []).map( ( g, i ) => ({ g, i }) ).filter( ( { g } ) => g.leaves.some( l => s.piece[l] == k ) );
-        if (mine.length == 0 || mine.some( ( { g } ) => !g.leaves.every( l => s.piece[l] == k ) )) return null;
-        return mine.map( ( { g, i } ) => ({ island : i, box : g.box }) );
-    } );
-    return { data : { ...plan, pieces : s.piece.map( k => order[k] ?? "" ) }, names : order, moves, islands, boxes };
-}
+export type { RaysPieceIslands } from "./shelfPlanning.js";
 
 /**
  * What the editor gives the Rays adapter (#650): the part the mesh shows, that is the last exact result of the one solid
@@ -206,16 +156,16 @@ export class RaysFeed {
     // what the latest exact result wears (its looks arrive with its scene, which may come after the result), by its seq
     private dressing : { seq : number, dress : RaysDress } | null = null;
     // the shelf (#650 slice 6): the last shelf result that built, with its document; the seq of the shelf shown and asked;
-    // each piece's exact box and volume kept by its tree's text (an edit measures again only the pieces it changed)
+    // each piece's volume kept by its key (an edit measures again only the pieces it changed; the preview worker plans the
+    // shelf and keeps its pieces' boxes, slice 7e)
     private keptShelf : { seq : number, record : RaysRecord } | null = null;
     private shelfShown = -1;
     private shelfAsking = -1;
-    private readonly shelfBoxes = new Map<string, ReadonlyArray<RayBounds | null>>();
     private readonly shelfVolumes = new Map<string, number>();
     private shelfHost : RaysShelfHost | null = null;
     private shelfTrees : ShelfSource | null = null;
     // the pieces drawn now by rays: their order, moves and island boxes, and their trees' texts (to redress and remeasure)
-    private shelfDrawn : { names : Array<string>, pieces : ReadonlyArray<string>, moves : { [output : string] : [number, number, number] }, islands : ReadonlyArray<RaysPieceIslands | null>, texts : Array<string>, boxes : { [output : string] : RayBounds } } | null = null;
+    private shelfDrawn : { names : Array<string>, pieces : ReadonlyArray<string>, moves : { [output : string] : [number, number, number] }, islands : ReadonlyArray<RaysPieceIslands | null>, texts : Array<string>, boxes : { [output : string] : RayBox } } | null = null;
     // Auto (#650 slice 7): the view chosen, whether previewed values are drawn beside the part, the chooser; the key of the
     // part shown (its plan's program key; the shelf's prefixed), whether it is shown as the mesh by Auto's verdict, the
     // exact box of the part shown (the looks' box when its result came with no view mesh); each output's last plan's key
@@ -432,19 +382,13 @@ export class RaysFeed {
     private unmeasured() : void { this.measures++; this.onVolume( null ); }
 
     /**
-     * Where the shelf's trees come from (the preview engine, `outputs : "all"`) and what it reads of the editor: with them,
-     * the shelf is drawn by rays under Rays (#650 slice 6); without, the mesh stands in for it.
+     * Where the shelf's plan comes from (the preview engine, which makes every output's tree and plans them, #650 slice
+     * 7e) and what it reads of the editor: with them, the shelf is drawn by rays under Rays (#650 slice 6); without, the
+     * mesh stands in for it. The page plans no shelf.
      */
-    shelfFrom( trees : ShelfSource, host : RaysShelfHost ) : void {
-        this.shelfTrees = trees;
+    shelfFrom( plans : ShelfSource, host : RaysShelfHost ) : void {
+        this.shelfTrees = plans;
         this.shelfHost = host;
-    }
-
-    // a piece's leaves' exact boxes, kept by its key (`shelfKey`)
-    private leafBoxesOf( key : string, tree : ModelPreview ) : ReadonlyArray<RayBounds | null> {
-        let b = this.shelfBoxes.get( key );
-        if (b === undefined) { b = RayPlans.leafBoxes( tree ); this.shelfBoxes.set( key, b ); }
-        return b;
     }
 
     // each piece's looks, and each leaf's box for its paint (its piece's built box moved by the layout's move)
@@ -499,51 +443,48 @@ export class RaysFeed {
         next();
     }
 
-    // the shelf under Rays: the last shelf result's trees, planned and shown; the mesh stands in until its plan is drawn
+    // the shelf under Rays: the last shelf result's plan, made in the preview worker from its trees, shown; the mesh stands
+    // in until its plan is drawn
     private updateShelf() : void {
         const k = this.keptShelf, source = this.shelfTrees;
         if (source == null || this.shelfHost == null) { this.shelfHost?.onVolumes( {} ); this.rays.show( { unsupported : RAYS_NO_SHELF } ); this.rays.activate( true ); return; }
         if (k == null || k.seq == this.shelfShown) { this.rays.activate( true ); return; }
         if (this.shelfAsking == k.seq) return;
-        if (this.rays.maxVectors() == null) { this.rays.activate( true ); return; }
+        const max = this.rays.maxVectors();
+        if (max == null) { this.rays.activate( true ); return; }
         this.rays.activate( false );
         this.shelfAsking = k.seq;
         const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
-        void source( doc ).then( ( a : ShelfAnswer | null ) => {
+        void source( doc, max ).then( ( a : ShelfAnswer | null ) => {
             if (this.shelfAsking != seq) return;
             this.shelfAsking = -1;
             if (a == null || !this.on || !this.shelf || this.keptShelf?.seq != seq) return;
-            const max = this.rays.maxVectors();
-            if (max == null) { this.rays.activate( true ); return; }
+            const now = this.rays.maxVectors();
+            if (now == null) { this.rays.activate( true ); return; }
+            // (planned for another device's limit meanwhile, a context lost and given back: asked again)
+            if (now != max) { this.updateShelf(); return; }
             this.shelfShown = seq;
             if ("error" in a) { this.lastShelf = null; this.shownKey = null; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); this.rays.show( { unsupported : `the shelf could not be read for the rays (${a.error})` } ); this.rays.activate( true ); return; }
             this.shelfHost?.onTrees?.( a.ms );
-            // each piece's key, once: its leaves and expression (not the document's parameters, which every tree carries)
-            const texts : { [output : string] : string } = {};
-            for (const [n, t] of Object.entries( a.trees )) texts[n] = shelfKey( t );
-            let s : ReturnType<typeof raysShelf>;
-            try { s = raysShelf( a.trees, (doc.view?.shelf as ShelfSpec | undefined) ?? null, max, ( n, t ) => this.leafBoxesOf( texts[n] ?? shelfKey( t ), t ) ); }
-            catch (e) { s = { unsupported : `the shelf could not be planned for the rays (${e instanceof Error ? e.message : String( e )})` }; }
             this.rays.moving( false );
-            if ("unsupported" in s) { this.lastShelf = null; this.shownKey = null; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); this.rays.show( s ); this.rays.activate( true ); return; }
+            if ("unsupported" in a) { this.lastShelf = null; this.shownKey = null; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); this.rays.show( { unsupported : a.unsupported } ); this.rays.activate( true ); return; }
+            const s = a.plan;
             const key = `shelf ${s.data.key}`;
             this.lastShelf = key;
-            const pieceTexts = s.names.map( n => texts[n] ?? "" );
             // (only the pieces shown now are kept: an edit's old pieces are let go)
-            const live = new Set( pieceTexts );
-            for (const key of [...this.shelfBoxes.keys()]) if (!live.has( key )) this.shelfBoxes.delete( key );
+            const live = new Set( s.keys );
             for (const key of [...this.shelfVolumes.keys()]) if (!live.has( key )) this.shelfVolumes.delete( key );
-            this.shelfDrawn = { names : s.names, pieces : s.data.pieces ?? [], moves : s.moves, islands : s.islands, texts : pieceTexts, boxes : s.boxes };
+            this.shelfDrawn = { names : s.names, pieces : s.data.pieces, moves : s.moves, islands : s.islands, texts : s.keys, boxes : s.boxes };
             const drawn = this.present( s.data, key );
             this.dressShelf();
             this.rays.activate( true );
             if (!drawn) { this.shelfHost?.onVolumes( {} ); return; }
-            this.measureShelf( pieceTexts, seq );
+            this.measureShelf( s.keys, seq );
             this.sampleLive( key, asked );
+            // (a trial's round is the request alone: the preview worker makes the trees and their plan, as for a value)
             if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
-                const b = await source( doc );
-                if (b == null || "error" in b) return false;
-                return !("unsupported" in raysShelf( b.trees, (doc.view?.shelf as ShelfSpec | undefined) ?? null, max, ( n, t ) => this.leafBoxesOf( shelfKey( t ), t ) ));
+                const b = await source( doc, max );
+                return b != null && !("error" in b) && !("unsupported" in b);
             } );
         } );
     }

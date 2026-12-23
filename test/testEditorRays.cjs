@@ -10,12 +10,17 @@ var lib = require('../dist/index.js');
 // of two boxes of different widths: their values carry each box's size.
 
 var ROOT = path.join(__dirname, '..');
-var R;
+var R, S;
 before(function () {
-	var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'rays.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
-	var m = { exports : {} };
-	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
-	R = m.exports;
+	var load = function (file) {
+		var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', file) ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+		var m = { exports : {} };
+		new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+		return m.exports;
+	};
+	R = load('rays.ts');
+	// the preview worker's shelf planner (#650 slice 7e), bundled as the editor's worker bundles it
+	S = load('shelfPlanning.ts');
 });
 
 /** The uniform vectors a plan may take on the stand-in device (a GPU's typical 1024, less the rays' own). */
@@ -293,12 +298,18 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 	var shelfDoc = function (w) { return { version : 2, nodes : { a : { type : 'primitive/box', in : { width : w, depth : 20, height : 10 } }, b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 15 } }, c : { type : 'primitive/cylinder', in : { radius : 8, height : 25 } } },
 		outputs : { a : '@a', b : '@b', c : '@c' }, view : { shelf : { rows : [ { key : 'r', label : 'one' } ], columns : [ { key : 'x', label : 'a' }, { key : 'y', label : 'b' }, { key : 'z', label : 'c' } ], place : { a : ['r', 'x'], b : ['r', 'y'], c : ['r', 'z'] } } } }; };
 	var shelfRecord = function (w) { return { doc : JSON.stringify(shelfDoc(w)), output : undefined }; };
-	// the preview engine's every-output answer, a turn later, counting what it was asked
+	// the preview engine's shelf answer (#650 slice 7e): every output's tree planned by the worker's planner, a turn later,
+	// counting what it was asked
+	var answerOf = function (trees, doc, maxVectors, cache) {
+		var p = S.planShelf(trees, (doc.view || {}).shelf || null, maxVectors, cache);
+		return p.unsupported != null ? { unsupported : p.unsupported, ms : 3 } : { plan : p, ms : 3 };
+	};
 	var fakeShelf = function () {
-		var f = function (doc) {
+		var cache = new S.ShelfPlanCache();
+		var f = function (doc, maxVectors) {
 			f.asked.push(doc);
-			var trees = new lib.Graph().previewTrees(doc);
-			return new Promise(function (ok) { setImmediate(function () { ok({ trees : trees, ms : 3 }); }); });
+			var a = answerOf(new lib.Graph().previewTrees(doc), doc, maxVectors, cache);
+			return new Promise(function (ok) { setImmediate(function () { ok(a); }); });
 		};
 		f.asked = [];
 		return f;
@@ -350,7 +361,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 
 	it('says why a shelf is not drawn by rays when one of its pieces cannot be, and the mesh stands in', async function () {
 		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), h = host();
-		feed.shelfFrom(function () { return Promise.resolve({ trees : { a : { unsupported : 'a sweep along a spline', feature : 'a' } }, ms : 1 }); }, h);
+		feed.shelfFrom(function (doc, max) { return Promise.resolve(answerOf({ a : { unsupported : 'a sweep along a spline', feature : 'a' } }, doc, max)); }, h);
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
 		feed.update(true, true);
 		await settle();
@@ -379,5 +390,142 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		var last = h.volumes[h.volumes.length - 1];
 		last.a.should.equal(2000 + aIslands[0].i + aIslands[1].i, 'the sum of its islands\' volumes');
 		rays.grids.length.should.equal(4, 'four islands measured, once each');
+	});
+});
+
+// The shelf planned in the preview worker (#650 slice 7e, XV-40; editor/shelfPlanning.ts): the editor's worker serves the
+// engine through a port that answers a shelf request carrying `raysShelf` with the shelf's plan in place of its trees. The
+// plan is held to an independent composition of the same steps (test/support/shelf.cjs: each piece's box, the layout, one
+// tree, its plan in islands, every box and packing computed afresh), number for number; the worker's cache to a plan made
+// from nothing.
+describe('the preview worker plans the shelf, keeping what a value does not change (#650 slice 7e)', function () {
+	var support = require('./support/shelf.cjs');
+	var shelfDoc = function (w) { return { version : 2, nodes : { a : { type : 'primitive/box', in : { width : w, depth : 20, height : 10 } }, b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 15 } }, c : { type : 'primitive/cylinder', in : { radius : 8, height : 25 } } },
+		outputs : { a : '@a', b : '@b', c : '@c' }, view : { shelf : { rows : [ { key : 'r', label : 'one' } ], columns : [ { key : 'x', label : 'a' }, { key : 'y', label : 'b' }, { key : 'z', label : 'c' } ], place : { a : ['r', 'x'], b : ['r', 'y'], c : ['r', 'z'] } } } }; };
+	// an engine served in this process through the worker's port: what the page would post, and every reply it receives
+	var served = function () {
+		var listeners = [], replies = [];
+		var port = { addEventListener : function (t, l) { listeners.push(l); }, postMessage : function (m, transfer) { replies.push({ m : m, transfer : transfer }); } };
+		lib.Engine.serve(S.shelfPlanning(port));
+		return { replies : replies, post : function (q) { listeners.forEach(function (l) { l({ data : q }); }); } };
+	};
+	var until = async function (f) { for (var i = 0; i < 200 && !f(); i++) await new Promise(function (ok) { setImmediate(ok); }); };
+	var same = function (a, b, what) {
+		a.key.should.equal(b.key, what + ': the key');
+		a.glsl.should.equal(b.glsl, what + ': the first program');
+		should(a.fast).equal(b.fast, what + ': the faster program');
+		Array.from(a.rows).should.eql(Array.from(b.rows), what + ': the rows');
+		Array.from(a.values).should.eql(Array.from(b.values), what + ': the values');
+		Array.from(a.code || []).should.eql(Array.from(b.code || []), what + ': the generic program\'s tree');
+		JSON.stringify(a.islands).should.equal(JSON.stringify(b.islands), what + ': the islands');
+		a.facesKey.should.equal(b.facesKey, what + ': the faces');
+	};
+
+	it('answers a shelf request with raysShelf by the plan, its numbers transferred and no trees, equal number for number to the plan composed afresh; its programs only for a key the page does not hold; a request without it keeps its trees', async function () {
+		var e = served(), doc = shelfDoc(40);
+		e.post({ kind : 'preview', view : 'shelf', seq : 1, doc : doc, outputs : 'all', raysShelf : { maxVectors : MAX, have : null } });
+		await until(function () { return e.replies.length == 1; });
+		var r = e.replies[0].m, w = r.raysShelf;
+		r.kind.should.equal('preview');
+		r.ok.should.equal(true);
+		should(r.trees).equal(undefined, 'the trees stay in the worker');
+		r.ms.should.be.a.Number();
+		should.exist(w.plan, 'the plan');
+		var trees = new lib.Graph().previewTrees(doc), names = Object.keys(doc.outputs), fresh = support.shelfOf(trees, names, doc.view.shelf, { maxVectors : MAX, dataTexture : true });
+		same(w.plan.data, fresh.plan, 'the worker\'s plan against one composed afresh');
+		w.plan.names.should.eql(names);
+		names.forEach(function (n) { w.plan.moves[n].should.eql(fresh.layout.move[n]); });
+		w.plan.data.pieces.should.eql(fresh.piece.map(function (k) { return names[k]; }));
+		w.plan.keys.length.should.equal(3);
+		w.plan.keys.forEach(function (k) { k.should.match(/^[0-9a-f]{32}$/); });
+		e.replies[0].transfer.should.containEql(w.plan.data.rows.buffer);
+		e.replies[0].transfer.should.containEql(w.plan.data.values.buffer);
+		// the same shelf asked by a page that holds its key: no programs sent, the same numbers
+		e.post({ kind : 'preview', view : 'shelf', seq : 2, doc : doc, outputs : 'all', raysShelf : { maxVectors : MAX, have : w.plan.data.key } });
+		await until(function () { return e.replies.length == 2; });
+		var again = e.replies[1].m.raysShelf.plan.data;
+		should(again.glsl).equal(undefined, 'no first program for the key the page holds');
+		should(again.fast).equal(undefined);
+		Array.from(again.values).should.eql(Array.from(fresh.plan.values));
+		// the engine's protocol unchanged: a request for every output without raysShelf gets its trees
+		e.post({ kind : 'preview', view : 'shelf', seq : 3, doc : doc, outputs : 'all' });
+		await until(function () { return e.replies.length == 3; });
+		Object.keys(e.replies[2].m.trees).should.eql(names);
+		should(e.replies[2].m.raysShelf).equal(undefined);
+		// a piece the rays do not draw: why, in the reply
+		var rounded = shelfDoc(40);
+		rounded.nodes.r = { type : 'finish/round', in : { of : '@a', radius : 2, edges : 'a.*|a.*' } };
+		rounded.outputs.a = '@r';
+		e.post({ kind : 'preview', view : 'shelf', seq : 4, doc : rounded, outputs : 'all', raysShelf : { maxVectors : MAX, have : null } });
+		await until(function () { return e.replies.length == 4; });
+		e.replies[3].m.raysShelf.unsupported.should.match(/^the piece "a" is not drawn by rays/);
+	});
+
+	it('a value that changes one piece packs that piece\'s leaves alone and computes its boxes alone, and the plan equals one made from nothing; a value that changes none gives the same plan', function () {
+		var g = new lib.Graph(), spec = shelfDoc(40).view.shelf, cache = new S.ShelfPlanCache();
+		var t1 = g.previewTrees(shelfDoc(40)), p1 = S.planShelf(t1, spec, MAX, cache);
+		cache.packed.should.equal(3, 'three leaves packed');
+		cache.boxed.should.equal(3, 'three pieces\' boxes');
+		var t2 = g.previewTrees(shelfDoc(55)), p2 = S.planShelf(t2, spec, MAX, cache);
+		cache.packed.should.equal(4, 'only piece a\'s leaf packed again');
+		cache.boxed.should.equal(4, 'only piece a\'s boxes again');
+		same(p2.data, S.planShelf(t2, spec, MAX).data, 'one piece changed against a plan made from nothing');
+		p2.keys[0].should.not.equal(p1.keys[0], 'piece a has another key');
+		p2.keys.slice(1).should.eql(p1.keys.slice(1), 'pieces b and c keep theirs');
+		p2.moves.b[0].should.be.above(p1.moves.b[0], 'the wider a pushes b along the shelf');
+		// the same trees again (Auto's trial asks the same document): the last plan
+		var p3 = S.planShelf(g.previewTrees(shelfDoc(55)), spec, MAX, cache);
+		p3.should.equal(p2);
+		cache.packed.should.equal(4);
+		// another limit of the device: planned again, with the pieces' packing kept
+		var p4 = S.planShelf(g.previewTrees(shelfDoc(55)), spec, MAX - 1, cache);
+		p4.should.not.equal(p2);
+		cache.packed.should.equal(4);
+		same(p4.data, S.planShelf(t2, spec, MAX - 1).data, 'another limit');
+	});
+
+	it('on the pottery\'s 73 pots, the worker\'s plan equals the plan composed afresh, and after one pot\'s height changes it packs that pot\'s leaves alone, equal to a plan made from nothing @slow', function () {
+		var doc = JSON.parse(require('fs').readFileSync(path.join(ROOT, 'editor/samples/ceramics/italy-by-period.graph.json'), 'utf8'));
+		var g = new lib.Graph(), names = Object.keys(doc.outputs), cache = new S.ShelfPlanCache();
+		var trees = g.previewTrees(doc), p = S.planShelf(trees, doc.view.shelf, 960, cache);
+		same(p.data, support.shelfOf(trees, names, doc.view.shelf, { maxVectors : 960, dataTexture : true }).plan, 'the pottery');
+		var leaves = cache.packed;
+		leaves.should.equal(p.data.kinds.length);
+		var d = JSON.parse(JSON.stringify(doc)), sec = d.nodes.EBA_cup_section.sketch.params;
+		sec.H = sec.H + 0.5;
+		var t2 = g.previewTrees(d), p2 = S.planShelf(t2, d.view.shelf, 960, cache);
+		var changed = p2.keys.filter(function (k, i) { return k != p.keys[i]; }).length;
+		changed.should.be.above(0);
+		changed.should.be.below(names.length);
+		(cache.packed - leaves).should.be.below(names.length, 'only the changed pots\' leaves packed again');
+		same(p2.data, S.planShelf(t2, d.view.shelf, 960).data, 'one pot changed against a plan made from nothing');
+	});
+});
+
+describe('the page\'s shelf source puts back the programs the worker leaves out (#650 slice 7e)', function () {
+	it('asks with the key it holds, and a plan of that key that comes without its programs gets them back; a plan of another key needs its own', async function () {
+		var P = (function () {
+			var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', 'previewTrees.ts') ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
+			var m = { exports : {} };
+			new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
+			return m.exports;
+		})();
+		var asked = [], answers = [];
+		var plan = function (key, glsl) { var d = { key : key, rows : new Float32Array(4), values : new Float32Array(4), pieces : [] }; if (glsl != null) { d.glsl = glsl; d.fast = glsl + ' fast'; } return { plan : { data : d, names : [], moves : {}, islands : [], boxes : {}, keys : [] }, ms : 1 }; };
+		var asker = function () { return { preview : function (q) { asked.push(q.raysShelf); return Promise.resolve({ kind : 'preview', ok : true, ms : 2, tree : {}, raysShelf : answers.shift() }); } }; };
+		var source = P.shelfSource(asker), doc = { version : 2, nodes : {}, outputs : {} };
+		answers.push(plan('k1', 'one'));
+		var a = await source(doc, 500);
+		a.plan.data.glsl.should.equal('one');
+		should(asked[0]).eql({ maxVectors : 500, have : null });
+		answers.push(plan('k1', null));
+		var b = await source(doc, 500);
+		asked[1].have.should.equal('k1');
+		b.plan.data.glsl.should.equal('one', 'put back');
+		b.plan.data.fast.should.equal('one fast');
+		b.ms.should.equal(2);
+		answers.push(plan('k2', null));
+		var c = await source(doc, 500);
+		c.error.should.match(/without its programs/);
 	});
 });

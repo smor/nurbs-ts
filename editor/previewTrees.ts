@@ -5,6 +5,8 @@
 // build, which runs in the editor's other engine. The GPU preview (#497, editor/gpuPreview.ts) and the rays
 // (editor/rays.ts) both take their trees from here.
 import type { EngineReply, Extras, GraphDocument, ModelPreview, PreviewReply, RefusedReply } from "../src/index.js";
+import { RAYS_SHELF } from "./shelfPlanning.js";
+import type { ShelfPlan, ShelfPlanAsk, ShelfPlanWire } from "./shelfPlanning.js";
 
 /** A tree, or why there is none: the words of a document that cannot be read. */
 export type TreeAnswer = { tree : ModelPreview } | { error : string };
@@ -18,17 +20,62 @@ export type TreeSource = ( doc : GraphDocument, output : string | undefined ) =>
 
 /** What a tree source asks: an engine view's `preview` (`EngineView.preview`). */
 export interface PreviewAsker {
-    preview( request : { doc : GraphDocument, output? : string, outputs? : "all" } ) : Promise<( PreviewReply | RefusedReply ) & Extras>;
+    preview( request : { doc : GraphDocument, output? : string, outputs? : "all" } & Extras ) : Promise<( PreviewReply | RefusedReply ) & Extras>;
 }
 
-/** Every output's tree (the shelf's, #650 slice 6), and how long the engine took; or why there are none. */
-export type ShelfAnswer = { trees : { [output : string] : ModelPreview }, ms : number } | { error : string };
+/**
+ * The shelf by rays (#650 slice 6; planned in the preview worker since slice 7e, editor/shelfPlanning.ts): its plan and how
+ * long the engine took for every output's tree (`ms`, XV-23's bar); or why the rays cannot draw it (`unsupported`, a piece
+ * they do not draw); or why the document could not be read (`error`).
+ */
+export type ShelfAnswer = { plan : ShelfPlan, ms : number } | { unsupported : string, ms : number } | { error : string };
 
 /**
- * Gives every output's tree of a document; resolves with null when a later call took its place before it was asked (as
- * `TreeSource`).
+ * Gives the shelf's plan for a document, made in the preview worker for a device of `maxVectors` uniform vectors; resolves
+ * with null when a later call took its place before it was asked (as `TreeSource`).
  */
-export type ShelfSource = ( doc : GraphDocument ) => Promise<ShelfAnswer | null>;
+export type ShelfSource = ( doc : GraphDocument, maxVectors : number ) => Promise<ShelfAnswer | null>;
+
+/**
+ * A source of the shelf's plan over an engine view (`outputs : "all"` with `RAYS_SHELF`: the worker makes every output's
+ * tree, then their plan, #650 slice 7e): one request in flight at a time, the newest waiting call asked next, an older
+ * waiting one resolved null. It keeps the programs of the last plan it received: the worker leaves them out of a plan of
+ * that key (`ShelfPlanAsk.have`), and the source puts them back.
+ *
+ * @param asker the preview engine's view
+ */
+export function shelfSource( asker : () => PreviewAsker ) : ShelfSource {
+    let busy = false;
+    let waiting : { doc : GraphDocument, maxVectors : number, done : ( a : ShelfAnswer | null ) => void } | null = null;
+    let held : { key : string, glsl : string, fast : string | undefined } | null = null;
+    const ask = ( doc : GraphDocument, maxVectors : number, done : ( a : ShelfAnswer | null ) => void ) : void => {
+        busy = true;
+        const want : ShelfPlanAsk = { maxVectors, have : held?.key ?? null };
+        asker().preview( { doc, outputs : "all", [RAYS_SHELF] : want } ).then( ( r ) : ShelfAnswer => {
+            if (r.kind != "preview") return { error : r.error };
+            if (!r.ok) return { error : r.error };
+            const w = r[RAYS_SHELF] as ShelfPlanWire | undefined;
+            if (w == null) return { error : "the preview engine gave no shelf plan" };
+            if ("unsupported" in w) return { unsupported : w.unsupported, ms : r.ms };
+            const d = w.plan.data;
+            const glsl = d.glsl ?? (held?.key == d.key ? held.glsl : undefined), fast = d.glsl != null ? d.fast : held?.key == d.key ? held.fast : undefined;
+            if (glsl == null) return { error : "the preview engine gave a shelf plan without its programs" };
+            held = { key : d.key, glsl, fast };
+            return { plan : { ...w.plan, data : { ...d, glsl, ...(fast != null ? { fast } : {}) } }, ms : r.ms };
+        }, ( e : unknown ) => ({ error : e instanceof Error ? e.message : String( e ) }) ).then( a => {
+            busy = false;
+            done( a );
+            const next = waiting;
+            waiting = null;
+            if (next != null) ask( next.doc, next.maxVectors, next.done );
+        } );
+    };
+    return ( doc, maxVectors ) => new Promise( done => {
+        if (!busy) { ask( doc, maxVectors, done ); return; }
+        waiting?.done( null );
+        waiting = { doc, maxVectors, done };
+    } );
+}
 
 // a reply as a tree answer
 const answerOf = ( r : ( PreviewReply | RefusedReply | EngineReply ) & Extras ) : TreeAnswer => {
@@ -36,35 +83,6 @@ const answerOf = ( r : ( PreviewReply | RefusedReply | EngineReply ) & Extras ) 
     if (r.kind == "refused") return { error : r.error };
     return { error : `the preview engine answered ${r.kind}` };
 };
-
-/**
- * A source of the shelf's trees over an engine view (`outputs : "all"`): one request in flight at a time, the newest
- * waiting call asked next, an older waiting one resolved null.
- *
- * @param asker the preview engine's view
- */
-export function shelfSource( asker : () => PreviewAsker ) : ShelfSource {
-    let busy = false;
-    let waiting : { doc : GraphDocument, done : ( a : ShelfAnswer | null ) => void } | null = null;
-    const ask = ( doc : GraphDocument, done : ( a : ShelfAnswer | null ) => void ) : void => {
-        busy = true;
-        asker().preview( { doc, outputs : "all" } ).then( ( r ) : ShelfAnswer => {
-            if (r.kind == "preview") return r.ok ? (r.trees != null ? { trees : r.trees, ms : r.ms } : { error : "the preview engine gave no shelf" }) : { error : r.error };
-            return { error : r.error };
-        }, ( e : unknown ) => ({ error : e instanceof Error ? e.message : String( e ) }) ).then( a => {
-            busy = false;
-            done( a );
-            const next = waiting;
-            waiting = null;
-            if (next != null) ask( next.doc, next.done );
-        } );
-    };
-    return doc => new Promise( done => {
-        if (!busy) { ask( doc, done ); return; }
-        waiting?.done( null );
-        waiting = { doc, done };
-    } );
-}
 
 /**
  * A tree source over an engine view: one request in flight at a time; a call made meanwhile waits, and a later call takes
