@@ -77,8 +77,8 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
   Spec: testRayDraw "draws no picture for a render asked with nothing changed", page and worker paths (fails before).
   The same camera and size given again (the page gives them with each picture) change nothing: the size no longer
   resizes the canvas then, which would clear it.
-- Still open: during the swap both workers draw the drag's values, sharing the GPU (value 9's GPU time 31 to 35 ms
-  against 15).
+- During a swap the drag's values go to the incoming worker alone, which comes on screen once it has drawn the last one
+  given; a dropped swap gives the front the latest value at once. Specs: testRayViewPair, two new (both fail before).
 - startUpgrade's retry with the first program after a faster one that did not compile now keeps `now`.
 
 ## Known limits

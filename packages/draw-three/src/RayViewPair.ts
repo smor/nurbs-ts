@@ -21,6 +21,9 @@ import type { WorkerRayView } from "./RayViewWorker.js";
 const PAIR_IDLE_MS = 1500;
 /** How often the pair looks whether the back worker is to compile, in ms. */
 const PAIR_POLL_MS = 100;
+// how many times a change of roles waits for a plan given to the incoming view while it drew, before it swaps anyway (a
+// drag faster than its pictures: the incoming view then shows the last one it has drawn, as a view alone would)
+const FLIP_ROUNDS = 4;
 /** The class of the canvas on screen (the front worker's) and of the other one. */
 const FRONT_CLASS = "rays-view", BACK_CLASS = "rays-back";
 
@@ -64,6 +67,13 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     // and the view coming on screen, which takes a drag's values meanwhile too
     let showOn = false, flipSeq = 0;
     let incoming : WorkerRayView | null = null;
+    // the tree of the change of roles under way, and how many plans its incoming view was given since it began (the swap waits
+    // until the incoming view has drawn the last one given: the screen never goes back to an older value)
+    let incomingKey : string | null = null, incomingGiven = 0;
+    // during a change of roles, the drag's values of its tree go to the incoming view alone: drawn by both, the two pictures
+    // shared the GPU (measured 2026-12-23 on the vine column: the value at the swap took 61 to 79 ms, its GPU time 30 to 44 ms
+    // against 15). The front, then given nothing, is caught up with the latest plan at once where the change is dropped
+    const toIncoming = () => incoming != null && incomingKey != null && incomingKey == latestKey();
     let latestData : RayData | null = null, latestSize : [number, number, number | undefined] | null = null, latestCamera : PreviewCamera | null = null, shade : RayShading = "studio";
     // whether the front worker's generic program is drawn once (it can draw a part at once), known once asked
     const genericOk = [false, false];
@@ -111,19 +121,29 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     const flip = async ( key : string ) => {
         if (stopped() || latestData == null || latestData.key != key) return;
         const nb = back(), was = front(), from = f, seq = ++flipSeq;
-        incoming = nb;
+        incoming = nb; incomingKey = key; incomingGiven = 0;
         nb.role( "front" );
         nb.update( latestData );
         if (latestSize != null) nb.size( ...latestSize );
         if (latestCamera != null) nb.camera( latestCamera );
         nb.render();
-        await nb.settled();
-        await new Promise<void>( resolve => { requestAnimationFrame( () => { resolve(); } ); } );
+        // (shown once it has drawn the last plan given to it: a plan given while it drew is waited for too, a few times at
+        // most, so that a drag faster than its pictures still swaps; the front, given nothing meanwhile, is never newer)
+        for (let round = 0; round < FLIP_ROUNDS; round++) {
+            const given = incomingGiven;
+            await nb.settled();
+            if (seq != flipSeq || stopped()) break;
+            if (given != incomingGiven) continue;
+            await new Promise<void>( resolve => { requestAnimationFrame( () => { resolve(); } ); } );
+            if (given == incomingGiven) break;
+        }
         const latest = seq == flipSeq;
-        if (latest) incoming = null;
+        if (latest) { incoming = null; incomingKey = null; }
         if (!latest || stopped() || f != from || latestKey() != key) {
             // (dropped: the back stays the back, and holds the program it drew where nothing stopped)
             if (latest && !stopped() && f == from) { nb.role( "back" ); ownKey[1 - from] = key; schedule(); }
+            // (the front, given none of the values of this tree meanwhile, takes the latest at once)
+            if (latest && !disposed && !broken && f == from && latestData.key == key) { was.update( latestData ); was.render(); }
             return;
         }
         f = 1 - from;
@@ -262,14 +282,15 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
                     } );
                 }
                 // (the back coming on screen takes its values)
-                incoming?.update( data );
+                if (incoming != null) { incomingGiven++; incoming.update( data ); }
                 return "program";
             }
             routing = null;
+            // (during a change of roles, a value of its tree goes to the incoming view alone)
+            if (toIncoming() && incoming != null) { incomingGiven++; return incoming.update( data ); }
             // (the back worker compiling this key takes the latest numbers only when it comes on screen, `flip`: a drag's values
             // are drawn once, by the front)
             const cost = front().update( data );
-            incoming?.update( data );
             if (!single) schedule();
             return cost;
         },
@@ -295,7 +316,7 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         programs() : RayPrograms { return front().programs(); },
         camera( c ) { latestCamera = c; both( v => { v.camera( c ); } ); },
         size( width, height, pixelRatio ) { latestSize = [width, height, pixelRatio]; both( v => { v.size( width, height, pixelRatio ); } ); },
-        render() { front().render(); incoming?.render(); },
+        render() { if (toIncoming() && incoming != null) incoming.render(); else { front().render(); incoming?.render(); } },
         frameTime( width, height ) : Promise<FrameTime> { return front().frameTime( width, height ); },
         settled() { return front().settled(); },
         motifs() { return front().motifs(); },

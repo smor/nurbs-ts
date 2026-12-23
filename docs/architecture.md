@@ -625,7 +625,9 @@ at once for a new part, or the part's own program once it has it. Once the input
 back one compiles the part's own program (`fast`, else `glsl`) and its volume program, draws them once on its hidden
 canvas, then draws the latest numbers and camera; once the GPU has finished that picture, the page swaps the canvases at
 the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
-front. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+front. During that change of roles a drag's values of its tree go to the incoming worker alone (drawn by both, the two
+pictures shared the GPU), and its canvas comes on screen once it has drawn the last value given (waited for up to four
+times, so that a drag faster than its pictures still swaps); a change dropped gives the front the latest value at once. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
 input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
 as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
 volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has

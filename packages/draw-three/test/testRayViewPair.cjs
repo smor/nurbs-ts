@@ -41,13 +41,13 @@ var viewOf = function (log) {
 		ready : Promise.resolve(true),
 		finish : function (key, ok) { var d = v.waits[key]; if (d == null) throw new Error('no compile of ' + key); delete v.waits[key]; d.resolve(ok !== false); },
 		failed : function () { return null; },
-		onContext : function () {}, onBroken : function () {}, loseContext : function () {},
+		onContext : function (l, r) { v.lose = l; v.restore = r; }, onBroken : function () {}, loseContext : function () {},
 		pickKnown : function () { return null; },
 		role : function (r) { v.role0 = r; },
 		update : function (data) {
 			var key = data.key;
 			v.latest = key;
-			v.asked.push({ key : key, role : v.role0 });
+			v.asked.push({ key : key, role : v.role0, val : data.val });
 			if (v.own === key) { v.ownShown = true; v.pending = null; drawn = Promise.resolve(true); return 'uniforms'; }
 			if (v.role0 === 'front' || v.role0 === 'whole') { v.ownShown = false; v.pending = null; drawn = Promise.resolve(true); return 'program'; }
 			if (v.pending === key) return 'program';
@@ -85,8 +85,9 @@ var pairOf = async function () {
 	await tick(5);
 	return { p : p, views : views, canvases : canvases };
 };
-// a plan of tree `key` (with a faster program unless `noFast`)
+// a plan of tree `key` (with a faster program unless `noFast`), and a drag's value of it (`val`)
 var plan = function (key, noFast) { return Object.assign({ key : key, glsl : '// first ' + key, code : new Float32Array(4), faces : [] }, noFast ? {} : { fast : '// faster ' + key }); };
+var valueOf = function (key, val) { return Object.assign(plan(key), { val : val }); };
 // which canvas shows, by index (-1: none), and each canvas's display
 var shown = function (o) { return o.canvases.map(function (c) { return c.style.display; }); };
 // waits until `test` holds, up to `ms`
@@ -120,6 +121,52 @@ describe('two ray workers drawn as one: what the pair asks of each, and what it 
 			o.p.front().should.equal(o.canvases[1]);
 			shown(o).should.eql(['none', on ? 'block' : 'none'], 'what was asked during the change holds on the canvas on screen');
 		});
+	});
+
+	// During a change of roles, a drag's values go to the incoming view alone (drawn by both, the two pictures shared the
+	// GPU), and the canvas comes on screen only once the incoming view has drawn the last value given; the front is given
+	// none, and draws nothing.
+	it('during a change of roles the front is given no values and draws nothing, and the canvas that comes on screen has drawn the latest value', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1];
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back at once');
+		v1.settledHold = deferred();
+		v1.finish('A');
+		(await until(function () { return v1.role0 === 'front'; }, 2000)).should.be.true('the back comes on screen');
+		var frontAsked = v0.asked.length, frontRenders = v0.renders;
+		for (var k = 1; k <= 3; k++) { o.p.update(valueOf('A', k)); o.p.render(); await tick(2); }
+		console.log('      during the change: the front was given ' + (v0.asked.length - frontAsked) + ' values and drew ' + (v0.renders - frontRenders) + '; the incoming view ' + JSON.stringify(v1.asked.slice(-3).map(function (a) { return a.val; })));
+		(v0.asked.length - frontAsked).should.equal(0, 'no value given to the front during the change');
+		(v0.renders - frontRenders).should.equal(0, 'no picture drawn by the front during the change');
+		o.p.flips().should.equal(0, 'not on screen before its picture is finished');
+		v1.settledHold.resolve(); v1.settledHold = null;
+		(await until(function () { return o.p.flips() == 1; }, 2000)).should.be.true('the workers changed roles');
+		v1.asked[v1.asked.length - 1].val.should.equal(3, 'the canvas on screen has been given the latest value');
+		o.p.front().should.equal(o.canvases[1]);
+		o.p.moving(false);
+	});
+
+	// A change of roles dropped (here a context lost meanwhile): the front, given none of the drag's values during it, is
+	// given the latest at once and draws it.
+	it('a change of roles dropped gives the front the latest value at once', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1];
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back at once');
+		v1.settledHold = deferred();
+		v1.finish('A');
+		(await until(function () { return v1.role0 === 'front'; }, 2000)).should.be.true('the back comes on screen');
+		o.p.update(valueOf('A', 1)); o.p.update(valueOf('A', 2)); o.p.render();
+		var renders = v0.renders;
+		v0.lose();
+		v1.settledHold.resolve(); v1.settledHold = null;
+		(await until(function () { return v0.asked[v0.asked.length - 1].val === 2; }, 2000)).should.be.true('the front given the latest value once the change is dropped');
+		v0.renders.should.be.above(renders, 'and it draws it');
+		o.p.flips().should.equal(0, 'no change of roles');
+		o.p.moving(false);
 	});
 
 	// A drag across three trees, from a tree whose own program is not kept yet: each new tree is drawn by the generic
