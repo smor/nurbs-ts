@@ -53,12 +53,16 @@ var trees = function () {
 // (editor/shelfPlanning.ts, a cache kept between values as the worker keeps one), answering a turn later
 var shelfTrees = function () {
 	var g = new lib.Graph(), cache = new S.ShelfPlanCache();
-	var f = function (doc, maxVectors) {
+	var f = function (text, maxVectors, trial) {
+		var doc = JSON.parse(text);
 		f.asked++;
-		var t = g.previewTrees(doc), p = S.planShelf(t, (doc.view || {}).shelf || null, maxVectors, cache);
+		f.trials.push(trial === true);
+		var t = g.previewTrees(doc), p = S.planShelf(t, (doc.view || {}).shelf || null, maxVectors, cache, trial === true);
 		return new Promise(function (ok) { setImmediate(function () { ok(p.unsupported != null ? { unsupported : p.unsupported, ms : 2 } : { plan : p, ms : 2 }); }); });
 	};
 	f.asked = 0;
+	f.trials = [];
+	f.cache = cache;
 	return f;
 };
 // a stand-in GPU Rays adapter that draws: what it shows, whether it is on screen, the frame it takes (ms, or null for no
@@ -333,22 +337,6 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		// the same opening judged on its first probes, as before XV-34: the mesh
 		var early = new E.AutoChooser(); [150 + 120 + E.AUTO_REST_MARGIN_MS, 150 + 120 + E.AUTO_REST_MARGIN_MS, 5].forEach(function (ms) { early.sample('k', ms); });
 		early.verdict('k').kind.should.equal('mesh');
-	});
-
-	it('tells its listener once a trial\'s probes are all taken, not after each, so that no probe waits for the page\'s answer to the one before (#650 slice 7e)', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), told = [], samples = 0, sample = c.sample.bind(c);
-		c.sample = function (k, ms) { samples++; return sample(k, ms); };
-		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow);
-		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
-		feed.onJudged(function () { told.push(samples); });
-		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
-		feed.update('auto', false, false);
-		for (var i = 0; i < 40 && samples < E.AUTO_PROBES; i++) await settle();
-		await settle();
-		samples.should.equal(E.AUTO_PROBES);
-		told.filter(function (n) { return n > 0 && n < E.AUTO_PROBES; }).should.eql([], 'never told between probes: ' + told.join(', '));
-		told.should.containEql(E.AUTO_PROBES, 'told once they are all taken');
-		should.exist(feed.shownLatency());
 	});
 
 	it('a part left untimed because its program was still compiling when the page gave up is timed once the rays draw it (B2)', async function () {
@@ -667,6 +655,10 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		rays.part.pieces.length.should.be.above(1);
 		source.asked.should.equal(1 + 1 + E.AUTO_PROBES, 'its result, a first round dropped, and AUTO_PROBES rounds: each one request for the plan');
 		(pagePlans.n - before).should.equal(0, 'no RayPlans.plan on the page');
+		// (each round of the trial costs what a value that changes a piece costs: asked as a trial, and the worker composes
+		// a plan each time, never giving the last one again, though the document is the same)
+		source.trials.should.eql([false].concat(Array(1 + E.AUTO_PROBES).fill(true)), 'the result, then the trial\'s rounds as trials');
+		source.cache.planned.should.equal(source.asked, 'a plan composed for every request, none reused');
 		// a second shelf result: still none
 		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(doc));
 		feed.update('auto', true, false);

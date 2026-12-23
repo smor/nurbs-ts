@@ -5,7 +5,8 @@
 // build, which runs in the editor's other engine. The GPU preview (#497, editor/gpuPreview.ts) and the rays
 // (editor/rays.ts) both take their trees from here.
 import type { EngineReply, Extras, GraphDocument, ModelPreview, PreviewReply, RefusedReply } from "../src/index.js";
-import { RAYS_SHELF } from "./shelfPlanning.js";
+import { DOC_TEXT_BEHIND, DocTextSender } from "./docText.js";
+import { RAYS_SHELF, RAYS_SHELF_TEXT } from "./shelfPlanning.js";
 import type { ShelfPlan, ShelfPlanAsk, ShelfPlanWire } from "./shelfPlanning.js";
 
 /** A tree, or why there is none: the words of a document that cannot be read. */
@@ -31,10 +32,15 @@ export interface PreviewAsker {
 export type ShelfAnswer = { plan : ShelfPlan, ms : number } | { unsupported : string, ms : number } | { error : string };
 
 /**
- * Gives the shelf's plan for a document, made in the preview worker for a device of `maxVectors` uniform vectors; resolves
- * with null when a later call took its place before it was asked (as `TreeSource`).
+ * Gives the shelf's plan for a document, given as its text (`JSON.stringify`'s, the editor's record of the request), made
+ * in the preview worker for a device of `maxVectors` uniform vectors (`trial`: a round of Auto's trial, `ShelfPlanAsk`);
+ * resolves with null when a later call took its place before it was asked (as `TreeSource`).
  */
-export type ShelfSource = ( doc : GraphDocument, maxVectors : number ) => Promise<ShelfAnswer | null>;
+export type ShelfSource = ( text : string, maxVectors : number, trial? : boolean ) => Promise<ShelfAnswer | null>;
+
+// the document a shelf request carries for the engine's checks: the worker's port puts the document of the request's text
+// in its place (`RAYS_SHELF_TEXT`) before the engine reads it
+const STAND_IN : GraphDocument = { version : 2, nodes : {}, outputs : {} };
 
 /**
  * A source of the shelf's plan over an engine view (`outputs : "all"` with `RAYS_SHELF`: the worker makes every output's
@@ -46,12 +52,16 @@ export type ShelfSource = ( doc : GraphDocument, maxVectors : number ) => Promis
  */
 export function shelfSource( asker : () => PreviewAsker ) : ShelfSource {
     let busy = false;
-    let waiting : { doc : GraphDocument, maxVectors : number, done : ( a : ShelfAnswer | null ) => void } | null = null;
+    let waiting : { text : string, maxVectors : number, trial : boolean, done : ( a : ShelfAnswer | null ) => void } | null = null;
     let held : { key : string, glsl : string, fast : string | undefined } | null = null;
-    const ask = ( doc : GraphDocument, maxVectors : number, done : ( a : ShelfAnswer | null ) => void ) : void => {
+    // the document's text sent as its change from the text sent before (editor/docText.ts)
+    const sender = new DocTextSender();
+    const send = ( text : string, want : ShelfPlanAsk ) => asker().preview( { doc : STAND_IN, outputs : "all", [RAYS_SHELF] : want, [RAYS_SHELF_TEXT] : sender.next( text ) } );
+    const ask = ( text : string, maxVectors : number, trial : boolean, done : ( a : ShelfAnswer | null ) => void ) : void => {
         busy = true;
-        const want : ShelfPlanAsk = { maxVectors, have : held?.key ?? null };
-        asker().preview( { doc, outputs : "all", [RAYS_SHELF] : want } ).then( ( r ) : ShelfAnswer => {
+        const want : ShelfPlanAsk = { maxVectors, have : held?.key ?? null, ...(trial ? { trial : true } : {}) };
+        // (a worker that does not hold the text sent before, a new one, refuses the change: the whole text then goes)
+        send( text, want ).then( r => r.kind == "refused" && r.error == DOC_TEXT_BEHIND ? (sender.reset(), send( text, want )) : r ).then( ( r ) : ShelfAnswer => {
             if (r.kind != "preview") return { error : r.error };
             if (!r.ok) return { error : r.error };
             const w = r[RAYS_SHELF] as ShelfPlanWire | undefined;
@@ -67,13 +77,13 @@ export function shelfSource( asker : () => PreviewAsker ) : ShelfSource {
             done( a );
             const next = waiting;
             waiting = null;
-            if (next != null) ask( next.doc, next.maxVectors, next.done );
+            if (next != null) ask( next.text, next.maxVectors, next.trial, next.done );
         } );
     };
-    return ( doc, maxVectors ) => new Promise( done => {
-        if (!busy) { ask( doc, maxVectors, done ); return; }
+    return ( text, maxVectors, trial = false ) => new Promise( done => {
+        if (!busy) { ask( text, maxVectors, trial, done ); return; }
         waiting?.done( null );
-        waiting = { doc, maxVectors, done };
+        waiting = { text, maxVectors, trial, done };
     } );
 }
 

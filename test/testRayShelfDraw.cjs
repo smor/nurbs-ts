@@ -124,7 +124,8 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		return n;
 	};
 	it('a value of the same shelf uploads only the texels it changes, by the part\'s own program and by the generic program, and draws the bytes of a texture made anew @slow', async function () {
-		this.timeout(budget(600000));
+		// (on SwiftShader: the generic program's compile, about 325 s, then the own program's and the pictures)
+		this.timeout(budget(1200000));
 		var taller = function (doc) { doc.nodes.EBA_cup_section.sketch.params.H += 0.5; return doc; };
 		var plansOf = function (options) {
 			var doc = docOf(POTTERY), all0 = new lib.Graph().previewTrees(doc), all1 = new lib.Graph().previewTrees(taller(docOf(POTTERY))), t0 = {}, t1 = {};
@@ -170,6 +171,30 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		gu.generic.should.be.true('drawn by the generic program');
 		gu.texels.should.equal(gchanged, 'the changed texels alone');
 		gchanged.should.be.below(gwhole);
+		// its pictures, written in place, are those of a texture made anew: the value (the same size), and a shelf of two
+		// pots after the three (fewer numbers in the same height: the rest of the texture zeroed in place); a shelf of eight,
+		// taller, between them makes the texture anew
+		var potsOf = function (names) {
+			var doc = docOf(POTTERY), all = new lib.Graph().previewTrees(doc), t = {};
+			names.forEach(function (n) { t[n] = all[n]; });
+			return draw.genericRawOf(shelfSupport.shelfOf(t, names, doc.view.shelf, { maxVectors : vectors - OWN, dataTexture : true, reference : true }).plan, 'pots ' + names.length);
+		};
+		var two = potsOf(['EBA_jug', 'EBA_amphora']), eight = potsOf(Object.keys(docOf(POTTERY).outputs).slice(0, 8));
+		var gcam = cameraFor([gen[1].bounds.min[0], gen[1].bounds.min[1], gen[1].bounds.min[2], gen[1].bounds.max[0], gen[1].bounds.max[1], gen[1].bounds.max[2]]);
+		var outs = ['depth', 'normal', 'leaf'];
+		var shots = async function (raw) { var r = await page.value('window.rays.genericPictures(' + JSON.stringify(raw) + ',"front",' + JSON.stringify(gcam) + ',' + JSON.stringify(outs) + ')'); r.drawn.should.be.true(); r.generic.should.be.true(); return r.pictures; };
+		var g1 = await shots(gb), t1 = await shots(two);
+		(await page.value('window.rays.updateTexels(' + JSON.stringify(eight) + ', true)')).texels.should.be.above(gwhole, 'the eight pots\' texture, taller, made anew');
+		var g2 = await shots(gb);
+		(await page.value('window.rays.updateTexels(' + JSON.stringify(eight) + ', true)')).drawn.should.be.true();
+		var t2 = await shots(two);
+		var coveredTwo = 0, b2 = Buffer.from(t2.depth, 'base64');
+		for (var q = 0; q < W * H; q++) if (b2[4 * q + 3] > 0) coveredTwo++;
+		coveredTwo.should.be.above(SHELF_COVERED / 2, 'the two pots are in the frame');
+		outs.forEach(function (o) {
+			Buffer.compare(Buffer.from(g1[o], 'base64'), Buffer.from(g2[o], 'base64')).should.equal(0, 'the value\'s ' + o + ' picture, in place against made anew');
+			Buffer.compare(Buffer.from(t1[o], 'base64'), Buffer.from(t2[o], 'base64')).should.equal(0, 'the two pots\' ' + o + ' picture, shrunk in place against made anew');
+		});
 	});
 
 	// Slice 7b's levers (#650): the shelf's islands go through the same culled leaves and the solver written for its degree.

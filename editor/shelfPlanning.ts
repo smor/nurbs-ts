@@ -6,6 +6,8 @@
 // boxes and its leaves' packing, by the piece's key, and the whole plan when no piece changed.
 import { Canonical, Fingerprint, RayPlans, Shelf } from "../src/index.js";
 import type { CanonicalPacked, EnginePort, GraphDocument, ModelPreview, ModelPreviewLeaf, RayBounds, RayPlan } from "../src/index.js";
+import { DocTextStore } from "./docText.js";
+import type { DocTextDelta } from "./docText.js";
 import type { ShelfSpec } from "./shelf.js";
 
 /**
@@ -14,12 +16,25 @@ import type { ShelfSpec } from "./shelf.js";
  */
 export const RAYS_SHELF = "raysShelf";
 
+/**
+ * The field of a shelf request that carries its document as a change of its text (`DocTextDelta`, editor/docText.ts): the
+ * worker's port puts the document it makes in the request's `doc` before the engine reads it, and takes the field away, so
+ * that the engine neither reads it nor copies it into its reply.
+ */
+export const RAYS_SHELF_TEXT = "raysShelfText";
+
 /** What the page asks the worker's planner: the device's uniform vectors, and the key of the plan whose programs it holds. */
 export interface ShelfPlanAsk {
     /** How many vec4 of uniforms a plan may take (the Rays adapter's `maxVectors()`). */
     maxVectors : number;
     /** The key of the last plan the page holds with its programs (null: none): a plan of this key comes without them. */
     have : string | null;
+    /**
+     * Auto's trial (`RaysFeed` probes the same document again and again): the round is to cost what a value that changes
+     * one piece costs, so the last plan is not reused, and the piece with the most leaves is boxed and packed again
+     * (`planShelf`'s `asOneChange`).
+     */
+    trial? : boolean;
 }
 
 /** Where a shelf's piece's volume is measured: each island its leaves make up, with its box (`RayView.volume`). */
@@ -71,6 +86,11 @@ export class ShelfPlanCache {
     packed = 0;
     /** How many pieces' leaf boxes were computed (not found kept) since the cache was made. */
     boxed = 0;
+    /** How many plans were composed (laid out, made one tree and planned), not given again from `reuse`. */
+    planned = 0;
+
+    /** Forgets what is kept for a piece, by its key text: its leaf boxes and its leaves' packing. */
+    forget( text : string ) : void { this.boxes.delete( text ); this.packs.delete( text ); }
 
     /** A piece's leaves' exact boxes in its own frame, kept by its key text. */
     leafBoxes( text : string, tree : ModelPreview ) : ReadonlyArray<RayBounds | null> {
@@ -112,9 +132,12 @@ export class ShelfPlanCache {
  * @param spec where the document puts its outputs (null for a grid)
  * @param maxVectors the uniform vectors the device has for a plan
  * @param cache what the worker keeps between values (a fresh one keeps nothing)
+ * @param asOneChange plan as a value that changes one piece would (Auto's trial, `ShelfPlanAsk.trial`): the last plan is
+ *   not reused, and the piece with the most leaves is boxed and packed again, so that the round costs what a real value
+ *   costs, never less
  */
 export function planShelf( trees : { readonly [output : string] : ModelPreview }, spec : ShelfSpec | null, maxVectors : number,
-    cache : ShelfPlanCache = new ShelfPlanCache() ) : ShelfPlan | { unsupported : string } {
+    cache : ShelfPlanCache = new ShelfPlanCache(), asOneChange = false ) : ShelfPlan | { unsupported : string } {
     const names = Object.keys( trees ), texts : { [output : string] : string } = {};
     for (const n of names) {
         const t = trees[n];
@@ -125,8 +148,17 @@ export function planShelf( trees : { readonly [output : string] : ModelPreview }
     const encoder = new TextEncoder(), keyOf : { [output : string] : string } = {};
     for (const n of Object.keys( texts )) keyOf[n] = Fingerprint.bytes( encoder.encode( texts[n] ) );
     const made = `${String( maxVectors )} ${JSON.stringify( spec )} ${Object.keys( texts ).map( n => `${JSON.stringify( n )}:${keyOf[n] ?? ""}` ).join( "," )}`;
-    const kept = cache.reuse( made );
+    const kept = asOneChange ? null : cache.reuse( made );
     if (kept != null) return kept;
+    if (asOneChange) {
+        let most : string | null = null, leaves = -1;
+        for (const n of Object.keys( texts )) {
+            const t = trees[n], k = t != null && t.unsupported == null ? t.leaves.length : 0;
+            if (k > leaves) { leaves = k; most = texts[n] ?? null; }
+        }
+        if (most != null) cache.forget( most );
+    }
+    cache.planned++;
     const boxes : { [output : string] : RayBounds } = {}, own : { [output : string] : ReadonlyArray<RayBounds | null> } = {};
     for (const n of Object.keys( texts )) {
         const t = trees[n];
@@ -197,31 +229,46 @@ const isAsk = ( a : unknown ) : a is ShelfPlanAsk => typeof a == "object" && a !
  * @param port the worker's own port (`self`)
  */
 export function shelfPlanning( port : EnginePort ) : EnginePort {
-    const caches = new Map<string, ShelfPlanCache>();
+    const caches = new Map<string, ShelfPlanCache>(), texts = new Map<string, DocTextStore>();
     // the shelf spec of each request that asked for a plan, by its view and seq, until its reply
     const specs = new Map<string, ShelfSpec | null>();
     const id = ( view : unknown, seq : unknown ) => `${String( view )} ${String( seq )}`;
     return {
         addEventListener( type, listener ) {
             port.addEventListener( type, event => {
-                const q = event.data as { kind? : unknown, view? : unknown, seq? : unknown, outputs? : unknown, doc? : GraphDocument, [RAYS_SHELF]? : unknown } | null;
+                let q = event.data as { kind? : unknown, view? : unknown, seq? : unknown, outputs? : unknown, doc? : GraphDocument, [RAYS_SHELF]? : unknown, [RAYS_SHELF_TEXT]? : DocTextDelta } | null;
+                // (a document sent as a change of its text: the document it makes, in place of the one the request carries)
+                const delta = q?.[RAYS_SHELF_TEXT];
+                if (q != null && delta != null) {
+                    const view = String( q.view ), ask = q[RAYS_SHELF];
+                    let store = texts.get( view );
+                    if (store == null) { store = new DocTextStore(); texts.set( view, store ); }
+                    const { [RAYS_SHELF_TEXT] : _delta, ...rest } = q;
+                    try { q = { ...rest, doc : store.apply( delta, isAsk( ask ) && ask.trial === true ) }; }
+                    catch (e) {
+                        // (a change of a text this worker does not hold: refused, and the page sends the whole text)
+                        port.postMessage( { kind : "refused", error : e instanceof Error ? e.message : String( e ), view : q.view, seq : q.seq }, [] );
+                        return;
+                    }
+                }
                 if (q != null && q.kind == "preview" && q.outputs == "all" && isAsk( q[RAYS_SHELF] )) specs.set( id( q.view, q.seq ), (q.doc?.view?.shelf as ShelfSpec | undefined) ?? null );
-                listener( event );
+                listener( q === event.data ? event : { data : q } );
             } );
         },
         postMessage( message, transfer ) {
             const r = message as { kind? : unknown, ok? : unknown, view? : unknown, seq? : unknown, trees? : { [output : string] : ModelPreview }, [RAYS_SHELF]? : unknown } | null;
             const ask = r?.[RAYS_SHELF], key = id( r?.view, r?.seq );
-            if (r == null || r.kind != "preview" || !isAsk( ask ) || !specs.has( key )) { port.postMessage( message, transfer ); return; }
-            const spec = specs.get( key ) ?? null;
-            specs.delete( key );
+            // (the request's spec let go at its reply, whatever it is: a refusal, a reply superseded, a failure)
+            const asked = specs.has( key ), spec = specs.get( key ) ?? null;
+            if (r != null && asked) specs.delete( key );
+            if (r == null || r.kind != "preview" || !isAsk( ask ) || !asked) { port.postMessage( message, transfer ); return; }
             if (r.ok !== true || r.trees == null) { port.postMessage( message, transfer ); return; }
             const view = String( r.view );
             let cache = caches.get( view );
             if (cache == null) { cache = new ShelfPlanCache(); caches.set( view, cache ); }
             const t = performance.now();
             let planned : ShelfPlan | { unsupported : string };
-            try { planned = planShelf( r.trees, spec, ask.maxVectors, cache ); }
+            try { planned = planShelf( r.trees, spec, ask.maxVectors, cache, ask.trial === true ); }
             catch (e) { planned = { unsupported : `the shelf could not be planned for the rays (${e instanceof Error ? e.message : String( e )})` }; }
             const { wire, transfer : more } = shelfWire( planned, ask.have, performance.now() - t );
             const { trees : _trees, ...rest } = r;

@@ -10,7 +10,9 @@ var lib = require('../dist/index.js');
 // of two boxes of different widths: their values carry each box's size.
 
 var ROOT = path.join(__dirname, '..');
-var R, S;
+var fs = require('fs');
+var budget = require('./support/budget.cjs');
+var R, S, D, P;
 before(function () {
 	var load = function (file) {
 		var out = esbuild.buildSync({ entryPoints : [ path.join(ROOT, 'editor', file) ], bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error' });
@@ -21,6 +23,9 @@ before(function () {
 	R = load('rays.ts');
 	// the preview worker's shelf planner (#650 slice 7e), bundled as the editor's worker bundles it
 	S = load('shelfPlanning.ts');
+	// the shelf's document as a change of its text (#650 slice 7e), and the page's shelf source that sends it
+	D = load('docText.ts');
+	P = load('previewTrees.ts');
 });
 
 /** The uniform vectors a plan may take on the stand-in device (a GPU's typical 1024, less the rays' own). */
@@ -306,7 +311,8 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 	};
 	var fakeShelf = function () {
 		var cache = new S.ShelfPlanCache();
-		var f = function (doc, maxVectors) {
+		var f = function (text, maxVectors) {
+			var doc = JSON.parse(text);
 			f.asked.push(doc);
 			var a = answerOf(new lib.Graph().previewTrees(doc), doc, maxVectors, cache);
 			return new Promise(function (ok) { setImmediate(function () { ok(a); }); });
@@ -361,7 +367,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 
 	it('says why a shelf is not drawn by rays when one of its pieces cannot be, and the mesh stands in', async function () {
 		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), h = host();
-		feed.shelfFrom(function (doc, max) { return Promise.resolve(answerOf({ a : { unsupported : 'a sweep along a spline', feature : 'a' } }, doc, max)); }, h);
+		feed.shelfFrom(function (text, max) { return Promise.resolve(answerOf({ a : { unsupported : 'a sweep along a spline', feature : 'a' } }, JSON.parse(text), max)); }, h);
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
 		feed.update(true, true);
 		await settle();
@@ -419,6 +425,11 @@ describe('the preview worker plans the shelf, keeping what a value does not chan
 		Array.from(a.code || []).should.eql(Array.from(b.code || []), what + ': the generic program\'s tree');
 		JSON.stringify(a.islands).should.equal(JSON.stringify(b.islands), what + ': the islands');
 		a.facesKey.should.equal(b.facesKey, what + ': the faces');
+		JSON.stringify(a.kinds).should.equal(JSON.stringify(b.kinds), what + ': the leaves\' kinds');
+		JSON.stringify(a.offsets).should.equal(JSON.stringify(b.offsets), what + ': the leaves\' offsets');
+		JSON.stringify(a.bounds).should.equal(JSON.stringify(b.bounds), what + ': the bounds');
+		should(a.dataWidth).equal(b.dataWidth, what + ': the texture\'s width');
+		should(a.texture).equal(b.texture, what + ': read from a texture');
 	};
 
 	it('answers a shelf request with raysShelf by the plan, its numbers transferred and no trees, equal number for number to the plan composed afresh; its programs only for a key the page does not hold; a request without it keeps its trees', async function () {
@@ -477,10 +488,20 @@ describe('the preview worker plans the shelf, keeping what a value does not chan
 		var p3 = S.planShelf(g.previewTrees(shelfDoc(55)), spec, MAX, cache);
 		p3.should.equal(p2);
 		cache.packed.should.equal(4);
+		// Auto's trial asks the same document as a value that changes one piece: never the last plan; the piece with the most
+		// leaves boxed and packed again, the rest kept; the same numbers as a plan made from nothing
+		var most = Math.max.apply(null, Object.keys(t2).map(function (n) { return t2[n].leaves.length; }));
+		var planned = cache.planned, packed = cache.packed, boxed = cache.boxed;
+		var pt = S.planShelf(g.previewTrees(shelfDoc(55)), spec, MAX, cache, true);
+		pt.should.not.equal(p2, 'a trial round reuses no plan');
+		(cache.planned - planned).should.equal(1, 'a plan composed');
+		(cache.packed - packed).should.equal(most, 'one piece\'s leaves packed again, the piece with the most');
+		(cache.boxed - boxed).should.equal(1, 'one piece boxed again');
+		same(pt.data, S.planShelf(t2, spec, MAX).data, 'a trial round');
 		// another limit of the device: planned again, with the pieces' packing kept
 		var p4 = S.planShelf(g.previewTrees(shelfDoc(55)), spec, MAX - 1, cache);
 		p4.should.not.equal(p2);
-		cache.packed.should.equal(4);
+		cache.packed.should.equal(4 + most);
 		same(p4.data, S.planShelf(t2, spec, MAX - 1).data, 'another limit');
 	});
 
@@ -513,7 +534,7 @@ describe('the page\'s shelf source puts back the programs the worker leaves out 
 		var asked = [], answers = [];
 		var plan = function (key, glsl) { var d = { key : key, rows : new Float32Array(4), values : new Float32Array(4), pieces : [] }; if (glsl != null) { d.glsl = glsl; d.fast = glsl + ' fast'; } return { plan : { data : d, names : [], moves : {}, islands : [], boxes : {}, keys : [] }, ms : 1 }; };
 		var asker = function () { return { preview : function (q) { asked.push(q.raysShelf); return Promise.resolve({ kind : 'preview', ok : true, ms : 2, tree : {}, raysShelf : answers.shift() }); } }; };
-		var source = P.shelfSource(asker), doc = { version : 2, nodes : {}, outputs : {} };
+		var source = P.shelfSource(asker), doc = JSON.stringify({ version : 2, nodes : {}, outputs : {} });
 		answers.push(plan('k1', 'one'));
 		var a = await source(doc, 500);
 		a.plan.data.glsl.should.equal('one');
@@ -527,5 +548,118 @@ describe('the page\'s shelf source puts back the programs the worker leaves out 
 		answers.push(plan('k2', null));
 		var c = await source(doc, 500);
 		c.error.should.match(/without its programs/);
+	});
+});
+
+// The shelf's document sent as a change of its text (#650 slice 7e, the owner's decision of 2026-12-23; editor/docText.ts):
+// the page sends the worker what changed in the request's text, and the worker keeps the document and parses again only
+// the nodes the change touches. The worker's document must always be the page's text's: each spec edits a working document
+// the way the editor does, in place included (the change an identity check on objects would miss), and holds the worker's
+// document to the page's text, character for character.
+describe('the shelf\'s document goes to the preview worker as a change of its text (#650 slice 7e)', function () {
+	this.timeout(budget(120000));
+	var POTTERY = path.join(ROOT, 'editor/samples/ceramics/italy-by-period.graph.json');
+	// a repeatable sequence of numbers for the edits (no Math.random in a spec's choices)
+	var lcg = function (seed) { var x = seed >>> 0; return function () { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; }; };
+
+	it('finds where two texts part: the start they share, the characters cut and the text put in their place, so that applying it gives the new text', function () {
+		var r = lcg(7), alphabet = 'ab{}":,0123456789';
+		for (var k = 0; k < 400; k++) {
+			var len = Math.floor(r() * 9000), a = '';
+			for (var i = 0; i < len; i++) a += alphabet[Math.floor(r() * alphabet.length)];
+			var at = Math.floor(r() * (a.length + 1)), cut = Math.floor(r() * Math.min(20, a.length - at + 1)), ins = '';
+			for (var i2 = 0, n = Math.floor(r() * 12); i2 < n; i2++) ins += alphabet[Math.floor(r() * alphabet.length)];
+			var b = a.slice(0, at) + ins + a.slice(at + cut), c = D.textChange(a, b);
+			(a.slice(0, c.at) + c.insert + a.slice(c.at + c.cut)).should.equal(b);
+			// (the longest common start: the texts agree before it and part at it)
+			a.slice(0, c.at).should.equal(b.slice(0, c.at));
+			(c.at == Math.min(a.length, b.length) || a[c.at] != b[c.at]).should.be.true();
+			(c.at + c.cut <= a.length).should.be.true();
+		}
+		D.textChange('same', 'same').should.eql({ at : 4, cut : 0, insert : '' });
+	});
+
+	it('keeps the worker\'s document equal to the page\'s text through edits made in place, nodes replaced, added and removed, and changes outside the nodes; a node edit parses that node alone, and the engine leaves the document as it was @slow', function () {
+		var page = JSON.parse(fs.readFileSync(POTTERY, 'utf8')), sender = new D.DocTextSender(), store = new D.DocTextStore(), g = new lib.Graph();
+		var send = function () { var text = JSON.stringify(page), d = sender.next(text), doc = store.apply(d); JSON.stringify(doc).should.equal(text, 'the worker\'s document is the page\'s text'); return { d : d, doc : doc, text : text }; };
+		var first = send();
+		should.exist(first.d.text, 'the first text goes whole');
+		store.parsedWhole.should.equal(1);
+		var ids = Object.keys(page.nodes), sketches = ids.filter(function (id) { return page.nodes[id].sketch != null; }), r = lcg(11);
+		var whole = store.parsedWhole;
+		for (var k = 0; k < 40; k++) {
+			// in place, as the editor writes some of its edits: the same objects, another value (an identity check misses it)
+			var id = sketches[Math.floor(r() * sketches.length)], params = page.nodes[id].sketch.params, key = Object.keys(params)[0];
+			var nodesBefore = store.parsedNodes;
+			params[key] = Math.round((params[key] + 0.25 + r()) * 1000) / 1000;
+			var s1 = send();
+			should.not.exist(s1.d.text, 'a change, not the whole text');
+			s1.d.insert.length.should.be.below(40, 'a few characters sent');
+			(store.parsedNodes - nodesBefore).should.equal(1, 'the edited node parsed again, alone');
+			s1.doc.nodes[id].sketch.params[key].should.equal(params[key]);
+			// the engine reads the document as the worker gives it; it must leave it as it was
+			if (k % 10 == 0) { g.previewTrees(s1.doc); JSON.stringify(s1.doc).should.equal(s1.text, 'the engine changed no object of the document'); }
+		}
+		store.parsedWhole.should.equal(whole, 'no text parsed whole for node edits');
+		// a node replaced by a new object (G().nodes[id] = …), one added, one removed
+		page.nodes[ids[3]] = { type : 'number', in : { value : 42 } };
+		send();
+		page.nodes.added_one = { type : 'number', in : { value : 7 } };
+		send();
+		delete page.nodes[ids[5]];
+		send();
+		// changes outside the nodes: the view, the outputs, the meta (parsed whole, and still equal)
+		page.view = Object.assign({}, page.view, { show : ids[0] });
+		send();
+		page.outputs = Object.assign({}, page.outputs);
+		delete page.outputs[Object.keys(page.outputs)[0]];
+		send();
+		page.meta.name = 'renamed';
+		send();
+		// the same text again: nothing parsed, the same document; asked as a change (Auto's trial), its largest node parsed again
+		var n0 = store.parsedNodes, w0 = store.parsedWhole, again = send();
+		store.parsedNodes.should.equal(n0);
+		var trial = store.apply(sender.next(again.text), true);
+		JSON.stringify(trial).should.equal(again.text);
+		(store.parsedNodes - n0).should.equal(1, 'a trial parses a node again, as a value would');
+		store.parsedWhole.should.equal(w0);
+	});
+
+	it('refuses a change of a text it does not hold, and the page\'s source then sends the whole text; through the worker\'s port, the plan of a document edited in place is the plan of the page\'s text', async function () {
+		var listeners = [], replies = [];
+		var port = { addEventListener : function (t, l) { listeners.push(l); }, postMessage : function (m) { replies.push(m); } };
+		lib.Engine.serve(S.shelfPlanning(port));
+		var seqs = 0, sent = [];
+		var asker = function () { return { preview : function (q) {
+			var seq = ++seqs, m = Object.assign({}, q, { kind : 'preview', view : 'shelf', seq : seq });
+			sent.push(m);
+			listeners.forEach(function (l) { l({ data : m }); });
+			return new Promise(function (ok) { (function look() { var r = replies.find(function (x) { return x.seq == seq; }); if (r) ok(r); else setImmediate(look); })(); });
+		} }; };
+		var page = { version : 2, nodes : { a : { type : 'primitive/box', in : { width : 40, depth : 20, height : 10 } }, b : { type : 'primitive/box', in : { width : 30, depth : 20, height : 15 } } },
+			outputs : { a : '@a', b : '@b' }, view : { shelf : { rows : [ { key : 'r', label : 'one' } ], columns : [ { key : 'x', label : 'a' }, { key : 'y', label : 'b' } ], place : { a : ['r', 'x'], b : ['r', 'y'] } } } };
+		var source = P.shelfSource(asker), planOf = function (doc) { return S.planShelf(new lib.Graph().previewTrees(doc), doc.view.shelf, MAX).data; };
+		var a1 = await source(JSON.stringify(page), MAX);
+		Array.from(a1.plan.data.values).should.eql(Array.from(planOf(page).values));
+		should.exist(sent[0].raysShelfText.text, 'the first text goes whole');
+		should(sent[0].doc.nodes.a).equal(undefined, 'the request carries a stand-in document, not the page\'s');
+		// edited in place: the worker plans the edited document
+		page.nodes.a.in.width = 55;
+		var a2 = await source(JSON.stringify(page), MAX);
+		should.not.exist(sent[1].raysShelfText.text, 'a change of the text');
+		Array.from(a2.plan.data.values).should.eql(Array.from(planOf(page).values), 'the plan of the edited text');
+		JSON.stringify(a2.plan.moves).should.equal(JSON.stringify(S.planShelf(new lib.Graph().previewTrees(page), page.view.shelf, MAX).moves));
+		// a new worker (its store empty): the change is refused, and the source sends the whole text
+		var fresh = [];
+		listeners.length = 0;
+		lib.Engine.serve(S.shelfPlanning({ addEventListener : function (t, l) { listeners.push(l); fresh.push(l); }, postMessage : function (m) { replies.push(m); } }));
+		page.nodes.b.in.height = 22;
+		var before = sent.length, a3 = await source(JSON.stringify(page), MAX);
+		(sent.length - before).should.equal(2, 'the change, refused, then the whole text');
+		should.not.exist(sent[before].raysShelfText.text);
+		should.exist(sent[before + 1].raysShelfText.text);
+		replies.some(function (x) { return x.kind == 'refused' && x.error == D.DOC_TEXT_BEHIND; }).should.be.true();
+		Array.from(a3.plan.data.values).should.eql(Array.from(planOf(page).values));
+		should(replies.filter(function (x) { return x.kind == 'preview'; }).every(function (x) { return x.raysShelfText === undefined; })).be.true('no reply carries the text back');
 	});
 });

@@ -254,7 +254,6 @@ export class RaysFeed {
         this.rounds.set( key, round );
         if (time == null || this.probing.has( key )) return;
         this.probing.add( key );
-        let told = false;
         try {
             // (a hidden page draws nothing worth timing: the trial waits until it is shown)
             await pageShown();
@@ -273,10 +272,6 @@ export class RaysFeed {
                 if (!("missed" in f) || f.missed != "timeout") break;
             }
             let retries = 0;
-            // (the probes are told once, after the last: a probe told sets off the page's own work, the View menu's words
-            // rendered again, 16 ms on the pottery's page, which the next probe's tree waited for on its way to the page,
-            // 6 to 9 ms, measured 2026-12-23. Waiting for the page to be quiet instead let the GPU slow down between probes:
-            // the shelf's 17.6 ms frame then took 27 to 28 ms)
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const t = performance.now(), hid = pageHides();
                 if (this.dragging || !(await round())) return;
@@ -290,13 +285,10 @@ export class RaysFeed {
                 if (pageHidden() || pageHides() != hid) { await pageShown(); if (this.view != "auto" || this.shownKey != key) return; i--; continue; }
                 if ("missed" in f && f.missed != "timeout") return;
                 this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
-                told = true;
+                this.judgedListener();
             }
             this.demoted();
-        } finally {
-            this.probing.delete( key );
-            if (told) this.judgedListener();
-        }
+        } finally { this.probing.delete( key ); }
     }
 
     /** Under Auto, a value of a live gesture (its rebuild quick, #476) was given now: its result's rays picture is timed. */
@@ -462,7 +454,8 @@ export class RaysFeed {
         if (max == null) { this.rays.activate( true ); return; }
         this.rays.activate( false );
         this.shelfAsking = k.seq;
-        const doc = JSON.parse( k.record.doc ) as GraphDocument, seq = k.seq, asked = performance.now();
+        // (the document's text, as the editor recorded the request: the source sends the worker its change)
+        const doc = k.record.doc, seq = k.seq, asked = performance.now();
         void source( doc, max ).then( ( a : ShelfAnswer | null ) => {
             if (this.shelfAsking != seq) return;
             this.shelfAsking = -1;
@@ -489,9 +482,10 @@ export class RaysFeed {
             if (!drawn) { this.shelfHost?.onVolumes( {} ); return; }
             this.measureShelf( s.keys, seq );
             this.sampleLive( key, asked );
-            // (a trial's round is the request alone: the preview worker makes the trees and their plan, as for a value)
+            // (a trial's round is the request alone: the preview worker makes the trees and their plan as for a value that
+            // changes one piece, never reusing the last plan of this same document, `ShelfPlanAsk.trial`)
             if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
-                const b = await source( doc, max );
+                const b = await source( doc, max, true );
                 return b != null && !("error" in b) && !("unsupported" in b);
             } );
         } );

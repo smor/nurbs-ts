@@ -737,6 +737,8 @@ function writeTexels( t : THREE.DataTexture, at : number, next : Float32Array | 
     if (marked > 0) t.needsUpdate = true;
     return marked;
 }
+// the float textures of plans not disposed yet (`floatTexture`), made fresh again when a context is restored
+const floatTextures = new Set<THREE.DataTexture>();
 // a float texture of the plan's numbers, `fresh` until three has uploaded it whole (`writeTexels`)
 function floatTexture( px : Float32Array, width : number, h : number ) : THREE.DataTexture {
     const t = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
@@ -744,7 +746,14 @@ function floatTexture( px : Float32Array, width : number, h : number ) : THREE.D
     t.needsUpdate = true;
     t.userData.fresh = true;
     t.onUpdate = () => { t.userData.fresh = false; };
+    floatTextures.add( t );
+    t.addEventListener( "dispose", () => { floatTextures.delete( t ); } );
     return t;
+}
+// a restored context holds none of the textures' storage: each is uploaded whole at its next use, its pending ranges
+// dropped (they would be uploaded alone into new storage)
+function refreshFloatTextures() : void {
+    for (const t of floatTextures) { t.clearUpdateRanges(); t.userData.fresh = true; t.needsUpdate = true; }
 }
 // a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
 const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
@@ -1673,7 +1682,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         if (reads.has( name ) || typeof f != "function") continue;
         calls[name] = ( ...a : Array<unknown> ) : unknown => { canvasStale = true; return (f as ( ...b : Array<unknown> ) => unknown).apply( view, a ); };
     }
-    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; cameraKey = null; sizeKey = null; } );
+    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; cameraKey = null; sizeKey = null; refreshFloatTextures(); } );
     if (options.warm !== false) warm();
     return view;
 }
