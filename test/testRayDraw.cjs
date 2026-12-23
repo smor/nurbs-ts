@@ -289,7 +289,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		{ name : 'the pottery\'s krater (a revolution)', file : KRATER.file, output : KRATER.output },
 		{ name : 'the catalogue\'s egg (a revolution of rational arcs)', doc : primitive('egg') },
 		{ name : 'a pipe bent through four points (a tube)', doc : { version : 1, features : { p : { type : 'pipe', through : [[0, 0, 0], [20, 0, 10], [30, 15, 30], [10, 30, 40]], radius : 5 } }, output : 'p' } },
-		{ name : 'the TV support', file : 'test/fixtures/samples/support-tv-vivatech.graph.json', output : 'support' },
+		{ name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' },
 		{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
 		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
 		{ name : 'the pottery\'s krater dressed in looks', file : KRATER.file, output : KRATER.output, dressed : true },
@@ -353,7 +353,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 
 	// the volume by rays: the generic program's volume program (drawn while it draws the part) measures the part's own
 	// volume program's number, to the last bit
-	[ { name : 'the TV support', file : 'test/fixtures/samples/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
+	[ { name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
 		it('on ' + part.name + ', the volume by the generic program\'s rays is the part\'s own program\'s, to the last bit @slow', async function () {
 			await withGeneric();
 			var plan = lib.RayPlans.plan(new lib.Graph().previewTree(partDoc(part), { output : part.output }), { maxVectors : vectors - OWN });

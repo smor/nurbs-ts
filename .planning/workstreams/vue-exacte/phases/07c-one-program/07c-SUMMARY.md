@@ -97,7 +97,7 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
   the program's key with its looks. Specs: testRayDraw's drag spec (now dressed, and back to the egg through the bracket),
   "given another tree and the first again in one turn", "an SVG motif read late".
 - The worker's options leave `swapped` out (a function cannot be posted).
-- Tests: the slice's new cases read frozen copies in `test/fixtures/samples/` (the TV support added); the held compile in
+- Tests: the slice's new cases read frozen copies in `test/fixtures/samples/` (the TV support added, in `rays/`, out of the folder listings); the held compile in
   testRaysAdapter outlasts every wait, and its first screenshot is taken before the release.
 
 ## Known limits
