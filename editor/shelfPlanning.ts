@@ -176,7 +176,7 @@ export function planShelf( trees : { readonly [output : string] : ModelPreview }
  * @param have the key of the plan whose programs the page holds
  * @param ms how long the planning took, in ms
  */
-export function shelfWire( planned : ShelfPlan | { unsupported : string }, have : string | null, ms : number ) : { wire : ShelfPlanWire, transfer : Array<ArrayBuffer> } {
+function shelfWire( planned : ShelfPlan | { unsupported : string }, have : string | null, ms : number ) : { wire : ShelfPlanWire, transfer : Array<ArrayBuffer> } {
     if ("unsupported" in planned) return { wire : { unsupported : planned.unsupported, ms }, transfer : [] };
     const { glsl, fast, ...rest } = planned.data;
     const rows = rest.rows.slice(), values = rest.values.slice(), code = rest.code?.slice();
