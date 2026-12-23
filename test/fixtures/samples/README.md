@@ -10,3 +10,6 @@ changes made to them are described beside it, in `ceramics/README.md`, a copy of
 
 `batten-bracket.graph.json` is a copy of the batten bracket sample (#281, PR #285), added when main was merged into
 that branch on 2026-12-19: its specs (`test/testBattenBracket*.cjs`, `test/support/battenBracket.cjs`) read this copy.
+
+`support-tv-vivatech.graph.json` is a copy of the TV support sample as it was on 2026-12-23, added for the generic ray
+program's specs of #650 slice 7c (`test/testRayPlans.cjs`, `test/testRayDraw.cjs`).

@@ -627,7 +627,10 @@ canvas, then draws the latest numbers and camera; once the GPU has finished that
 the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
 front. During that change of roles a drag's values of its tree go to the incoming worker alone (drawn by both, the two
 pictures shared the GPU), and its canvas comes on screen once it has drawn the last value given (waited for up to four
-times, so that a drag faster than its pictures still swaps); a change dropped gives the front the latest value at once. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+times, so that a drag faster than its pictures still swaps, and never before the GPU has answered for that picture: one it
+gave no answer for, past the fence's wait or with its context lost, drops the change, which is asked again); a change
+dropped gives the front the latest value at once, and a volume asked during the change is measured by the incoming
+worker, which alone has the latest value. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
 input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
 as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
 volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has
@@ -642,10 +645,15 @@ its whole picture is drawn once, as its canvas comes on screen; and a view draws
 changed since its last whole picture (a new tree's picture is drawn as its program is swapped in, and the render asked
 behind it drew it again; the same camera and size, which the page gives with each picture, count as no change). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
 shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
-swap is dropped when a later one overtook it, the tree changed, a worker broke or a context was lost meanwhile. Each worker keeps the part's own program
+swap is dropped when a later one overtook it, the tree changed, a worker broke, a context was lost or the programs were
+forgotten (a context given back) meanwhile. Each worker keeps the part's own program
 it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the
 worker that keeps it, alone, and shown once drawn, with no compile (a worker given another tree to compile lets that
-program go, and the pair forgets it held it). A lost context in either worker shows the mesh until both are back; where
+program go, and the pair forgets it held it). A lost context in the front worker shows the mesh until both are back; in
+the back worker alone, whose canvas no one sees, the front draws on, no change of roles comes until it is back, and its
+programs are then forgotten and compiled anew (its generic program too: that compile's first draw holds the GPU's process,
+and so the front's pictures, for as long as it lasts, up to the cold-cache compile). A part whose own program does not compile in the back stays on the generic
+program, and a wait for its change of roles asked later ends at once (false). Where
 the second worker cannot be made or cannot draw, the first draws alone and the second canvas is removed, as in slice 7b
 (the generic program's picture first, then the part's first program compiled at once and swapped in, during a drag too,
 and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make

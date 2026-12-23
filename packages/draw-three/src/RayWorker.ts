@@ -8,7 +8,7 @@ import type { RayData, RayView, RayViewOptions } from "./RayView.js";
 import type { SvgHost } from "./SvgMotifs.js";
 
 /** The options a worker's view is made with: `RayViewOptions` that are plain data (no callback, no host). */
-export type RayWorkerOptions = Omit<RayViewOptions, "changed" | "svgHost">;
+export type RayWorkerOptions = Omit<RayViewOptions, "changed" | "svgHost" | "swapped">;
 
 /** A plan as the page sends it (`RayData`), its program's texts left out when the worker has them for its key. */
 export type RayWorkerData = Omit<RayData, "glsl"> & { glsl? : string };

@@ -21,9 +21,10 @@ var canvasOf = function () {
 
 // a stand-in for a worker's RayView: `own` is the part's own program it holds (shown, or aside while the generic program
 // draws another tree), `compiles` counts each tree's programs compiled, `asked` each plan given (with the role it was
-// given in); a compile's drawing waits for `finish(key)`; `settledHold` holds `settled` until let go
+// given in); a compile's drawing waits for `finish(key)`; `settledHold` holds `settled` until let go, and `settledNone` makes
+// it answer null (the GPU gave no answer in time); `lose`, `restore` and `breakNow` are the pair's own listeners
 var viewOf = function (log) {
-	var v = { role0 : 'whole', own : null, ownShown : false, latest : null, compiles : {}, asked : [], waits : {}, settledHold : null, renders : 0 };
+	var v = { role0 : 'whole', own : null, ownShown : false, latest : null, compiles : {}, asked : [], waits : {}, settledHold : null, settledNone : false, renders : 0, forgot : 0 };
 	var compile = function (key) {
 		v.compiles[key] = (v.compiles[key] || 0) + 1;
 		var d = deferred();
@@ -41,7 +42,7 @@ var viewOf = function (log) {
 		ready : Promise.resolve(true),
 		finish : function (key, ok) { var d = v.waits[key]; if (d == null) throw new Error('no compile of ' + key); delete v.waits[key]; d.resolve(ok !== false); },
 		failed : function () { return null; },
-		onContext : function (l, r) { v.lose = l; v.restore = r; }, onBroken : function () {}, loseContext : function () {},
+		onContext : function (l, r) { v.lose = l; v.restore = r; }, onBroken : function (b) { v.breakNow = b; }, loseContext : function () {},
 		pickKnown : function () { return null; },
 		role : function (r) { v.role0 = r; },
 		update : function (data) {
@@ -63,14 +64,14 @@ var viewOf = function (log) {
 		generic : function () { return Promise.resolve(true); },
 		moving : function () {}, camera : function () {}, size : function () {},
 		render : function () { v.renders++; },
-		settled : function () { return v.settledHold != null ? v.settledHold.promise.then(function () { return 0; }) : Promise.resolve(0); },
+		settled : function () { var at = function () { return v.settledNone ? null : 0; }; return v.settledHold != null ? v.settledHold.promise.then(at) : Promise.resolve(at()); },
 		frameTime : function () { return Promise.resolve({ ms : 1 }); },
 		motifs : function () { return Promise.resolve({}); },
 		failure : function () { return null; },
 		picture : function () { return Promise.resolve(null); },
-		shading : function () {}, volume : function () { return Promise.resolve(null); },
+		shading : function () {}, volume : function () { return Promise.resolve({ volume : 1, by : v, of : v.latest }); },
 		pick : function () { return null; }, pickAt : function () { return Promise.resolve(null); },
-		forget : function () { v.own = null; v.ownShown = false; }, colors : function () {}, looks : function () {}, highlight : function () {},
+		forget : function () { v.own = null; v.ownShown = false; v.forgot++; }, colors : function () {}, looks : function () {}, highlight : function () {},
 		uniformVectors : function () { return 1024; }, image : function () { throw new Error('no'); }, dispose : function () {},
 	});
 };
@@ -240,6 +241,120 @@ describe('two ray workers drawn as one: what the pair asks of each, and what it 
 		(await until(function () { return holder('X'); }, 2000)).should.be.true('X on screen by its program');
 		compilesOf('X').should.equal('0/2');
 		o.p.moving(false);
+	});
+
+	// a swap under way: A compiled in the back during a drag, its picture held unfinished, with the front's values going to it
+	var swapping = async function (o) {
+		var v1 = o.views[1];
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back at once');
+		v1.settledHold = deferred();
+		v1.finish('A');
+		(await until(function () { return v1.role0 === 'front'; }, 2000)).should.be.true('the back comes on screen');
+	};
+
+	// The volume asked during a change of roles is measured by the view coming on screen, which alone has the latest values.
+	it('during a change of roles, the volume is measured by the view coming on screen, which has the latest value', async function () {
+		var o = await pairOf();
+		await swapping(o);
+		o.p.update(valueOf('A', 1));
+		var got = await o.p.volume(64);
+		(got.by === o.views[1]).should.be.true('measured by the incoming view');
+		o.views[1].asked[o.views[1].asked.length - 1].val.should.equal(1, 'which was given the latest value');
+		o.views[1].settledHold.resolve();
+		o.p.moving(false);
+	});
+
+	// The programs forgotten (a context given back) during a change of roles: the change is dropped, the view that was coming
+	// on screen goes back, and the next values go to the front.
+	it('forget() during a change of roles drops it: the incoming view goes back, and the next values are the front\'s', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1];
+		await swapping(o);
+		o.p.forget();
+		v1.role0.should.equal('back', 'the incoming view back to the back');
+		v1.settledHold.resolve(); v1.settledHold = null;
+		await tick(30);
+		o.p.flips().should.equal(0, 'no change of roles');
+		o.p.front().should.equal(o.canvases[0]);
+		var asked = v0.asked.length;
+		o.p.update(valueOf('A', 5));
+		v0.asked.length.should.equal(asked + 1, 'the next value given to the front');
+		v0.asked[v0.asked.length - 1].val.should.equal(5);
+		o.p.moving(false);
+	});
+
+	// The incoming view's picture not answered for by the GPU (null: past the wait, or its context lost): the canvas does not
+	// come on screen, the front is given the latest value, and the change is asked again, which swaps once answered.
+	it('a change of roles whose picture the GPU gives no answer for does not swap, and swaps once asked again with an answer', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1];
+		v1.settledNone = true;
+		await swapping(o);
+		o.p.update(valueOf('A', 1));
+		v1.settledHold.resolve(); v1.settledHold = null;
+		(await until(function () { return v0.asked[v0.asked.length - 1].val === 1; }, 2000)).should.be.true('the front given the latest value');
+		await tick(30);
+		o.p.flips().should.equal(0, 'not on screen with no answer');
+		o.p.front().should.equal(o.canvases[0]);
+		v1.settledNone = false;
+		(await until(function () { return o.p.flips() == 1; }, 2000)).should.be.true('swapped once the GPU answers');
+		o.p.front().should.equal(o.canvases[1]);
+		o.p.moving(false);
+	});
+
+	// The back worker's context lost alone: its canvas is hidden, so the front draws on and the caller is not told; the
+	// back's programs are forgotten once it is back, and it compiles anew. The front's lost: the caller is told.
+	it('the back worker\'s context lost alone leaves the front drawing; the front\'s is told to the caller', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1], told = [];
+		o.p.onContext(function () { told.push('lost'); }, function () { told.push('restored'); });
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back');
+		v1.lose();
+		told.should.eql([], 'the caller not told');
+		o.p.update(valueOf('A', 1));
+		v0.asked[v0.asked.length - 1].val.should.equal(1, 'the front given the next value');
+		v1.finish('A');
+		await tick(30);
+		o.p.flips().should.equal(0, 'no change of roles while the back is lost');
+		var compiles = v1.compiles.A;
+		v1.restore();
+		told.should.eql([], 'nor told when it is back');
+		v1.forgot.should.equal(1, 'its programs forgotten');
+		(await until(function () { return v1.compiles.A == compiles + 1; }, 2000)).should.be.true('A compiled anew in the back');
+		v0.lose();
+		told.should.eql(['lost'], 'the front\'s context lost: the caller told');
+		v0.restore();
+		told.should.eql(['lost', 'restored']);
+		o.p.moving(false);
+	});
+
+	// A failed compile in the back: the front keeps the generic program, and a wait asked after it ends at once.
+	it('a part whose own program did not compile in the back: kept() asked after it answers at once', async function () {
+		var o = await pairOf();
+		var v1 = o.views[1];
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back');
+		v1.finish('A', false);
+		await tick(30);
+		var answer = await Promise.race([o.p.kept(), tick(500).then(function () { return 'no answer'; })]);
+		answer.should.equal(false, 'kept() answers false at once');
+		o.p.moving(false);
+	});
+
+	// The first worker broken while the second starts: the pair is not ready.
+	it('with the first worker broken while the second starts, the pair is not ready', async function () {
+		var canvases = [canvasOf(), canvasOf()], views = [], second = deferred();
+		var p = M.createRayViewPair(canvases, { maxPixelRatio : 1, fov : 35, color : '#000', background : '#fff' }, [{}, {}], function () { var v = viewOf(); if (views.length == 1) v.ready = second.promise; views.push(v); return v; });
+		made.push(p);
+		await tick(5);
+		views[0].breakNow('the worker stopped');
+		second.resolve(true);
+		(await p.ready).should.be.false('not ready');
 	});
 
 	// Where the second worker cannot draw, the first draws alone and the second canvas is removed.

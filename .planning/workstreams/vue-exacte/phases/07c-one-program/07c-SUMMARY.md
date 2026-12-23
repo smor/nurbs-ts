@@ -81,10 +81,36 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
   given; a dropped swap gives the front the latest value at once. Specs: testRayViewPair, two new (both fail before).
 - startUpgrade's retry with the first program after a faster one that did not compile now keeps `now`.
 
+## CodeRabbit's review (PR #714)
+
+- RayViewPair: a pair whose first worker broke while the second started is not ready; a part whose own program did not
+  compile in the back answers a later `kept()` at once (false); a volume asked during a swap is measured by the incoming
+  worker; `forget()` drops a swap under way and gives the incoming worker back its back role; a swap whose picture the
+  GPU gave no answer for (`settled()` null) is dropped and asked again; a lost context in the back worker alone leaves the
+  front drawing (the caller is told only of the front's), and the back's programs are forgotten once it is back.
+  testRayViewPair, six new specs (all six fail before). testRaysAdapter's pair spec now loses the back's context (the rays
+  stay, the front draws each value), then the front's too (the mesh), then gives both back (the rays again); it failed
+  before at "the rays still drawn".
+- RayView: a first program put aside and drawn again (a drag back to its tree) still asks its faster program after the
+  rest; a plan cancelled for the program on screen (another tree and back in one turn) no longer takes the generic program
+  off the scene; an SVG motif painted late marks the canvas stale; the volume borrowed from the generic program compares
+  the program's key with its looks. Specs: testRayDraw's drag spec (now dressed, and back to the egg through the bracket),
+  "given another tree and the first again in one turn", "an SVG motif read late".
+- The worker's options leave `swapped` out (a function cannot be posted).
+- Tests: the slice's new cases read frozen copies in `test/fixtures/samples/` (the TV support added); the held compile in
+  testRaysAdapter outlasts every wait, and its first screenshot is taken before the release.
+
 ## Known limits
 
 - No Curvature in the generic program: a part shaded by curvature waits for its own program (in the back worker).
 - A tree nested deeper than 30 levels (a stack of 31 bits) has no code and keeps slice 7b's path.
 - The specs pay the generic program's SwiftShader compile, about 325 s per spec file that uses it.
+- After a lost context in the back worker alone, the back compiles its generic program anew: that compile's first draw
+  holds the GPU's process, and the front's pictures, while it lasts (up to the cold-cache compile). Seen on SwiftShader
+  as a front's loss told late or a picture after it held for minutes; the adapter spec therefore loses the front before
+  giving the back its context again.
+- In a worker, the page's `programs()` state is sent after a plan and after an own program is swapped in, not after looks
+  that need the program made again (`refeature`): it can be stale until the next plan. Seen in testRayDraw's drag spec,
+  which now gives the looks before the plan; not changed here.
 - The generic program costs about 1.2x the reference program on the GPU; during a tree change a drag's GPU time per
   value is higher until the own program flips in.

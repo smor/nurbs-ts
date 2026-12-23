@@ -101,7 +101,8 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
             case "restored": lost = false; vectors = m.vectors; onRestored(); break;
         }
     } );
-    const { changed : _changed, svgHost : _svgHost, ...plain } = options;
+    // (the callbacks stay on the page: a function cannot be posted to the worker, which makes its own)
+    const { changed : _changed, svgHost : _svgHost, swapped : _swapped, ...plain } = options;
     const init : RayWorkerOptions = { ...plain, pixelRatio : options.pixelRatio ?? devicePixelRatio };
     post( { t : "init", canvas : offscreen, options : init }, [offscreen] );
     const ours = () => state.data == latest;

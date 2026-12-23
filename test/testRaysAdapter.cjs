@@ -433,7 +433,8 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		start.canvases.should.equal(2, 'two canvases for the rays');
 		start.front.should.equal(0);
 		// the back's compiles held: its own program waits; the front draws the first picture and each value
-		await p.value('window.ra.hold(1, 30000)');
+		// (held for longer than every wait below: let go only by the explicit release)
+		await p.value('window.ra.hold(1, ' + (4 * COMPILE_MS) + ')');
 		await p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		var done = await p.value('window.ra.drawn(' + COMPILE_MS + ')');
 		done.drawing.should.be.true('the first picture is on screen');
@@ -446,9 +447,11 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		var during = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
 		during.front.should.equal(0, 'still the front worker while the back one compiles');
 		(during.workers[0].pictures - drawsBefore).should.be.aboveOrEqual(values, 'the front drew every value');
-		// the hold let go: the back worker compiles the part's own program, draws it once, and takes over
+		// the hold let go: the back worker compiles the part's own program, draws it once, and takes over (the screen read
+		// before, the generic program's picture)
+		var shot0 = await shot(p);
 		await p.value('window.ra.hold(1, 0)');
-		var shot0 = await shot(p), t0 = Date.now(), now = during;
+		var t0 = Date.now(), now = during;
 		while (now.front != 1 && Date.now() - t0 < COMPILE_MS) { await new Promise(function (r) { setTimeout(r, 200); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
 		console.log('      two workers: the back took over ' + (Date.now() - t0) + ' ms after its compile was let go; ' + JSON.stringify(now));
 		now.front.should.equal(1, 'the back worker\'s canvas is on screen');
@@ -466,14 +469,25 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		var next = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
 		(next.workers[1].pictures - after1).should.be.aboveOrEqual(values, 'the new front drew every value');
 		(next.workers[0].pictures - after0).should.equal(0, 'the old front drew none');
-		// a lost context in either worker (here the back one, which is not on screen) shows the mesh; once it is back, the
-		// rays are drawn again, by the front
+		// a lost context in the back worker alone (its canvas hidden) leaves the front drawing the rays, value after value; in
+		// the front worker too, it shows the mesh, and once both are back the rays are drawn again
 		await p.value('window.ra.workerOne(0, "lose")');
-		var lost = await p.value('window.ra.state()');
-		lost.drawing.should.be.false('the mesh while the back worker\'s context is lost');
+		var backLost = await p.value('window.ra.state()');
+		backLost.drawing.should.be.true('the rays still drawn while the back worker\'s context is lost');
+		should(backLost.fallback).be.null();
+		var lostAt = (await p.value('window.ra.pair(' + JSON.stringify(markers) + ')')).workers[1].pictures;
+		for (k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		((await p.value('window.ra.pair(' + JSON.stringify(markers) + ')')).workers[1].pictures - lostAt).should.be.aboveOrEqual(values, 'the front drew every value');
+		await p.value('window.ra.workerOne(1, "lose")');
+		// (the loss told once the worker has seen it: waited for as long as a compile may hold the GPU's process)
+		var lost = await p.value('window.ra.state()'), tl = Date.now();
+		while (lost.drawing && Date.now() - tl < COMPILE_MS) { await new Promise(function (r) { setTimeout(r, 200); }); lost = await p.value('window.ra.state()'); }
+		lost.drawing.should.be.false('the mesh while the front worker\'s context is lost too');
 		lost.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
 		await p.value('window.ra.workerOne(0, "restore")');
-		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('drawn again once its context is back');
+		(await p.value('window.ra.state()')).drawing.should.be.false('the mesh until both are back');
+		await p.value('window.ra.workerOne(1, "restore")');
+		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('drawn again once both contexts are back');
 		(await p.value('window.ra.state()')).canvases.should.equal(1);
 		await p.close();
 	});
