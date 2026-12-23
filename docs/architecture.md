@@ -651,7 +651,11 @@ the second worker cannot be made or cannot draw, the first draws alone and the s
 and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make
 the generic program's compile longer, for a shading chosen by hand), so a part shaded by curvature waits for its own
 program, drawn by the back worker; the generic program's 1.2 times GPU cost holds for the values a drag draws on a new
-tree until its own program is compiled; on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
+tree until its own program is compiled; the part's own program pays the GPU driver's first-use cost on its first full
+pictures, so on a drag that reaches a new tree one of the next three values can come out 10 to 50 ms slower than 7b's
+same value, while the first value is drawn at once instead of 7b's 67 to 460 ms freeze (vine, 1.5 to 2.5 turns; the
+owner's decision of 2026-12-23 in #650 lands it as a known limit, since whichever worker uses a new program first pays
+it); on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
 not the owner).
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
