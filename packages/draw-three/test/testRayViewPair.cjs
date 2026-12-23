@@ -1,0 +1,207 @@
+var should = require('should');
+var path = require('path'), url = require('url');
+
+// The two ray workers' pair (#650 slice 7c, packages/draw-three/src/RayViewPair.ts), in Node: its two views are stand-ins
+// that keep what a worker's RayView keeps (the part's own program it shows or keeps aside, one at a time; the back
+// compiles a program for a tree it does not hold, the front never does), so that the specs read what the pair asks of
+// each worker, which canvas it shows, and how many programs were compiled, at the moment each step happens. The real
+// workers are drawn by testRaysAdapter.cjs.
+var PAIR = path.join(__dirname, '..', 'dist', 'RayViewPair.js');
+var M;
+
+// a promise and its resolve
+var deferred = function () { var d = {}; d.promise = new Promise(function (r) { d.resolve = r; }); return d; };
+var tick = function (ms) { return new Promise(function (r) { setTimeout(r, ms || 0); }); };
+
+// a stand-in canvas: its style's display and its classes
+var canvasOf = function () {
+	var classes = new Set();
+	return { style : { display : '' }, classList : { add : function (c) { classes.add(c); }, remove : function (c) { classes.delete(c); }, contains : function (c) { return classes.has(c); } }, removed : false, remove : function () { this.removed = true; } };
+};
+
+// a stand-in for a worker's RayView: `own` is the part's own program it holds (shown, or aside while the generic program
+// draws another tree), `compiles` counts each tree's programs compiled, `asked` each plan given (with the role it was
+// given in); a compile's drawing waits for `finish(key)`; `settledHold` holds `settled` until let go
+var viewOf = function (log) {
+	var v = { role0 : 'whole', own : null, ownShown : false, latest : null, compiles : {}, asked : [], waits : {}, settledHold : null, renders : 0 };
+	var compile = function (key) {
+		v.compiles[key] = (v.compiles[key] || 0) + 1;
+		var d = deferred();
+		v.waits[key] = d;
+		v.pending = key;
+		return d.promise.then(function (ok) {
+			if (v.pending !== key) return false;
+			v.pending = null;
+			if (ok) { v.own = key; v.ownShown = true; }
+			return ok && v.latest === key;
+		});
+	};
+	var drawn = Promise.resolve(true);
+	return Object.assign(v, {
+		ready : Promise.resolve(true),
+		finish : function (key, ok) { var d = v.waits[key]; if (d == null) throw new Error('no compile of ' + key); delete v.waits[key]; d.resolve(ok !== false); },
+		failed : function () { return null; },
+		onContext : function () {}, onBroken : function () {}, loseContext : function () {},
+		pickKnown : function () { return null; },
+		role : function (r) { v.role0 = r; },
+		update : function (data) {
+			var key = data.key;
+			v.latest = key;
+			v.asked.push({ key : key, role : v.role0 });
+			if (v.own === key) { v.ownShown = true; v.pending = null; drawn = Promise.resolve(true); return 'uniforms'; }
+			if (v.role0 === 'front' || v.role0 === 'whole') { v.ownShown = false; v.pending = null; drawn = Promise.resolve(true); return 'program'; }
+			if (v.pending === key) return 'program';
+			// (the back lets go of the program it held once it compiles another)
+			drawn = compile(key);
+			return 'program';
+		},
+		drawn : function () { return drawn; },
+		kept : function () { return drawn.then(function (ok) { return ok && v.ownShown; }); },
+		current : function () { return true; },
+		keeping : function () { return v.ownShown; },
+		programs : function () { return { latest : v.latest || '', shown : v.latest, drawn : true, keeping : v.ownShown, failure : null, generic : !v.ownShown }; },
+		generic : function () { return Promise.resolve(true); },
+		moving : function () {}, camera : function () {}, size : function () {},
+		render : function () { v.renders++; },
+		settled : function () { return v.settledHold != null ? v.settledHold.promise.then(function () { return 0; }) : Promise.resolve(0); },
+		frameTime : function () { return Promise.resolve({ ms : 1 }); },
+		motifs : function () { return Promise.resolve({}); },
+		failure : function () { return null; },
+		picture : function () { return Promise.resolve(null); },
+		shading : function () {}, volume : function () { return Promise.resolve(null); },
+		pick : function () { return null; }, pickAt : function () { return Promise.resolve(null); },
+		forget : function () { v.own = null; v.ownShown = false; }, colors : function () {}, looks : function () {}, highlight : function () {},
+		uniformVectors : function () { return 1024; }, image : function () { throw new Error('no'); }, dispose : function () {},
+	});
+};
+
+// a pair made over two stand-ins, its first view's generic program drawn
+var made = [];
+var pairOf = async function () {
+	var views = [], canvases = [canvasOf(), canvasOf()];
+	var p = M.createRayViewPair(canvases, { maxPixelRatio : 1, fov : 35, color : '#000', background : '#fff' }, [{}, {}], function () { var v = viewOf(); views.push(v); return v; });
+	made.push(p);
+	(await p.ready).should.be.true();
+	await tick(5);
+	return { p : p, views : views, canvases : canvases };
+};
+// a plan of tree `key` (with a faster program unless `noFast`)
+var plan = function (key, noFast) { return Object.assign({ key : key, glsl : '// first ' + key, code : new Float32Array(4), faces : [] }, noFast ? {} : { fast : '// faster ' + key }); };
+// which canvas shows, by index (-1: none), and each canvas's display
+var shown = function (o) { return o.canvases.map(function (c) { return c.style.display; }); };
+// waits until `test` holds, up to `ms`
+var until = async function (test, ms) { var t0 = Date.now(); while (!test() && Date.now() - t0 < ms) await tick(5); return test(); };
+
+describe('two ray workers drawn as one: what the pair asks of each, and what it shows (#650 slice 7c)', function () {
+	this.timeout(20000);
+	before(async function () {
+		global.requestAnimationFrame = function (f) { return setTimeout(function () { f(Date.now()); }, 1); };
+		M = await import(url.pathToFileURL(PAIR).href);
+	});
+	afterEach(function () { made.forEach(function (p) { p.dispose(); }); made = []; });
+	after(function () { delete global.requestAnimationFrame; });
+
+	// The view is shown or hidden (the adapter: a part drawn, a lost context) while the workers change roles: what the
+	// caller asked last holds on the canvas that ends up on screen, and the other is hidden.
+	[ true, false ].forEach(function (on) {
+		it('shown ' + on + ' while the workers change roles: the canvas on screen after the change is ' + (on ? 'shown' : 'hidden') + ', the other hidden', async function () {
+			var o = await pairOf();
+			o.p.display(!on);
+			o.p.update(plan('X'));
+			// (at rest: the back compiles the part's own program after PAIR_IDLE_MS, 1.5 s)
+			(await until(function () { return o.views[1].waits.X != null; }, 4000)).should.be.true('the back compiles the part\'s program once the input rests');
+			o.views[0].settledHold = deferred(); o.views[1].settledHold = deferred();
+			o.views[1].finish('X');
+			(await until(function () { return o.views[1].role0 === 'front'; }, 2000)).should.be.true('the back comes on screen');
+			// (the change of roles under way: the back's picture not finished yet)
+			o.p.display(on);
+			o.views[1].settledHold.resolve(); o.views[0].settledHold.resolve();
+			(await until(function () { return o.p.flips() == 1; }, 2000)).should.be.true('the workers changed roles');
+			o.p.front().should.equal(o.canvases[1]);
+			shown(o).should.eql(['none', on ? 'block' : 'none'], 'what was asked during the change holds on the canvas on screen');
+		});
+	});
+
+	// A drag across three trees, from a tree whose own program is not kept yet: each new tree is drawn by the generic
+	// program in front and has its first program compiled in the back at once, during the drag, also a tree with no faster
+	// program; the drag is never left on the generic program until it rests.
+	it('a drag across three trees, from one not kept, has each new tree\'s first program compiled in the back at once, a tree with no faster program too', async function () {
+		var o = await pairOf();
+		// the first tree, at rest: not kept yet (the pair waits for the rest, polling)
+		o.p.update(plan('A'));
+		await tick(150);
+		o.p.moving(true);
+		var trees = [plan('B'), plan('C', true), plan('D')];
+		for (var i = 0; i < trees.length; i++) {
+			var t = trees[i], backIndex = o.views.indexOf(o.views[o.canvases.indexOf(o.p.front()) == 0 ? 1 : 0]);
+			o.p.update(t);
+			var compiled = await until(function () { return o.views[backIndex].waits[t.key] != null; }, 400);
+			console.log('      ' + t.key + (t.fast == null ? ' (no faster program)' : '') + ': compiled in the back during the drag ' + compiled + ', as ' + JSON.stringify(o.views[backIndex].asked.filter(function (a) { return a.key == t.key; })));
+			compiled.should.be.true(t.key + '\'s program compiled in the back at once, during the drag');
+			o.views[backIndex].asked.filter(function (a) { return a.key == t.key; })[0].role.should.equal('back-first', 'its first program, not its faster one, during the drag');
+			var flips = o.p.flips();
+			o.views[backIndex].finish(t.key);
+			(await until(function () { return o.p.flips() == flips + 1; }, 2000)).should.be.true(t.key + '\'s own program comes on screen');
+			o.p.front().should.equal(o.canvases[backIndex]);
+		}
+		o.p.moving(false);
+	});
+
+	// X, then Y, then X again by the worker that kept it; then Z, which the back compiles and so lets X go, and Y again before
+	// Z is compiled; then X: no worker holds X any more, so the front draws it at once by the generic program while the back
+	// compiles it, rather than the pair waiting on a back that no longer has it.
+	it('X, Y, X, then Z (the back lets X go), Y before Z is compiled, then X: drawn at once in front while the back compiles it', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1];
+		var compilesOf = function (key) { return (v0.compiles[key] || 0) + '/' + (v1.compiles[key] || 0); };
+		var frontView = function () { return o.views[o.canvases.indexOf(o.p.front())]; };
+		var holder = function (key) { return frontView().own === key && frontView().ownShown; };
+		o.p.moving(true);
+		// X: compiled by the second worker, which comes on screen
+		o.p.update(plan('X'));
+		(await until(function () { return v1.waits.X != null; }, 1000)).should.be.true();
+		v1.finish('X');
+		(await until(function () { return o.p.flips() == 1 && holder('X'); }, 2000)).should.be.true('X on screen by its program');
+		// Y: compiled by the first, which comes on screen; the second keeps X
+		o.p.update(plan('Y'));
+		(await until(function () { return v0.waits.Y != null; }, 1000)).should.be.true();
+		v0.finish('Y');
+		(await until(function () { return o.p.flips() == 2 && holder('Y'); }, 2000)).should.be.true('Y on screen by its program');
+		// X: the second worker, which kept it, comes on screen with no compile
+		o.p.update(plan('X'));
+		(await until(function () { return o.p.flips() == 3 && holder('X'); }, 2000)).should.be.true('X on screen again, by the worker that kept it');
+		compilesOf('X').should.equal('0/1', 'X compiled once so far');
+		// Y: the first worker, which kept it, comes on screen
+		o.p.update(plan('Y'));
+		(await until(function () { return o.p.flips() == 4 && holder('Y'); }, 2000)).should.be.true('Y on screen again');
+		// Z: the second worker compiles it, letting X go; Y again before Z is compiled (the front still holds Y)
+		o.p.update(plan('Z'));
+		(await until(function () { return v1.waits.Z != null; }, 1000)).should.be.true('Z compiled in the back');
+		o.p.update(plan('Y'));
+		(await until(function () { return holder('Y'); }, 1000)).should.be.true('Y drawn by the front, which kept it');
+		v1.finish('Z');
+		await tick(30);
+		v1.own.should.equal('Z', 'the second worker holds Z now, not X');
+		// X: held by no worker. Drawn at once in front (by the generic program), compiled in the back, which comes on screen
+		var asked = v0.asked.length;
+		o.p.update(plan('X'));
+		var inFront = v0.asked.slice(asked).map(function (a) { return a.key; });
+		console.log('      X again, held by no worker: asked of the front ' + JSON.stringify(inFront) + '; X compiled ' + compilesOf('X') + ' (first / second worker)');
+		inFront.should.containEql('X', 'the front draws X at once, by the generic program');
+		(await until(function () { return v1.waits.X != null; }, 1000)).should.be.true('X compiled in the back');
+		v1.finish('X');
+		(await until(function () { return holder('X'); }, 2000)).should.be.true('X on screen by its program');
+		compilesOf('X').should.equal('0/2');
+		o.p.moving(false);
+	});
+
+	// Where the second worker cannot draw, the first draws alone and the second canvas is removed.
+	it('with the second worker unable to draw, the first draws alone and the second canvas is removed', async function () {
+		var canvases = [canvasOf(), canvasOf()], n = 0;
+		var p = M.createRayViewPair(canvases, { maxPixelRatio : 1, fov : 35, color : '#000', background : '#fff' }, [{}, {}], function () { var v = viewOf(); if (n++ == 1) v.ready = Promise.resolve(false); return v; });
+		(await p.ready).should.be.true();
+		canvases[1].removed.should.be.true('the second canvas removed');
+		canvases[0].removed.should.be.false();
+		p.front().should.equal(canvases[0]);
+	});
+});

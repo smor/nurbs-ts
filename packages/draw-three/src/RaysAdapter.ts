@@ -191,8 +191,9 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
     const setVisible = ( v : boolean ) => {
         if (v == visible) return;
         visible = v;
+        // (two workers: the pair keeps it across their change of roles)
         const c = surface();
-        if (c != null) c.style.display = v ? "block" : "none";
+        if (pair != null) pair.display( v ); else if (c != null) c.style.display = v ? "block" : "none";
         options.onChange();
     };
     // the context lost: the mesh shows at once, a picture being finished is never shown (`asked`), and the editor is told
@@ -204,7 +205,7 @@ export function raysAdapter( draw : Drawing, host : HTMLElement, options : RaysO
         asked++;
         visible = false;
         const c = surface();
-        if (c != null) c.style.display = "none";
+        if (pair != null) pair.display( false ); else if (c != null) c.style.display = "none";
         options.onChange();
     };
     // once restored, the programs it lost are dropped and the part is given again: it compiles anew, and the canvas is
