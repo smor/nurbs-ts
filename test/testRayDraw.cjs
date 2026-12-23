@@ -402,6 +402,18 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.restVolume.should.equal(u.dragVolume, 'the same volume, to the last bit');
 	});
 
+	// A render asked when nothing changed draws nothing (#650 slice 7c): a new tree's picture is drawn as its program is
+	// swapped in, and the render asked behind it drew it again, holding the next value on the GPU and the worker's thread
+	it('a view draws no picture for a render asked with nothing changed since its last whole picture, and one after a camera change @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.genericRedraw(' + JSON.stringify(genericRawOf(egg, 'redraw ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      a render with nothing changed: ' + u.afterSame + ' pictures; after a camera change: ' + u.afterCamera);
+		u.drawn.should.be.true();
+		u.afterSame.should.equal(0, 'no picture drawn again for the same view');
+		u.afterCamera.should.equal(1, 'one picture after the camera moved');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)

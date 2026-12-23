@@ -71,6 +71,12 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
 - The back's first draw of a program is one pixel of its hidden canvas (scissor), the whole picture drawn once at the
   swap: during a drag the back's pictures share the GPU with the front's (value 8 of the vine: 105 and 107 ms before,
   39 and 80 ms after, load near 2.9). Spec: testRaysAdapter's pair drag counts one-pixel canvas draws (fails before).
+- A render asked with nothing changed since the last whole picture draws nothing (every call that can change the picture,
+  a program swapped and a context given back mark the canvas stale): the front drew the new tree's picture twice, the
+  second one holding value 8 on the worker's thread. Value 8 of the vine: 56, 46 and 21 ms after (load 3.2 to 3.9).
+  Spec: testRayDraw "draws no picture for a render asked with nothing changed", page and worker paths (fails before).
+- Still open: during the swap both workers draw the drag's values, sharing the GPU (value 9's GPU time 31 to 35 ms
+  against 15).
 - startUpgrade's retry with the first program after a faster one that did not compile now keeps `now`.
 
 ## Known limits

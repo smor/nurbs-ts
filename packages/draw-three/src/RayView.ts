@@ -888,6 +888,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         link.error = logs.length > 0 ? logs.join( "\n" ) : "the shader did not link";
     };
 
+    // whether the canvas may show something other than what the view was last given: set by every call that can change
+    // the picture, a program swapped and a context given back; cleared by a whole picture drawn on the canvas. A render
+    // asked when it is clear draws nothing: a new tree's picture is drawn as its program is swapped in, and the render
+    // asked behind it drew the same picture again (measured 2026-12-23 on the vine column in two workers: the front's second
+    // picture of the new tree, 28 ms of GPU, held the next value 50 ms on the worker's thread)
+    let canvasStale = true;
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
         // (the SVG motifs' numbers changed since the looks' texture was made: made again)
         if (svgAtlas.version() != lookVersion) { relook( lookFaces ); refeature(); }
@@ -905,6 +911,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         renderer.clear();
         if (shown != null) renderer.render( scene, cam );
         renderer.setRenderTarget( null );
+        if (to == null) canvasStale = output != "shaded" || renderer.getScissorTest();
     };
     // a fence after the commands sent so far, polled without waiting on it (a driver may build a new shader's pipeline at its
     // first draw: the picture is only there then): true once the GPU has finished them, false when it cannot say (no fence
@@ -958,6 +965,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // a program let go of: taken off the scene, and released unless it is the generic program (kept for the next part)
     const letGo = ( p : Program ) => { scene.remove( p.mesh ); if (p.generic !== true) release( p.material, p.own ); };
     const swap = ( p : Program ) => {
+        canvasStale = true;
         if (shown != null && shown !== p) {
             // (the part's own program, for the generic program: put aside, the one before let go)
             if (p.generic === true && shown.generic !== true) {
@@ -1423,7 +1431,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             cam.aspect = width / Math.max( 1, height );
             cam.updateProjectionMatrix();
         },
-        render() { draw( "shaded", null ); },
+        render() { if (canvasStale || svgAtlas.version() != lookVersion) draw( "shaded", null ); },
         frameTime( width, height ) {
             const gl = renderer.getContext();
             if (gl.isContextLost()) return Promise.resolve( { missed : "lost" } );
@@ -1595,6 +1603,16 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             renderer.forceContextLoss();
         },
     };
+    // (every call but those that only read, measure or draw offscreen may change the picture: the canvas then waits for
+    // its render)
+    const reads = new Set<string>( ["render", "frameTime", "settled", "image", "volume", "pick", "pickAt", "picture", "drawn", "kept", "keeping", "programs", "failure", "current", "uniformVectors", "moving"] );
+    const calls = view as unknown as Record<string, unknown>;
+    for (const name of Object.keys( calls )) {
+        const f = calls[name];
+        if (reads.has( name ) || typeof f != "function") continue;
+        calls[name] = ( ...a : Array<unknown> ) : unknown => { canvasStale = true; return (f as ( ...b : Array<unknown> ) => unknown).apply( view, a ); };
+    }
+    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; } );
     if (options.warm !== false) warm();
     return view;
 }

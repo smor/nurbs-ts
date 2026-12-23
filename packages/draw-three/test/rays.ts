@@ -397,6 +397,30 @@ const base64 = ( data : Uint8Array ) => {
         const restVolumes = (await volumes()) - volumesBefore - dragVolumes;
         return { drawn, genericFirst, own, waited, compiled, first, then, kept, dragVolume, dragVolumes, restVolume, restVolumes };
     },
+    // on the generic view alone (`whole`): a new tree drawn (its picture drawn as its program is swapped in), then a render
+    // asked with nothing changed, then another after a camera change: the whole pictures drawn on the canvas for each
+    async genericRedraw( raw : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        const pictures = async () => { const p = await probe( [], v ); return p.events.filter( e => e === "draw" ).length - p.targets.length; };
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        await v.settled();
+        const atFirst = await pictures();
+        v.render();
+        await v.settled();
+        const afterSame = (await pictures()) - atFirst;
+        v.camera( { ...c, position : [c.position[0] * 1.01, c.position[1], c.position[2]] } );
+        v.render();
+        await v.settled();
+        const afterCamera = (await pictures()) - atFirst - afterSame;
+        v.camera( c );
+        v.render();
+        await v.kept();
+        return { drawn, afterSame, afterCamera };
+    },
     // on the generic view alone (`whole`): a plan, kept on its own program; another tree, drawn by the generic program; the
     // first again: how many ray shaders were handed to WebGL for it the second time, whether the generic program drew it,
     // whether it is kept, and whether its shaded picture is the one before, byte for byte
