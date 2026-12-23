@@ -708,10 +708,42 @@ function dataTexture( data : RayData ) : THREE.DataTexture {
     const px = new Float32Array( 4 * width * h );
     px.set( data.rows, 0 );
     px.set( data.values, data.rows.length );
+    const t = floatTexture( px, width, h );
+    t.userData.of = data;
+    return t;
+}
+// writes `next` into a float texture's texels from float `at` on, in place (`next` null: zeros up to the texture's end),
+// and marks for upload only the spans that changed, each cut at the texture's rows (three uploads an update range a row at
+// a time, with texSubImage2D): a shelf's value changes a few of its pieces' numbers, and the rest of its plan, 300 KB for
+// the pottery, stays on the GPU (#650 slice 7e). A texture not uploaded yet (`fresh`) is uploaded whole, as three would
+// otherwise upload the ranges alone into its new storage. The number of floats marked; none leaves the texture as it is
+function writeTexels( t : THREE.DataTexture, at : number, next : Float32Array | null ) : number {
+    const px = (t.image as { data : Float32Array }).data, row = 4 * (t.image as { width : number }).width;
+    const n = next != null ? next.length : px.length - at, of = ( i : number ) : number => next != null ? next[i] ?? 0 : 0;
+    const whole = t.userData.fresh === true;
+    let marked = 0;
+    for (let i = 0; i < n;) {
+        if (Object.is( px[at + i], of( i ) )) { i++; continue; }
+        // (a changed span runs to the end of its row at most)
+        const start = at + i, rowEnd = (Math.floor( start / row ) + 1) * row;
+        let end = start;
+        while (end < rowEnd && end - at < n && !Object.is( px[end], of( end - at ) )) { px[end] = of( end - at ); end++; }
+        // (whole texels, as three uploads them)
+        const s0 = start - (start % 4), e0 = Math.min( rowEnd, end + ((4 - (end % 4)) % 4) );
+        if (!whole) t.addUpdateRange( s0, e0 - s0 );
+        marked += e0 - s0;
+        i = end - at;
+    }
+    if (marked > 0) t.needsUpdate = true;
+    return marked;
+}
+// a float texture of the plan's numbers, `fresh` until three has uploaded it whole (`writeTexels`)
+function floatTexture( px : Float32Array, width : number, h : number ) : THREE.DataTexture {
     const t = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
     t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
     t.needsUpdate = true;
-    t.userData.of = data;
+    t.userData.fresh = true;
+    t.onUpdate = () => { t.userData.fresh = false; };
     return t;
 }
 // a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
@@ -935,8 +967,11 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
     // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
     // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
-    // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
-    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence)
+    // every millisecond by a timer, so no core spins on a long picture; never holding the page. Each timer is set from a
+    // message to itself, not from the timer before: browsers hold a timer set from five nested timers to 4 ms (HTML's
+    // timer nesting level), and the shelf's 17.6 ms frame was seen 20.3 to 25.1 ms after its draw (#650 slice 7e, measured
+    // 2026-12-23), which the page's next picture waited for too. "timeout" past FENCE_WAIT_MS, null when it cannot say (a
+    // lost context, a failed wait, no fence)
     const settledAt = () : Promise<number | "timeout" | null> => {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (gl.isContextLost()) return Promise.resolve( null );
@@ -951,12 +986,13 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
                 if (status == gl.TIMEOUT_EXPIRED) {
                     const waited = performance.now() - t;
-                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else channel.port2.postMessage( waited < 1 ? 0 : 1 );
                     return;
                 }
                 done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
             };
-            channel.port1.onmessage = poll;
+            // (0: poll at this turn; 1: in a millisecond, by a timer set from this message, at nesting level 1)
+            channel.port1.onmessage = ( e : MessageEvent<number> ) => { if (e.data == 1) setTimeout( poll, 1 ); else poll(); };
             poll();
         } );
     };
@@ -981,11 +1017,19 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         scene.add( p.mesh );
         collect();
     };
-    // (a texture is made again only for new numbers: a shelf's volumes, one per piece, reuse the shown one's)
+    // (a texture is made again only for a plan of another layout: a shelf's volumes, one per piece, reuse the shown one's;
+    // a value of the same tree, laid out alike, is written in place, only its changed texels uploaded, `writeTexels`)
     const setOwn = ( o : Own, data : RayData ) => {
         o.uPreviewRows.value = data.rows; o.uPreviewValues.value = data.values;
-        if (o.uPreviewData.value != null && o.uPreviewData.value.userData.of === data) return;
-        o.uPreviewData.value?.dispose();
+        const t = o.uPreviewData.value, was = t?.userData.of as RayData | undefined;
+        if (t != null && was === data) return;
+        if (t != null && was != null && data.texture === true && was.key == data.key && was.dataWidth == data.dataWidth && was.rows.length == data.rows.length && was.values.length == data.values.length) {
+            writeTexels( t, 0, data.rows );
+            writeTexels( t, data.rows.length, data.values );
+            t.userData.of = data;
+            return;
+        }
+        t?.dispose();
         o.uPreviewData.value = data.texture === true ? dataTexture( data ) : null;
     };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
@@ -1046,15 +1090,18 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         const width = options.generic?.width ?? 1, code = data?.code ?? new Float32Array( 0 ), rows = data?.rows ?? new Float32Array( 0 ), values = data?.values ?? new Float32Array( 0 );
         const h = Math.max( 1, Math.ceil( (code.length + rows.length + values.length) / 4 / width ) );
         const image = t?.image as { data : Float32Array, height : number } | undefined;
-        const px = image != null && image.height == h ? image.data : new Float32Array( 4 * width * h );
-        if (data == null) px.fill( 0 );
+        // (the texture kept when its size stays: only the texels that changed are written and uploaded, `writeTexels`;
+        // what lies past the plan's numbers is zero, as made)
+        if (t != null && image != null && image.height == h) {
+            const n = code.length + rows.length + values.length;
+            writeTexels( t, 0, code ); writeTexels( t, code.length, rows ); writeTexels( t, code.length + rows.length, values );
+            writeTexels( t, n, null );
+            return t;
+        }
+        const px = new Float32Array( 4 * width * h );
         px.set( code, 0 ); px.set( rows, code.length ); px.set( values, code.length + rows.length );
-        if (t != null && image != null && px === image.data) { t.needsUpdate = true; return t; }
         t?.dispose();
-        const made = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
-        made.minFilter = THREE.NearestFilter; made.magFilter = THREE.NearestFilter; made.generateMipmaps = false;
-        made.needsUpdate = true;
-        return made;
+        return floatTexture( px, width, h );
     };
     const genericOwn = ( data : RayData ) => { if (gen != null) gen.program.own.uPreviewData.value = genericTexture( data, gen.program.own.uPreviewData.value ); };
     // (whether `warm` was asked: a view made with `warm` false compiles its generic program at the first `generic()`, and

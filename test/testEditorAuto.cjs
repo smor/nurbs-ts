@@ -335,6 +335,22 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		early.verdict('k').kind.should.equal('mesh');
 	});
 
+	it('tells its listener once a trial\'s probes are all taken, not after each, so that no probe waits for the page\'s answer to the one before (#650 slice 7e)', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), told = [], samples = 0, sample = c.sample.bind(c);
+		c.sample = function (k, ms) { samples++; return sample(k, ms); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		feed.onJudged(function () { told.push(samples); });
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(docOf(BRACKET)));
+		feed.update('auto', false, false);
+		for (var i = 0; i < 40 && samples < E.AUTO_PROBES; i++) await settle();
+		await settle();
+		samples.should.equal(E.AUTO_PROBES);
+		told.filter(function (n) { return n > 0 && n < E.AUTO_PROBES; }).should.eql([], 'never told between probes: ' + told.join(', '));
+		told.should.containEql(E.AUTO_PROBES, 'told once they are all taken');
+		should.exist(feed.shownLatency());
+	});
+
 	it('a part left untimed because its program was still compiling when the page gave up is timed once the rays draw it (B2)', async function () {
 		var rays = gpu(5), c = new E.AutoChooser(), told = 0, asked = 0;
 		var quietOnlyIfDrawn = function (ready) { asked++; return Promise.resolve(ready()); };

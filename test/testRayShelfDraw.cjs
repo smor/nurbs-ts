@@ -112,6 +112,66 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		differ.should.equal(0);
 	});
 
+	// Only what a value changes uploaded (#650 slice 7e, XV-39): a value of the same shelf (the cup made 0.5 mm taller: its
+	// own numbers and the moves of the pots after it change, the rest of the plan stays) is written into the texture each
+	// program reads, in place, and only its changed texels are handed WebGL, by the part's own program and by the generic
+	// program; its pictures are the bytes of the same plan drawn from a texture made anew (under another key).
+	// the texels (four floats) that differ between two lists of numbers laid out one after the other, as a texture holds them
+	var changedTexels = function (a, b) {
+		var cat = function (l) { var n = 0; l.forEach(function (x) { n += x.length; }); var out = new Float32Array(n), at = 0; l.forEach(function (x) { out.set(x, at); at += x.length; }); return out; };
+		var x = cat(a), y = cat(b), n = 0;
+		for (var t = 0; 4 * t < x.length; t++) for (var c = 0; c < 4; c++) if (!Object.is(x[4 * t + c], y[4 * t + c])) { n++; break; }
+		return n;
+	};
+	it('a value of the same shelf uploads only the texels it changes, by the part\'s own program and by the generic program, and draws the bytes of a texture made anew @slow', async function () {
+		this.timeout(budget(600000));
+		var taller = function (doc) { doc.nodes.EBA_cup_section.sketch.params.H += 0.5; return doc; };
+		var plansOf = function (options) {
+			var doc = docOf(POTTERY), all0 = new lib.Graph().previewTrees(doc), all1 = new lib.Graph().previewTrees(taller(docOf(POTTERY))), t0 = {}, t1 = {};
+			SHELF_POTS.forEach(function (n) { t0[n] = all0[n]; t1[n] = all1[n]; });
+			return [shelfSupport.shelfOf(t0, SHELF_POTS, doc.view.shelf, options).plan, shelfSupport.shelfOf(t1, SHELF_POTS, doc.view.shelf, options).plan];
+		};
+		var own = plansOf({ maxVectors : 64, dataTexture : true }), a = own[0], b = own[1];
+		a.texture.should.be.true();
+		b.key.should.equal(a.key, 'the same tree');
+		var changed = changedTexels([a.rows, a.values], [b.rows, b.values]), whole = a.dataWidth * Math.ceil((a.rows.length + a.values.length) / 4 / a.dataWidth);
+		changed.should.be.above(0);
+		var cam = cameraFor([a.bounds.min[0], a.bounds.min[1], a.bounds.min[2], a.bounds.max[0], a.bounds.max[1], a.bounds.max[2]]);
+		(await page.value('window.rays.update(' + JSON.stringify(rawOf(a)) + ')')).drawn.should.be.true();
+		await page.value('window.rays.camera(' + JSON.stringify(cam) + ')');
+		var u = await page.value('window.rays.updateTexels(' + JSON.stringify(rawOf(b)) + ')');
+		u.drawn.should.be.true();
+		// (the same value again: nothing uploaded)
+		(await page.value('window.rays.updateTexels(' + JSON.stringify(rawOf(b)) + ')')).texels.should.equal(0, 'the same value again uploads nothing');
+		var kept = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
+		var fresh = await page.value('window.rays.updateTexels(' + JSON.stringify(Object.assign(rawOf(b), { key : b.key + ' anew' })) + ')');
+		fresh.drawn.should.be.true();
+		var made = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
+		console.log('      the part\'s own program: ' + u.texels + ' texels uploaded for the value, ' + changed + ' changed, ' + whole + ' in its texture; ' + fresh.texels + ' for a texture made anew');
+		u.texels.should.equal(changed, 'the changed texels alone');
+		fresh.texels.should.be.aboveOrEqual(whole, 'a texture made anew is uploaded whole');
+		var covered = 0;
+		Object.keys(kept).forEach(function (o) {
+			Buffer.compare(Buffer.from(kept[o].data), Buffer.from(made[o].data)).should.equal(0, 'the ' + o + ' picture, byte for byte');
+		});
+		for (var i = 0; i < W * H; i++) if (kept.depth.data[4 * i + 3] > 0) covered++;
+		covered.should.be.above(SHELF_COVERED);
+		// the generic program: its texture of code, rows and values, kept at its size
+		var gen = plansOf({ maxVectors : vectors - OWN, dataTexture : true, reference : true }), ga = draw.genericRawOf(gen[0], 'value'), gb = draw.genericRawOf(gen[1], 'value');
+		ga.key.should.equal(gb.key);
+		var g = await page.value('window.rays.makeGeneric(' + W + ',' + H + ',' + JSON.stringify(lib.RayPlans.GENERIC) + ',' + lib.RayPlans.GENERIC_WIDTH + ')');
+		g.ok.should.be.true();
+		(await page.value('window.rays.updateTexels(' + JSON.stringify(ga) + ', true)')).drawn.should.be.true();
+		var gu = await page.value('window.rays.updateTexels(' + JSON.stringify(gb) + ', true)');
+		var gchanged = changedTexels([gen[0].code, gen[0].rows, gen[0].values], [gen[1].code, gen[1].rows, gen[1].values]);
+		var gwhole = lib.RayPlans.GENERIC_WIDTH * Math.ceil((gen[0].code.length + gen[0].rows.length + gen[0].values.length) / 4 / lib.RayPlans.GENERIC_WIDTH);
+		console.log('      the generic program: ' + gu.texels + ' texels uploaded for the value, ' + gchanged + ' changed, ' + gwhole + ' in its texture');
+		gu.drawn.should.be.true();
+		gu.generic.should.be.true('drawn by the generic program');
+		gu.texels.should.equal(gchanged, 'the changed texels alone');
+		gchanged.should.be.below(gwhole);
+	});
+
 	// Slice 7b's levers (#650): the shelf's islands go through the same culled leaves and the solver written for its degree.
 	// Its pictures (depth, normal, leaf) and each pot's volume by rays, with the plan's first program and with its faster one
 	// (`RayPlan.fast`), are the reference plan's, the same to the byte and to

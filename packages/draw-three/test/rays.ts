@@ -46,6 +46,19 @@ WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingC
     else targets.push( [(this.getParameter( this.VIEWPORT ) as Int32Array)[2] ?? 0, finished] );
     drawArrays.call( this, mode, first, count );
 };
+// the texels handed WebGL for float textures (a plan's numbers: texImage2D with data, texSubImage2D), so that a spec can
+// bound what a value of the same tree uploads (#650 slice 7e)
+let texels = 0;
+const texImage2D = WebGL2RenderingContext.prototype.texImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT && a[8] != null) texels += (a[3] as number) * (a[4] as number);
+    texImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texImage2D;
+const texSubImage2D = WebGL2RenderingContext.prototype.texSubImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texSubImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT) texels += (a[4] as number) * (a[5] as number);
+    texSubImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texSubImage2D;
 // compiles held unfinished while `holdCompile` says so (the specs' stand-in for a GPU that compiles in the background,
 // KHR_parallel_shader_compile, while this thread is free): a program is reported not complete yet
 const COMPLETION_STATUS_KHR = 0x91B1;
@@ -99,7 +112,7 @@ const pictureOf = ( v : RayView, output : RayOutput ) : Promise<DrawImage> | Dra
 // the shader sources handed WebGL so far, each by whether it holds each marker, and the events (a source's index, or a
 // draw), in order, and the draws to targets: the page's own, or the first worker's
 let probed = 0;
-interface Probed { sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]> }
+interface Probed { sources : Array<Array<boolean>>, events : Array<number | "draw">, targets : Array<[number, boolean]>, texels : number }
 // how many of the sources holding the first marker were handed WebGL after the `from`-th event and before the first draw
 // that came after it (a part's first picture: the shaders compiled for it, not those handed once it was drawn)
 const beforeDraw = ( p : Probed, from : number ) : number => {
@@ -111,7 +124,7 @@ const beforeDraw = ( p : Probed, from : number ) : number => {
     return n;
 };
 const probe = ( markers : Array<string>, of : RayView | null = null ) : Promise<Probed> => {
-    if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice(), targets : targets.slice() } );
+    if (!inWorker) return Promise.resolve( { sources : sources.map( x => markers.map( m => x.includes( m ) ) ), events : events.slice(), targets : targets.slice(), texels } );
     const w = (of != null ? workerOf.get( of ) : undefined) ?? workers[0]!, id = ++probed;
     return new Promise( resolve => {
         const heard = ( e : MessageEvent<Probed & { t : string, id : number }> ) => {
@@ -144,6 +157,20 @@ const base64 = ( data : Uint8Array ) => {
         exact = createPreview( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", dim : 1 } );
         exact.size( width, height );
         return rays.uniformVectors();
+    },
+    // a plan given to the view (the generic view with `generic`) and drawn: whether it was, and the texels of float textures
+    // (a plan's numbers) handed WebGL meanwhile, by the page or by the view's worker (#650 slice 7e)
+    async updateTexels( raw : RawRays, generic = false ) {
+        const v = generic ? gview! : rays!;
+        // (in front, as the editor's front view draws a new tree: by the generic program)
+        if (generic) v.role( "front" );
+        const t0 = (await probe( [], v )).texels;
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        v.render();
+        // (the picture drawn and finished, in the worker too, before its texels are read)
+        await v.settled();
+        return { drawn, generic : v.programs().generic === true, texels : (await probe( [], v )).texels - t0 };
     },
     // takes a ray plan; what it cost, how long the update took and, once its program is on the canvas, how long that took (ms)
     async update( raw : RawRays ) {

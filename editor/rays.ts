@@ -254,6 +254,7 @@ export class RaysFeed {
         this.rounds.set( key, round );
         if (time == null || this.probing.has( key )) return;
         this.probing.add( key );
+        let told = false;
         try {
             // (a hidden page draws nothing worth timing: the trial waits until it is shown)
             await pageShown();
@@ -272,6 +273,10 @@ export class RaysFeed {
                 if (!("missed" in f) || f.missed != "timeout") break;
             }
             let retries = 0;
+            // (the probes are told once, after the last: a probe told sets off the page's own work, the View menu's words
+            // rendered again, 16 ms on the pottery's page, which the next probe's tree waited for on its way to the page,
+            // 6 to 9 ms, measured 2026-12-23. Waiting for the page to be quiet instead let the GPU slow down between probes:
+            // the shelf's 17.6 ms frame then took 27 to 28 ms)
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const t = performance.now(), hid = pageHides();
                 if (this.dragging || !(await round())) return;
@@ -285,10 +290,13 @@ export class RaysFeed {
                 if (pageHidden() || pageHides() != hid) { await pageShown(); if (this.view != "auto" || this.shownKey != key) return; i--; continue; }
                 if ("missed" in f && f.missed != "timeout") return;
                 this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
-                this.judgedListener();
+                told = true;
             }
             this.demoted();
-        } finally { this.probing.delete( key ); }
+        } finally {
+            this.probing.delete( key );
+            if (told) this.judgedListener();
+        }
     }
 
     /** Under Auto, a value of a live gesture (its rebuild quick, #476) was given now: its result's rays picture is timed. */

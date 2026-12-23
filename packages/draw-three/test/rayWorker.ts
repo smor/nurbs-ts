@@ -45,6 +45,19 @@ WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingC
     drawArrays.call( this, mode, first, count );
 };
 
+// the texels handed WebGL for float textures (a plan's numbers: texImage2D with data, texSubImage2D), so that a spec can
+// bound what a value of the same tree uploads (#650 slice 7e)
+let texels = 0;
+const texImage2D = WebGL2RenderingContext.prototype.texImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT && a[8] != null) texels += (a[3] as number) * (a[4] as number);
+    texImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texImage2D;
+const texSubImage2D = WebGL2RenderingContext.prototype.texSubImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texSubImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT) texels += (a[4] as number) * (a[5] as number);
+    texSubImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texSubImage2D;
 // compiles held unfinished while `holdCompile` says so (the specs' stand-in (rays.ts `holdFor`) for a GPU that compiles in the background,
 // KHR_parallel_shader_compile, while this thread is free): a program is reported not complete yet
 const COMPLETION_STATUS_KHR = 0x91B1;
@@ -71,6 +84,6 @@ const scope = self as unknown as Parameters<typeof serveRayView>[0] & { postMess
 scope.addEventListener( "message", e => {
     if (e.data.t !== "probe") return;
     const { id, markers } = e.data;
-    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets, dots } );
+    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets, dots, texels } );
 } );
 serveRayView( scope );
