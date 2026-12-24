@@ -85,6 +85,8 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
 };
 // how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
 const HELD_COMPILE_MS = 3000;
+// how long `genericFailedPending` holds the other tree's own program at most, in ms (let go once its picture is read)
+const FAILED_HOLD_MS = 60000;
 // how soon `returnedUpgrade` gives the first plan again, in ms (well inside the other's held compile)
 const RETURN_AFTER_MS = 200;
 // how long `updateNow` (with its picture) and `superseded` hold the new plan's compile, in ms: the stand-in GPU would finish
@@ -525,6 +527,34 @@ const base64 = ( data : Uint8Array ) => {
         const generic = v.programs().generic === true;
         const after = base64( (await pictureOf( v, "shaded" )).data );
         return { drawn, generic, same : after == before };
+    },
+    // a plan whose program does not compile (`broken`, with no tree for the generic program), then a plan drawn by the
+    // generic program; then, in one turn, another tree (whose generic plan is pending), the broken plan, and the first again;
+    // then the other tree again, drawn by the generic program: whether it is, and the generic program's shaders handed to
+    // WebGL since the turn
+    async genericFailedPending( a : RawRays, b : RawRays, broken : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        v.update( dataOf( broken ) );
+        const brokenDrawn = await v.drawn(), failure = v.failure();
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        const sources = (await probe( ["rayGeneric"], v )).sources.length;
+        v.update( dataOf( b ) );
+        v.update( dataOf( broken ) );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        // (the other tree's own program, compiled at once after its first picture, held until it is read: drawn by the generic
+        // program, whose first picture of a part takes seconds on the stand-in GPU)
+        holdFor( FAILED_HOLD_MS, v );
+        v.update( dataOf( b ) );
+        const drawn = await v.drawn();
+        const programs = v.programs(), generic = programs.generic === true;
+        const compiledGeneric = (await probe( ["rayGeneric"], v )).sources.slice( sources ).filter( x => x[0] === true ).length;
+        holdFor( 1, v );
+        return { brokenDrawn, failed : failure != null, drawn, generic, compiledGeneric, programs };
     },
     // a plan's volume by rays, n by n, on the generic view in `role`
     async genericVolume( raw : RawRays, role : RayRole, n : number, box? : { min : [number, number, number], max : [number, number, number] }, island? : number ) {

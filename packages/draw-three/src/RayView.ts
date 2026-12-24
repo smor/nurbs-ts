@@ -1209,7 +1209,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             if (!program.fast && data.fast != null && !fastFailed.has( key )) {
                 stirred = Math.max( stirred, performance.now() );
                 asked = rest( () => shown !== program, () => latest == key ).then( ok => {
-                    if (!ok) return false;
+                    // (not on a pair's front: its faster program is the back's to compile, `RayViewPair`, never on the
+                    // thread that draws what is on screen)
+                    if (!ok || myRole == "front") return false;
                     startUpgrade( data, key, curvature, f, env );
                     return upgrade != null ? upgrade.done : false;
                 } );

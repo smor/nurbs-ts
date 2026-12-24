@@ -100,15 +100,33 @@ Built on `claude/650-one-program`; slice 7b (#711) merged on main and main merge
 - Tests: the slice's new cases read frozen copies in `test/fixtures/samples/` (the TV support added, in `rays/`, out of the folder listings); the held compile in
   testRaysAdapter outlasts every wait, and its first screenshot is taken before the release.
 
+## The fresh review of the CodeRabbit fixes
+
+- B1: a lost back context no longer ends any wait with false (which left the mesh on screen until the next edit): a
+  tree routed to the back is drawn by the front, which answers its wait; one the front cannot draw waits for the back.
+  testRayViewPair, two new specs (both fail before).
+- A worker's `settled` asked while a picture waits behind the one in flight is sent after that picture, so a change of
+  roles is proven on the last value given (new spec on RayViewWorker with a stand-in worker; fails before).
+- A change of roles the GPU did not answer for is tried again only at the next rest, and gives up at the first unanswered
+  wait (the null-answer spec now drags on after it; fails before).
+- A back restored after a lost context alone is taken in once the input has rested (the back-loss spec; fails before).
+- `refused` only on a real compile failure; a lost context during the back's compile ends no wait.
+- The second worker broken while it starts: the first draws alone (new spec; fails before).
+- `reuse` compiles the faster program in a view alone or the back, never on a pair's front (no spec: needs a pair on a
+  GPU; the whole view's spec, finding 1's, still passes).
+- New testRayDraw spec: a failed tree given while the generic program's plan is pending keeps the generic program.
+
 ## Known limits
 
 - No Curvature in the generic program: a part shaded by curvature waits for its own program (in the back worker).
 - A tree nested deeper than 30 levels (a stack of 31 bits) has no code and keeps slice 7b's path.
 - The specs pay the generic program's SwiftShader compile, about 325 s per spec file that uses it.
-- After a lost context in the back worker alone, the back compiles its generic program anew: that compile's first draw
-  holds the GPU's process, and the front's pictures, while it lasts (up to the cold-cache compile). Seen on SwiftShader
-  as a front's loss told late or a picture after it held for minutes; the adapter spec therefore loses the front before
-  giving the back its context again.
+- After a lost context in the back worker alone, the back compiles its generic program anew once the input has rested:
+  that compile's first draw holds the GPU's process, and the front's pictures, while it lasts (up to the cold-cache
+  compile), out of a drag but not out of the next edit. Seen on SwiftShader as a front's loss told late or a picture
+  after it held for minutes; the adapter spec therefore loses the front before giving the back its context again.
+- A GPU that never answers a picture's fence holds the front's values at most one fence's wait (2 s) per change of roles
+  tried, which is tried again only at the next rest.
 - In a worker, the page's `programs()` state is sent after a plan and after an own program is swapped in, not after looks
   that need the program made again (`refeature`): it can be stale until the next plan. Seen in testRayDraw's drag spec,
   which now gives the looks before the plan; not changed here.

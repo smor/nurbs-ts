@@ -81,6 +81,10 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         resolveReady( false );
         for (const r of replies.values()) r.resolve( r.neutral );
         replies.clear();
+        // (a settled waiting for a picture that will not be sent: answered, as every call is now, with null)
+        const after = queuedSettled;
+        queuedSettled = [];
+        for (const go of after) go();
         onBrokenNow( reason );
     };
     worker.addEventListener( "error", e => { e.preventDefault(); breakDown( `the rays' worker failed (${e.message || "an error in its script"})` ); } );
@@ -121,12 +125,18 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         sentKey = data.key;
         void call( "update", [sent], [rows.buffer, values.buffer, ...(code != null ? [code.buffer] : [])] );
     };
+    // (`settled` asked while a picture waits behind the one in flight: asked once that picture is sent, so that its answer
+    // is for the last picture asked, not the one before)
+    let queuedSettled : Array<() => void> = [];
     const sendRender = () => {
         drawing = true;
         void call( "render" ).then( () => {
             drawing = false;
             flush();
         } );
+        const after = queuedSettled;
+        queuedSettled = [];
+        for (const go of after) go();
     };
     // what waits sent, in the order a picture needs it (the plan, then the size and camera it is drawn at)
     const flush = () => {
@@ -173,7 +183,11 @@ export function createWorkerRayView( canvas : HTMLCanvasElement, options : RayVi
         render() { if (drawing) waiting.render = true; else { flush(); sendRender(); } },
         frameTime( width, height ) { return inOrder( "frameTime", [width, height], { missed : "none" } ); },
         // (the worker's clock moved to the page's)
-        settled() { return inOrder<number | null>( "settled" ).then( at => at == null ? null : at - performance.timeOrigin ); },
+        settled() {
+            const ask = () => inOrder<number | null>( "settled" ).then( at => at == null ? null : at - performance.timeOrigin );
+            if (waiting.render !== true || broken != null) return ask();
+            return new Promise<void>( resolve => { queuedSettled.push( resolve ); } ).then( ask );
+        },
         motifs() { return inOrder( "motifs", [], { cells : 0, cell : 0, failure : broken ?? "the rays' worker failed" } ); },
         image() { throw new Error( "a worker's ray view gives its pictures by `picture`" ); },
         picture( output ) { return inOrder<DrawImage>( "picture", [output], { width : 0, height : 0, data : new Uint8Array( 0 ) } ); },

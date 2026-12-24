@@ -351,6 +351,24 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		r.same.should.be.true('the same picture, byte for byte');
 	});
 
+	// a tree whose program did not compile, given while the generic program's plan of another tree is pending: the generic
+	// program, kept for the next part, is not released with that plan (it would be compiled again, and draw nothing meanwhile)
+	it('a view made with the generic program, given a tree whose program failed while its plan of another tree is pending, keeps the generic program, with no compile @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var broken = rawOf(bracket);
+		broken.key = 'broken pending ' + Date.now();
+		broken.glsl = broken.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		var r = await page.value('window.rays.genericFailedPending(' + JSON.stringify(genericRawOf(egg, 'failed ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'failed ' + Date.now())) + ',' + JSON.stringify(broken) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket, the broken plan and the egg again in one turn, then the bracket: ' + JSON.stringify(r));
+		r.brokenDrawn.should.be.false('the broken plan is not drawn');
+		r.failed.should.be.true('and its failure is said');
+		r.drawn.should.be.true();
+		r.generic.should.be.true('the bracket then drawn by the generic program');
+		r.compiledGeneric.should.equal(0, 'the generic program not compiled again');
+	});
+
 	// the volume by rays: the generic program's volume program (drawn while it draws the part) measures the part's own
 	// volume program's number, to the last bit
 	[ { name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
