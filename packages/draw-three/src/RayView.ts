@@ -316,6 +316,15 @@ const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
  */
 export const FENCE_WAIT_MS = 2000;
 /**
+ * How long before a frame's expected end the fence's polls every millisecond start, in ms (`settledAt`). The expected end
+ * is the time the program's last frame of that kind took to be seen settled, up to 1 ms late (the poll that saw it), so
+ * 2 ms leaves a frame up to 1 ms shorter than the last seen at the first poll; a shorter one is seen at that poll, and the
+ * next frame waits 2 ms less.
+ */
+const FENCE_EARLY_MS = 2;
+/** How many programs' frame times `settledAt` keeps (a drag between parts goes back to a few). */
+const SETTLE_KEPT = 16;
+/**
  * How long no value has been dragged or typed, and the first picture has been on the canvas, before a plan's faster
  * program starts compiling in the background, in ms (`RayView.moving`). Measured on a recent laptop GPU (2026-12-22): the
  * vine column dragged while its faster program compiled took 34 ms a value against 17 to 27 without the compile.
@@ -973,35 +982,52 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             poll();
         } );
     };
+    // how long the last frame of each kind took to be seen settled, by the program shown (`settledAt`), at most
+    // SETTLE_KEPT of them
+    const settleMs = new Map<string, number>();
     // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
     // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
     // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
     // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
-    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). (The timers are chained, so the
-    // browser holds them to 4 ms after five; setting each from a message instead, to poll every millisecond, made a single
-    // part's drag slower, the vine's by about 1.5 ms at the median and 5 ms at the 90th centile, and its frames longer on the
-    // GPU's own clock: tried and dropped in #650 slice 7e, measured 2026-12-24)
-    const settledAt = () : Promise<number | "timeout" | null> => {
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). The timers are chained, so the
+    // browser holds them to 4 ms after five (HTML's timer nesting level): the shelf's 17.6 ms frame was seen up to 31 ms
+    // after its draw. So a frame of a `kind` the program shown drew before waits first, by one timer set from a message (at
+    // nesting level 1), until FENCE_EARLY_MS before the time that frame took, then polls every millisecond, those timers
+    // still under the browser's hold (#650 slice 7e). (Polling every millisecond throughout, each timer set from a
+    // message, made a single part's drag slower, the vine's by about 1.5 ms at the median and 5 ms at the 90th centile, and
+    // its frames longer on the GPU's own clock: tried and dropped, measured 2026-12-24)
+    const settledAt = ( kind : string | null = null ) : Promise<number | "timeout" | null> => {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (gl.isContextLost()) return Promise.resolve( null );
         const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
         gl.flush();
         if (sync == null) return Promise.resolve( null );
         const t = performance.now();
+        const key = kind == null || shown == null ? null : `${kind} ${shown.generic === true ? "generic" : shown.key}`;
+        const before = key == null ? undefined : settleMs.get( key ), wait = before == null ? 0 : Math.floor( before - FENCE_EARLY_MS );
         return new Promise<number | "timeout" | null>( resolve => {
             const channel = new MessageChannel();
-            const done = ( at : number | "timeout" | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const done = ( at : number | "timeout" | null ) => {
+                channel.port1.close();
+                if (!gl.isContextLost()) gl.deleteSync( sync );
+                if (key != null && typeof at == "number") {
+                    settleMs.delete( key ); settleMs.set( key, at - t );
+                    if (settleMs.size > SETTLE_KEPT) { const first = settleMs.keys().next().value; if (first != null) settleMs.delete( first ); }
+                }
+                resolve( at );
+            };
             const poll = () => {
                 const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
                 if (status == gl.TIMEOUT_EXPIRED) {
                     const waited = performance.now() - t;
-                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1 && wait < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
                     return;
                 }
                 done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
             };
-            channel.port1.onmessage = poll;
-            poll();
+            // (0: poll at this turn; 1: the wait, one timer set from this message)
+            channel.port1.onmessage = ( e : MessageEvent<number> ) => { if (e.data == 1) setTimeout( poll, wait ); else poll(); };
+            if (wait >= 1) channel.port2.postMessage( 1 ); else poll();
         } );
     };
     // the offscreen target `frameTime` draws to, made again only for another size
@@ -1512,9 +1538,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             }
             const t = performance.now();
             draw( "shaded", timing );
-            return settledAt().then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
+            return settledAt( "frame" ).then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
         },
-        settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
+        settled() { return settledAt( "picture" ).then( at => at == "timeout" ? null : at ); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {
