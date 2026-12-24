@@ -976,11 +976,11 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
     // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
     // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
-    // every millisecond by a timer, so no core spins on a long picture; never holding the page. Each timer is set from a
-    // message to itself, not from the timer before: browsers hold a timer set from five nested timers to 4 ms (HTML's
-    // timer nesting level), and the shelf's 17.6 ms frame was seen 20.3 to 25.1 ms after its draw (#650 slice 7e, measured
-    // 2026-12-23), which the page's next picture waited for too. "timeout" past FENCE_WAIT_MS, null when it cannot say (a
-    // lost context, a failed wait, no fence)
+    // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). (The timers are chained, so the
+    // browser holds them to 4 ms after five; setting each from a message instead, to poll every millisecond, made a single
+    // part's drag slower, the vine's by about 1.5 ms at the median and 5 ms at the 90th centile, and its frames longer on the
+    // GPU's own clock: tried and dropped in #650 slice 7e, measured 2026-12-24)
     const settledAt = () : Promise<number | "timeout" | null> => {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (gl.isContextLost()) return Promise.resolve( null );
@@ -995,13 +995,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
                 if (status == gl.TIMEOUT_EXPIRED) {
                     const waited = performance.now() - t;
-                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else channel.port2.postMessage( waited < 1 ? 0 : 1 );
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
                     return;
                 }
                 done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
             };
-            // (0: poll at this turn; 1: in a millisecond, by a timer set from this message, at nesting level 1)
-            channel.port1.onmessage = ( e : MessageEvent<number> ) => { if (e.data == 1) setTimeout( poll, 1 ); else poll(); };
+            channel.port1.onmessage = poll;
             poll();
         } );
     };
