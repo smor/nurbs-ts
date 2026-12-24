@@ -1,44 +1,41 @@
-# 07e summary: the shelf's plan in the preview worker, and only what a value changes uploaded
+# 07e summary: the shelf planned in the preview worker, only what a value changes uploaded, the View menu rendered only on a change
 
 Built on `claude/650-shelf-bar`, from 7c's tip (65d7c4e7). Not pushed.
 
 ## The result
 
-The target is **not met**. Under Auto, `tools/exact-view/auto.cjs` still counts **23 of 97** outputs drawn by rays on a
-recent laptop GPU, as at 7c: the shelf took 61 ms with 7c's tip and 50 ms with 7e, past the 43 ms band. In three
-alternated runs of the shelf's trial alone, its estimate fell from 59 or 60 ms (7c) to 47 to 53 ms (7e), past the band
-by 4 to 10 ms.
+The shelf's own trial now comes **within the band**: Auto's estimate fell from 57 to 61 ms (7c) to **40, 43 and 41 ms**
+in three alternated pairs, against the 43 ms band (the bar is 35). But in `tools/exact-view/auto.cjs`, which opens the 97
+outputs one after another, the shelf took **46 ms** and stays on the mesh: **23 of 97** by rays, as at 7c (the shelf at
+60 ms there with 7c's tip). So the target of 96 of 97 is **not met**: the shelf sits on the band's edge, under it alone,
+past it by 3 ms after the 12 documents opened before it. Past the band after both levers below, the GPU frame was not
+started, as asked: it is the owner's question.
 
-**An earlier reading was wrong.** The first report of this slice gave the shelf 41 or 42 ms, within the band. A review
-found that the trial measured less than a real value costs:
-- each round asked the same document, so the worker gave the last plan again, with no layout and no plan (1.5 ms against
-  8.5 ms in Node);
-- the trial told the page once after its probes, not after each, so the page's View menu render (16 ms) between probes
-  was not timed, while a drag's timed values each set it off.
-
-Both are fixed: a trial round asks as a trial (`ShelfPlanAsk.trial`), and the worker then reuses no plan and boxes and
-packs the largest piece again, as a value that changes it would; each probe is told again. Of the earlier claim's fall
-(57 to 60 ms down to 41 or 42), about 5 or 6 ms was the measurement, not the levers (46 to 48 ms measured honestly
-with the same fence poll as the claim; the poll was then put back to 7c's, below). Every number below was measured
-again with each pair started at a load under 2, and thrown away if other work rose during it.
-
-**The levers' real gain**, per probe, 7c against 7e (before the 10 ms margin; probes went from 40 to 53 ms to 33 to
-43 ms):
+**The levers** (per probe, before the 10 ms margin; probes went from 40 to 55 ms at 7c to 29 to 33 ms, the first probe
+of a trial 34 to 74 ms):
 - the page plans no shelf: 8 to 11 ms less on the page;
 - the document goes as a change of its text (the owner's decision of 2026-12-23): the hop to the worker fell from about
   5 ms to 0.3 ms or less;
+- the View menu renders again only when its words change (`editor/viewStatus.ts`): the editor used to render again
+  whole after each timed value, 16 ms on the pottery's page, and the next value waited 8 to 10 ms for it; it also held
+  the page while the frame's fence was polled, so a frame of 17.6 ms on the GPU was seen 19 to 31 ms after its draw, and
+  is seen 20 to 24 ms after it now, with 7c's poll;
 - the worker's work stayed between 5 and 6 ms: the trees, then one piece boxed and packed again.
 
-**Where the shelf's time goes now** (7e): 5 to 6 ms in the worker; 8 to 10 ms waiting for the page, which renders the
-View menu again after each timed value; and 19 to 31 ms for the frame, 17.6 ms of GPU for 73 pots at the drag's ratio,
-then its fence. Then the 10 ms margin. To come under the band, the shelf needs 4 to 10 ms less. Outside the GPU, two
-pieces could give it:
-- the menu's render after each value: 8 to 10 ms of waiting;
-- seeing the fence sooner: the poll is held to 4 ms by the browser after five timers. Polling every millisecond made
-  the estimate 46 to 48 ms, but slowed single parts' drags, so it was dropped (below). A poll that waits out most of the
-  frame's expected GPU time and then polls finely might give both; it was not tried.
+**An earlier reading was wrong.** The first report gave the shelf 41 or 42 ms: its trial reused the last plan and told the
+page once, not after each probe; a review found it. Both are fixed: a trial round asks as a trial (`ShelfPlanAsk.trial`),
+the worker reuses no plan and packs the largest piece again, and each probe is told to the page as a drag's value is.
 
-The GPU frame was not started, as asked.
+**Seeing the fence sooner was tried and dropped.** Auto's timed frame and a drag's pictures poll the fence alike, as at
+7c, so that the trial costs what a value costs. Four schemes were measured (alternated pairs, 2026-12-24); each made a
+single part's drag slower, with its frames longer on the GPU's own clock: polls while the GPU draws slow it.
+- every millisecond, each timer set from a message: the vine 1.5–2.5 20.8 ms at the median high and 40.2 at the p90,
+  against 19.1 and 35.6 (7c);
+- waiting out the frame's expected time, then polling: the vine about 1 ms slower at the median;
+- five polls a millisecond apart around the expected end, beside 7c's, from 4 ms: the TV support 9.4 ms against 8.1;
+- the same from 6 ms: the vine 19.0 ms against 18.5, timer queries 9.8 to 11.2 ms against 9.3 to 9.8.
+A fifth, the added polls on the trial's frame only, saw the trial's frame sooner than a drag sees its pictures; it was
+dropped before review (not allowed: the trial must time what a value costs).
 
 ## What was built
 
@@ -60,10 +57,12 @@ The GPU frame was not started, as asked.
   is written in place into the texture each program reads: the part's own program and the generic program. Only the
   changed texels are uploaded, as update ranges cut at the texture's rows. A texture not uploaded yet, a plan of
   another layout, or any texture after a lost context is restored, is uploaded whole.
-- Tried and dropped: polling the fence every millisecond, each timer set from a message to escape the browser's 4 ms
-  hold on chained timers. On the vine 1.5–2.5 it gave 20.8 ms at the median high and 40.2 at the p90, against 19.1 and
-  35.6 at 7c's tip and 19.4 and 28.5 with 7c's poll put back; its frames also took longer on the GPU's own clock (timer
-  queries 11.0 to 12.2 ms against 9.3 to 10.5). The poll is 7c's again (95b27f67).
+- **The View menu's words in a status** (`editor/viewStatus.ts`, `editor/main.tsx`). What the View menu and the Rays
+  note show lives in a small status that changes only when the words do; only the menu and the note read it
+  (`useSyncExternalStore`), so a timed value that changes nothing they show renders nothing. `editor/overlay/ViewMenu.tsx`
+  is unchanged.
+- Tried and dropped: four ways of seeing the fence sooner (above, "The result"). `RayView.ts` holds 7c's poll again, with
+  a comment that records them.
 - Tried and dropped: waiting for a quiet page between probes. The GPU slowed down in the pause, and the shelf's 17.6 ms
   frame then took 27 to 28 ms.
 
@@ -86,7 +85,10 @@ The GPU frame was not started, as asked.
     (@slow).
   - Through the worker's port: the plan of a document edited in place is the plan of the page's text; a new worker
     refuses a change, and the page sends the whole text; no reply carries the text back.
-- testEditorAuto: 32 of 32. The page makes no shelf plan (5 requests, 0 page plans), the trial's rounds ask as trials,
+- testEditorAuto: 33 of 33. New: a trial and a drag of twelve live values, wired as `main.tsx` wires them, tell the
+  status 15 times and render the menu twice, once per change of its words (a status that renders at every tell fails
+  it). testEditorView: 4 of 4.
+  Also: the page makes no shelf plan (5 requests, 0 page plans), the trial's rounds ask as trials,
   and the worker composes a plan for each request.
 - testRayShelfDraw, the upload specs (the part's own program, then the generic program, two specs so that each stays
   within the gate's 600 s quiet limit), on the page and in the worker (`RAYS_WORKER=1`): 2 of 2 each.
@@ -96,53 +98,56 @@ The GPU frame was not started, as asked.
     shelf of two pots written in place over three (fewer numbers, the same height), against the same two pots after a
     taller texture of eight.
 
-## Measures (recent laptop GPU, 2026-12-24)
+## Measures (recent laptop GPU, 2026-12-24, this tip: acfe5d02)
 
-Every run below started at a load under 2 (the 1-minute average) and was kept only if the CPU of the work outside the
-runner rose by less than half a core meanwhile; a run that failed this was thrown away and made again. (An earlier set,
-measured at a load of 3 to 8, was thrown away whole.)
+Every run started at a load under 2 (the 1-minute average) and was kept only if the CPU of the work outside the runner
+rose by less than half a core meanwhile; a run that failed this was thrown away and made again. The system's log daemon,
+a closing headless browser and the system's shader compiler (seen at a full core while the vine's tree changes,
+compiling the round's own shaders) are not counted as outside work. A = 7c's tip, B = this tip.
 
-The shelf's trial, 3 alternated pairs, A = 7c tip, B = 7e (this tip). Each probe total is ms before the 10 ms margin:
+The shelf's trial, 3 alternated pairs. Each probe total is ms before the 10 ms margin:
 
 | run | A probes | A verdict | B probes | B verdict |
 |---|---|---|---|---|
-| 1 | 41.6, 50.4, 50.0 | mesh, 60 ms | 33.4, 40.5, 37.1 | mesh, 47 ms |
-| 2 | 42.0, 48.9, 53.2 | mesh, 59 ms | 41.1, 37.6, 43.0 | mesh, 53 ms |
-| 3 | 40.0, 49.3, 49.2 | mesh, 59 ms | 39.6, 42.9, 39.4 | mesh, 50 ms |
+| 1 | (first lost), 51.2, 48.0 | mesh, 61 ms | 73.6, 29.5, 29.0 | rays, 40 ms |
+| 2 | 40.2, 51.5, 48.7 | mesh, 58 ms | 49.6, 29.9, 32.9 | rays, 43 ms |
+| 3 | 44.2, 48.4, 55.3 | mesh, 57 ms | 33.5, 31.1, 29.5 | rays, 41 ms |
 
-Per probe, A against B: the hop to the worker 4.8 to 5.6 ms against 0.3 or less; the worker's work 5.1 to 6.3 against 5.5
-to 5.8; the page after the reply 8.3 to 10.6 against 0.5 or less; waiting for the page before the reply (the menu's
-render after the last value) 8.5 to 10.2 against 8.1 to 10.1; the frame's round trip 19.7 to 24.0 against 19.2 to 30.6
-(B's first probe 24 to 31).
+Per probe, A against B: the hop to the worker 4.6 to 5.0 ms against 0.3 or less; the worker's work 5.2 to 5.6 against
+5.5 to 6.3; the page after the reply 8.5 to 10.4 against 0.2 or less; waiting for the page before the reply (the menu's
+render after the last value) 7.1 to 11.1 against 0.3 or less; the frame's round trip 20.0 to 24.0 against 20.0 to 24.3
+(B's first probes 24 to 48).
 
-With the fence polled every millisecond (dropped, below), the same trial gave B 46 to 48 ms against A 59 to 65 ms, B's
-frames 17.8 to 21.8 ms.
+`auto.cjs`, one pair: 23 of 97 with A (the shelf at 60 ms) and 23 of 97 with B (the shelf at 46 ms, past the band).
 
-`auto.cjs`, one pair: 23 of 97 with A (the shelf at 61 ms) and 23 of 97 with B (the shelf at 50 ms).
+The drags 7c traced (#371), paced, alternated. Per-input ms to the picture's end: the median of the runs' high end, then
+the median p90. (The trace sees a frame's end through its own fence, polled in steps of up to 4 ms.)
 
-The drags 7c traced (#371), paced, 3 alternated runs each, A = 7c tip and B = 7e (this tip). The numbers are per-input
-ms to the picture's end: the median of the runs' high end, then the median p90. (The trace sees a frame's end through
-its own fence, polled in steps of up to 4 ms: a high end is known to about 4.5 ms per input, its median much closer.)
-
-| drag | A | B | C (B with the fence polled every ms, dropped) |
+| drag | runs | A | B |
 |---|---|---|---|
-| vine 1.5–2.5 | 19.1, p90 35.6 | 19.4, p90 28.5 (C's runs: the same code) | B as first built: 20.8, p90 40.2 |
-| vine 1.5–2.1 | 16.9, p90 19.1 | 17.0, p90 19.4 | |
-| TV support 2.5–3.5 | 8.9, p90 10.2 | 7.7, p90 9.2 | |
-| flywheel lv 5–7 (6 runs each) | 5.5, p90 6.9 | 6.0, p90 7.5 | |
+| vine 1.5–2.5 | 3 | 21.1, p90 46.6 | 19.2, p90 33.5 |
+| vine 1.5–2.1 | 3 | 17.0, p90 21.9 | 16.8, p90 20.5 |
+| TV support 2.5–3.5 | 3 | 8.1, p90 9.8 | 7.6, p90 9.8 |
+| flywheel lv 5–7 | 12 | 5.5, p90 7.2 | 6.0, p90 7.7 |
 
-- The vine 1.5–2.5 was run as A, B (the 1 ms poll) and C (7c's poll) in rotation. C's code is this tip's, but for a
-  branch of the message handler that the poll never takes; so C's runs stand for this tip.
-- The vine 1.5–2.1: each stage is within 0.1 ms (tree 2.4 to 2.6, plan 0.5 to 0.6, hop, worker 0.1), and the GPU time
-  is the same (timer queries 8.9 to 9.0 ms each side); the 0.1 ms at the median is below what the trace can tell.
-- TV support: B faster, its frames shorter on the GPU's own clock (timer queries 3.2 to 3.3 ms against 3.5 to 4.7).
-- **The flywheel is open.** Over six runs each, B's median high is 0.5 ms above A's and its p90 0.6 ms above. Not
-  resolved:
-  - every stage the trace sees is within 0.1 ms (tree 0.8 to 0.9, plan 0.2, hop, worker), and so are the GPU span and
-    the timer queries;
-  - the highs, A 5.2, 5.4, 5.5, 5.5, 6.4, 7.1 and B 5.5, 5.6, 5.9, 6.1, 6.6, 6.9, do not differ significantly
-    (Mann-Whitney U = 11, where 5 or less is needed at p < 0.05), and A's own runs spread over 1 ms;
-  - no change of 7e runs on a flywheel value: its values are drawn by the part's own program from uniforms (no texture
-    written), the single part's tree source is unchanged, and the worker's port adds one map lookup per message.
+**The flywheel is slower by 0.5 ms, and its cause is not found.** It was already so at 60bd64ee, before the View menu
+lever, and a second set of 12 pairs (with the fence experiments, whose added polls a flywheel frame never reached) gave
+the same: 5.5 against 6.35 at the median high. Traced to its stage, over the 276 values of each side:
+- the worker's tree, the plan, the hop and the worker's draw are within 0.1 ms (tree 0.97 against 1.06 ms on average,
+  0.9 at the median both);
+- the GPU's own time is the same: timer queries 2.48 against 2.55 ms on average, 2.43 against 2.48 at the median;
+- the time from the draw's issue to the GPU's end is longer: 4.47 against 4.88 ms on average. The runs fall in two
+  groups, a fast one (that span about 4.1 ms, the high end 5.3 to 5.7) and a slow one (about 5.5 ms, the high end 6.7 to
+  7.1): A had 2 slow runs of 12, B 5. The GPU starts or ends the same work later in those runs; nothing in 7e runs on a
+  flywheel value's draw (its numbers are uniforms, no texture is written, the program is the same, 28 draws each side).
+- Mann-Whitney on the 12 high ends: U = 103 of 144 for B above A (107 needed at p < 0.05, two-sided); with the second
+  set, the same direction each time.
+Not written off: what is left to try is a GPU-process trace of a slow run against a fast one, or the flywheel timed on
+each of 7e's commits to find the one that brings the slow runs.
 
-  The night's speed job (#371) times main against the night before and will open a `perf` issue if it is real.
+Earlier measures of this slice, kept for the record (each dropped): at 60bd64ee (before the View menu lever) the
+shelf's trial gave 47, 53 and 50 ms against 59 or 60, its frames 19.2 to 30.6 ms. With the View menu lever and a fence
+that waited out the expected time before polling, on every frame (ad3a56e0), 39, 42 and 39 ms and 96 of 97 in
+`auto.cjs`, but the vine about 1 ms slower; with five polls added around the expected end from 4 ms, on every frame
+(b8941452), 40, 39 and 38 ms and 96 of 97, but the TV support 1.1 to 1.3 ms slower. 4edcaf8c (the added polls on the trial's
+frame only) was not measured on the shelf and is not allowed.

@@ -40,13 +40,15 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
-## Phase 7e built (2026-12-23, review fixed 2026-12-24)
+## Phase 7e built (2026-12-23, review fixed and levers tried 2026-12-24)
 
 Built on `claude/650-shelf-bar` (base: 7c's tip, 65d7c4e7), not pushed (`phases/07e-shelf-bar/07e-SUMMARY.md`). The
-shelf's plan is made in the preview worker, a shelf value uploads only its changed texels, and the document goes to the
-worker as a change of its text (the owner's decision of 2026-12-23). A review found that Auto's trial timed less than a
-value costs (a reused plan, the page told once); fixed, the shelf's estimate is 47 to 53 ms (59 or 60 at 7c), past the
-43 ms band by 4 to 10 ms: 23 of 97 by rays, the target of 96 not met. Where the time goes is in the summary.
+shelf's plan is made in the preview worker, a shelf value uploads only its changed texels, the document goes to the
+worker as a change of its text (the owner's decision of 2026-12-23), and the View menu renders again only when its words
+change. The shelf's trial is 40 to 43 ms (57 to 61 at 7c), at the 43 ms band's edge, but 46 ms in `auto.cjs`: 23 of 97
+by rays, the target of 96 not met. Seeing the fence sooner was tried four ways and dropped (each slowed a single part's
+drag); the trial and the drags poll it alike, as at 7c. The flywheel's drag is 0.5 ms slower over 12 pairs, its cause
+not found. The GPU frame (17.6 ms for the 73 pots) is the owner's question.
 
 ## Phase 7c built (2026-12-23)
 
