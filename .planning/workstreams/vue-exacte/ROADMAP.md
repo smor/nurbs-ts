@@ -28,6 +28,7 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 - [ ] **Phase 7b: Fast Booleans** - Booleans of several operands meet the 35 ms bar; 96 or more of the 97 menu outputs by rays under Auto
 - [x] **Phase 7c: One program for every part** (built 2026-12-23, `claude/650-one-program`) - one generic program reads the part from a data texture, compiled once and kept in the browser's shader cache: no first picture waits on a compile; the specialised program takes over for drags
 - [ ] **Phase 7e: The shelf by rays under the bar** - a shelf value uploads only what it changes, and its ray plan is built in the preview worker; 96 or more of the 97 menu outputs by rays under Auto (the target moved here from 7b)
+- [ ] **Phase 7f: A cheaper picture for the shelf** - the shelf's GPU frame (17.6 ms for the 73 pots) made cheaper with the picture byte for byte the same: islands listed per screen tile, each island's own expression; 96 or more of the 97 menu outputs by rays under Auto (the target carried from 7e)
 - [ ] **Phase 7d: Previews over the rays** - points, curves, meshes, surfaces and planes a document previews, drawn over the ray picture and hidden by its depth; Auto no longer keeps the mesh for previews
 - [ ] **Phase 8: Generic counting** - operands with no formula drawn by counting (#618), rays keeping the fast path
 
@@ -160,6 +161,19 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
   5. No drag is slower (#371): the vine 1.5–2.1 and 1.5–2.5, the TV support 2.5–3.5, the 507 flywheel lv 5–7, the shelf's trial and auto.cjs, 7c's tip against this phase in 3 alternated paced pairs.
 **Plans:** 1 plan (`phases/07e-shelf-bar/07e-01-PLAN.md`)
 
+### Phase 7f: A cheaper picture for the shelf
+**Goal**: Under Auto, the pottery shelf is drawn by rays because its GPU frame costs less, not because anything is drawn worse. The frame at the drag's ratio (17.6 ms of GPU for the 73 pots at 7e) is cut by levers that change no byte of the picture: each pixel traces only the islands its screen tile can reach, and a point is judged by its island's own expression. The owner's decision of 2026-12-23 (#650, comment 8009140586): after sending only the changes, "a cheaper GPU picture comes after, if still needed". 7e left the shelf at 46 ms in `auto.cjs`, past the 43 ms band, so it is needed.
+**Issue:** #650, slice 7f
+**Depends on**: Phase 7e
+**Requirements**: XV-32
+**Success Criteria** (what must be TRUE):
+  1. Under Auto, `tools/exact-view/auto.cjs` counts 96 or more of the 97 menu outputs drawn by rays on a recent laptop GPU, in three runs (23 of 97 at 7e); Helix frames is phase 7d's.
+  2. The shelf's frame at the drag's ratio takes 10 ms or less of GPU time (timer queries), from 17.6 ms.
+  3. The shelf's pictures (depth, normal, leaf, shaded) are byte for byte the same with the levers as without them, on its own program and the generic program, and the twin's first hit ray for ray; volumes to the last bit.
+  4. No mesh in place of the rays, no lowered resolution or quality, no change of the bar, band or margin.
+  5. No drag is slower (#371): the vine 1.5–2.1 and 1.5–2.5, the TV support 2.5–3.5, the 507 flywheel lv 5–7, the generic program's first picture, the shelf's trial and auto.cjs, 7e's tip against this phase in 3 alternated paced pairs.
+**Plans:** 1 plan (`phases/07f-shelf-gpu/07f-01-PLAN.md`); one question for the owner in it (redrawing only the changed pots' region, not built without a yes)
+
 ### Phase 7d: Previews over the rays
 **Goal**: The ray view shows everything a document can preview beside its solids (points, curves, meshes, surfaces, planes), drawn over the ray picture and hidden exactly by its per-pixel depth, so that Auto no longer falls back to the mesh for previewed values. Added by the owner on 2026-12-21 (recorded in #650), after 7c and before 8.
 **Issue:** #650, slice 7d
@@ -196,5 +210,6 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 7b. Fast Booleans | 1/1 | Built, not landed: 23 of 97 by rays (the shelf and Helix open); the rays in a worker; drags faster on every part | - |
 | 7c. One program for every part | 1/1 | Built, not reviewed | - |
 | 7e. The shelf by rays under the bar | 1/1 | Built, target not met: the shelf's trial 40 to 43 ms (57 to 61 at 7c), within the 43 ms band, but 46 ms in `auto.cjs`, 23 of 97 by rays (criterion 1 not met); the page plans no shelf (criterion 2 met); a value uploads only its changed texels, but the ray workers still get the whole plan (criterion 3 half met); the flywheel's drag 0.5 ms slower, cause not found (criterion 5 not met); the document goes to the worker as a change of its text; the View menu renders only on a change | - |
+| 7f. A cheaper picture for the shelf | 0/1 | Planned | - |
 | 7d. Previews over the rays | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |

@@ -40,6 +40,13 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
+## Phase 7f planned (2026-12-24)
+
+Planned on `claude/650-shelf-gpu` (from 7e's tip, db987851): `phases/07f-shelf-gpu/07f-01-PLAN.md`. The shelf's GPU frame
+(17.6 ms) made cheaper with the picture byte for byte the same: first a measured split of the frame, then each island
+listed per screen tile and each point judged by its island's own expression; ordering the islands front to back only if
+the split calls for it. One question for the owner: may a shelf value redraw only the changed pots' region.
+
 ## Phase 7e built (2026-12-23, review fixed and levers tried 2026-12-24)
 
 Built on `claude/650-shelf-bar` (base: 7c's tip, 65d7c4e7), not pushed (`phases/07e-shelf-bar/07e-SUMMARY.md`). The
