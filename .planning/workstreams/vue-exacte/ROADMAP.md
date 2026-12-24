@@ -195,6 +195,6 @@ they are on the branch `archive/vue-exacte-harvest` (commit 2b19e295, on top of 
 | 7. Auto by default | 3/3 | Built, awaiting gate and review | - |
 | 7b. Fast Booleans | 1/1 | Built, not landed: 23 of 97 by rays (the shelf and Helix open); the rays in a worker; drags faster on every part | - |
 | 7c. One program for every part | 1/1 | Built, not reviewed | - |
-| 7e. The shelf by rays under the bar | 1/1 | Built, target not met: the shelf's estimate 41 to 51 ms against the 43 ms band, 23 of 97 by rays; the page plans no shelf, a value uploads only its changed texels | - |
+| 7e. The shelf by rays under the bar | 1/1 | Built, target not met: the shelf's estimate 47 to 53 ms (59 or 60 at 7c) against the 43 ms band, 23 of 97 by rays (criterion 1 not met); the page plans no shelf (criterion 2 met); a value uploads only its changed texels, but the ray workers still get the whole plan (criterion 3 half met); the document goes to the worker as a change of its text | - |
 | 7d. Previews over the rays | 0/0 | Not planned | - |
 | 8. Generic counting | 0/0 | Not planned | - |

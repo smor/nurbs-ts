@@ -40,12 +40,13 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
-## Phase 7e built (2026-12-23)
+## Phase 7e built (2026-12-23, review fixed 2026-12-24)
 
 Built on `claude/650-shelf-bar` (base: 7c's tip, 65d7c4e7), not pushed (`phases/07e-shelf-bar/07e-SUMMARY.md`). The
-shelf's plan is made in the preview worker, a shelf value uploads only its changed texels, and Auto's trial tells the page
-once its probes are taken. The shelf's estimate fell from 57 to 60 ms to 41 to 51 ms, still past the 43 ms band in
-`auto.cjs`: 23 of 97 by rays, the target of 96 not met. The question for the owner is in the summary.
+shelf's plan is made in the preview worker, a shelf value uploads only its changed texels, and the document goes to the
+worker as a change of its text (the owner's decision of 2026-12-23). A review found that Auto's trial timed less than a
+value costs (a reused plan, the page told once); fixed, the shelf's estimate is 47 to 53 ms (59 or 60 at 7c), past the
+43 ms band by 4 to 10 ms: 23 of 97 by rays, the target of 96 not met. Where the time goes is in the summary.
 
 ## Phase 7c built (2026-12-23)
 

@@ -658,29 +658,49 @@ owner's decision of 2026-12-23 in #650 lands it as a known limit, since whicheve
 it); on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
 not the owner).
 
-Slice 7e (#650) moves **the shelf's plan into the preview worker** and **uploads only what a value changes**. The
-editor's worker serves the engine through a port (`editor/shelfPlanning.ts`) that turns a shelf request carrying
-`raysShelf` (`{ maxVectors, have }`, an extra the engine copies into its reply) into the shelf's plan before the reply
-leaves: each piece's key, its exact boxes, the layout, one tree and its plan, the numbers transferred, the programs only
-for a key the page does not hold (`have`). The trees stay in the worker, and the page plans no shelf, at a result or at
-Auto's trial (testEditorAuto counts the page's `RayPlans.plan` calls: none). The worker keeps each piece's boxes and its
-leaves' packing by the piece's key (`RayPlanOptions.pack`, three quarters of a plan's time), and the last plan when no
-piece changed; its plan equals a plan composed afresh number for number (testEditorRays, on the 73 pots too). A value of
-the same tree is written into the texture each program reads (the part's own and the generic program's), in place, and
-only its changed texels are handed WebGL, as update ranges cut at the texture's rows; a texture not uploaded yet, or a
-plan of another layout, goes whole (testRayShelfDraw counts the texels handed WebGL, on the page and in the worker: 132
-of 1,024 for the cup made 0.5 mm taller, and its pictures are those of a texture made anew, byte for byte). Auto's trial
-tells its listener once its probes are taken, not after each: the page's answer, the View menu rendered again (16 ms on
-the pottery's page), delayed the next probe's tree by 6 to 9 ms. (Waiting for a quiet page before each probe was tried
-and dropped: the GPU slowed down in the pause, and the shelf's 17.6 ms frame took 27 to 28 ms.) The fence's 1 ms poll is
-set from a message, so the browser's clamp of nested timers to 4 ms never applies. Measured on a recent laptop GPU on
-2026-12-23, a shelf probe went from 42 to 55 ms (7c, median 50) to 31 to 43 ms (7e, median 32) before the 10 ms margin: about 5 ms sending the
-document to the worker (1.2 MB, 73 sketches, cloned by the browser), 5 to 6 ms of trees there, 1 ms back, and the frame
-at the drag's ratio, 17.6 ms of GPU and 2 to 4 ms to see its fence. Auto's estimate of the shelf went from 57 to 60 ms
-to 41 or 42 ms in three alternated runs, within the band (on rays, pending), but `tools/exact-view/auto.cjs`, where the shelf comes late in a long run of samples, judged it at 44 and 51 ms, past the band, so Auto's count stays 23 of 97. Limits: the shelf is not under the 35 ms bar, and the target of 96 of 97 is not met; what is left is the engine's round trip (the document's clone, the trees) and the frame, 17.6 ms of GPU for 73 pots at the drag's ratio; the page still sends the whole document with each shelf request (a
-document changed in place cannot be told apart by its objects, so no part of it is left out); the messages to the ray
-workers still carry the whole plan, transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by
-a piece's key holds the pieces of the last plan, one shelf per view.
+Slice 7e (#650) moves **the shelf's plan into the preview worker**, **uploads only what a value changes** and **sends
+the worker only what a value changes in the document**. The editor's worker serves the engine through a port
+(`editor/shelfPlanning.ts`) that turns a shelf request carrying `raysShelf` (`{ maxVectors, have, trial }`, an extra the
+engine copies into its reply) into the shelf's plan before the reply leaves: each piece's key, its exact boxes, the
+layout, one tree and its plan, the numbers transferred, the programs only for a key the page does not hold (`have`). The
+trees stay in the worker, and the page plans no shelf, at a result or at Auto's trial (testEditorAuto counts the page's
+`RayPlans.plan` calls: none). The worker keeps each piece's boxes and its leaves' packing by the piece's key
+(`RayPlanOptions.pack`, three quarters of a plan's time), and the last plan when no piece changed; its plan equals a plan
+composed afresh number for number (testEditorRays, on the 73 pots too). A round of Auto's trial asks the same document
+again, so it asks as a trial (`ShelfPlanAsk.trial`): the worker then reuses no plan and boxes and packs again the piece
+with the most leaves, the work of a value that changes it (a spec counts the plans composed: one per request, trials
+included), and each probe is told to the page as a drag's value is, the View menu rendered again. The document goes as
+a change of its text (`editor/docText.ts`): the page finds where the request's text (the editor's `JSON.stringify` of
+the document) parts from the text it sent last, and sends only that span; the worker keeps the last text and its
+document, with where each node lies in the text, and parses again only the nodes the span touches (any other change is
+parsed whole, and a worker that does not hold the base text refuses it, so the page sends the whole text). The change is
+found in the text, never in the objects, because the editor changes some documents in place (`G().nodes[id] = …`): a
+spec edits a document in place, replaces, adds and removes nodes, and holds the worker's document to the page's text
+character for character. In Node on the pottery, finding the change takes 0.12 ms and applying it 0.39 ms, against
+7.4 ms to clone the document. A value of the same tree is written into the texture each program reads (the part's own
+and the generic program's), in place, and only its changed texels are handed WebGL, as update ranges cut at the
+texture's rows; a texture not uploaded yet, a plan of another layout, or any texture after a lost context is restored,
+goes whole (testRayShelfDraw counts the texels handed WebGL, on the page and in the worker: 132 of 1,024 for the cup
+made 0.5 mm taller, and its pictures are those of a texture made anew, byte for byte, also for a plan of fewer numbers
+written into a texture of the same height). (Polling the fence every millisecond, each timer set from a message to
+escape the browser's 4 ms hold on chained timers, was tried and dropped: it made a single part's drag slower, the vine's
+by about 1.5 ms at the median, and its frames longer on the GPU's own clock; the poll is 7c's.)
+
+Measured on a recent laptop GPU on 2026-12-24, 3 alternated pairs of the shelf's trial against 7c's tip (each pair
+started at a load under 2 and kept only if no other work rose meanwhile), Auto's estimate of the shelf went from 59 or
+60 ms to 47 to 53 ms: still past the 43 ms band, by 4 to 10 ms, so the shelf stays on the mesh. A probe (before the 10 ms
+margin) went from 40 to 53 ms to 33 to 43 ms. Of that, sending the document's change instead of the whole document took
+about 5 ms off each probe (the hop to the worker, 0.3 ms or less now), and the page's plan, gone, 8 to 11 ms; the
+worker's own work stayed between 5 and 6 ms (the trees, then one piece boxed and packed again). What is left in a probe:
+about 6 ms in the worker, 8 to 10 ms waiting for the page, which renders the View menu again after each timed value (a
+drag pays it as well), and 19 to 31 ms for the frame (17.6 ms of GPU for 73 pots at the drag's ratio, then its fence,
+seen by a poll the browser holds to 4 ms after five timers; polling every millisecond saw it sooner, the estimate then
+46 to 48 ms, but slowed single parts, below). An earlier reading of this slice gave the shelf 41 or 42 ms, within the band; it was wrong: its trial reused the
+last plan (each round asked the same document) and told the page once after its probes, not after each, so it timed
+neither the plan nor the menu's render that a real value pays (a review found it). Limits: the shelf is not under the
+35 ms bar, and the target of 96 of 97 is not met; the messages to the ray workers still carry the whole plan,
+transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a piece's key holds the pieces of
+the last plan, one shelf per view; the worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
