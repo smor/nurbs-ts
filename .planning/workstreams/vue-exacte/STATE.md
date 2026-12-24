@@ -40,6 +40,13 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
+## Phase 7c built (2026-12-23)
+
+Built on `claude/650-one-program` (base: 7b's branch, PR #711), not pushed, gate not run
+(`phases/07c-one-program/07c-SUMMARY.md`). One generic program draws every part's first picture with no compile; the
+rays draw in two workers, the part's own program compiled and first drawn in the hidden one. Measures and limits in the
+summary.
+
 ## Phase 7b built (2026-12-22)
 
 Built on `claude/650-fast-booleans`, not pushed, gate not run (`phases/07b-fast-booleans/07b-SUMMARY.md`). The rays draw

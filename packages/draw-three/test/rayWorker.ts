@@ -19,6 +19,8 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
 const targets : Array<[number, boolean]> = [];
 const madeAfter = new WeakMap<WebGLSync, number>();
 let pictures = 0, finished = false;
+// the draws to the canvas cut to one pixel by the scissor (a back view's first draw of a program, #650 slice 7c)
+let dots = 0;
 const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
 WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
     const sync = fenceSync.call( this, condition, flags );
@@ -34,7 +36,11 @@ WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2Render
 const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
 WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
     events.push( "draw" );
-    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
+    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) {
+        pictures++; finished = false;
+        const box = this.getParameter( this.SCISSOR_BOX ) as Int32Array;
+        if (this.isEnabled( this.SCISSOR_TEST ) && box[2] == 1 && box[3] == 1) dots++;
+    }
     else targets.push( [(this.getParameter( this.VIEWPORT ) as Int32Array)[2] ?? 0, finished] );
     drawArrays.call( this, mode, first, count );
 };
@@ -65,6 +71,6 @@ const scope = self as unknown as Parameters<typeof serveRayView>[0] & { postMess
 scope.addEventListener( "message", e => {
     if (e.data.t !== "probe") return;
     const { id, markers } = e.data;
-    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets } );
+    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets, dots } );
 } );
 serveRayView( scope );

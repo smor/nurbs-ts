@@ -608,7 +608,70 @@ emptied): a program's first draw compiles it and holds the worker's thread, so a
 faster program's compile starts waits for that draw, up to about 5 s on the vine column (two holds of about 5.8 s each,
 the second not attributed yet); with the cache filled, none. A second context in the same worker does not help (its
 first draw held the thread 5.8 s too, three's checks of the program off or on); the fix is a second worker that makes
-that draw on a hidden canvas, slice 7c.
+that draw on a hidden canvas, slice 7c (below).
+
+Slice 7c (#650) draws **a part's first picture with no compile, and a program's first draw in a second worker**. One
+**generic program** (`RayPlans.GENERIC`) reads the part from a data texture (`RayPlans.genericData`): the plan's header,
+each leaf's kind, offset and island, the expression as a postfix of bits (`RayPlan.code`: a stack of at most 31 bits,
+`RAY_GENERIC_DEPTH`, so a tree nested at most 30 levels deep; a deeper tree has no code and keeps slice 7b's path), the islands' tables, then the rows and values.
+It is the reference program of every kind, compiled with every look feature, once, when the view is made
+(`RayViewOptions.generic`); the browser keeps it in its shader cache. Its pictures equal each part's own program's byte
+for byte (testRayDraw: twelve parts of every kind, the Booleans of several, a part dressed in looks; testRayShelfDraw: the
+shelf of three, plain and shaded), and so do its volumes. It costs about 1.2 times the reference program's GPU time (the
+vine column at 2.5 turns, full frame on a recent laptop GPU: 122 ms against 103 ms, the faster program 64 ms), so the part's
+own program replaces it as soon as it is compiled. The Rays adapter now draws in **two workers** (`createRayViewPair`, the owner's
+decision of 2026-12-22), each with its own canvas and context. The front one draws what is on screen: the generic program
+at once for a new part, or the part's own program once it has it. Once the input has rested for 1.5 s (`PAIR_IDLE_MS`), the
+back one compiles the part's own program (`fast`, else `glsl`) and its volume program, draws them once on its hidden
+canvas, then draws the latest numbers and camera; once the GPU has finished that picture, the page swaps the canvases at
+the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
+front. During that change of roles a drag's values of its tree go to the incoming worker alone (drawn by both, the two
+pictures shared the GPU), and its canvas comes on screen once it has drawn the last value given (waited for up to four
+times, so that a drag faster than its pictures still swaps, and never before the GPU has answered for the last picture
+asked of it: a worker's `settled` asked while a picture waits behind the one in flight is sent after that picture. A
+picture the GPU gave no answer for, past the fence's wait or with its context lost, drops the change at once, and it is
+asked again only once the input has rested, so that the front, which takes the values again, waits at most one fence's
+wait, 2 s, for it during a drag); a change
+dropped gives the front the latest value at once, and a volume asked during the change is measured by the incoming
+worker, which alone has the latest value. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
+as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
+volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has
+not rested (the editor asks it as a drag slows) is measured by the generic program's volume program, which gives the same
+number to the last bit; the part's own is compiled once the input has rested. The reason: a program's first draw (its
+pipeline built by the driver, after the link) runs on the GPU process's one main thread, which every context's commands
+wait for, so a compile in the back still holds the front's pictures while it lasts (measured on 2026-12-23 in a Chrome trace
+of the vine column at turns 1.5 to 2.5: a volume program's first draw held the GPU process 382 ms and the picture on screen
+403 ms; with an empty shader cache, the first program's two first draws held it 3.5 s each, which no change of ours can
+shorten). For the same reason the back's first draw of a program is one pixel of its hidden canvas (the pipeline built), and
+its whole picture is drawn once, as its canvas comes on screen; and a view draws nothing for a render asked when nothing
+changed since its last whole picture (a new tree's picture is drawn as its program is swapped in, and the render asked
+behind it drew it again; the same camera and size, which the page gives with each picture, count as no change). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
+shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
+swap is dropped when a later one overtook it, the tree changed, a worker broke, a context was lost or the programs were
+forgotten (a context given back) meanwhile. Each worker keeps the part's own program
+it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the
+worker that keeps it, alone, and shown once drawn, with no compile (a worker given another tree to compile lets that
+program go, and the pair forgets it held it). A lost context in the front worker shows the mesh until both are back. In
+the back worker alone, whose canvas no one sees, the front draws on and no wait is ended: a tree routed to the back is
+drawn by the front, which answers the wait for it; one the front cannot draw (Curvature, a plan with no tree, no generic
+program yet) waits for the back. No change of roles comes until the back is back, and once the input has rested its
+programs are forgotten and compiled anew (its generic program too: that compile's first draw holds the GPU's process, and
+so the front's pictures, for as long as it lasts, up to the cold-cache compile; waiting for the rest keeps it out of a
+drag). A part whose own program does not compile in the back (its view says why, `failure`) stays on the generic program,
+and a wait for its change of roles asked later ends at once (false). A first program the back draws again with no compile
+(a drag back to its tree) has its faster one compiled after the rest in the back or a view alone, never on a pair's
+front. Where the second worker cannot be made, cannot draw or breaks while starting, the first draws alone and the second canvas is removed, as in slice 7b
+(the generic program's picture first, then the part's first program compiled at once and swapped in, during a drag too,
+and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make
+the generic program's compile longer, for a shading chosen by hand), so a part shaded by curvature waits for its own
+program, drawn by the back worker; the generic program's 1.2 times GPU cost holds for the values a drag draws on a new
+tree until its own program is compiled; the part's own program pays the GPU driver's first-use cost on its first full
+pictures, so on a drag that reaches a new tree one of the next three values can come out 10 to 50 ms slower than 7b's
+same value, while the first value is drawn at once instead of 7b's 67 to 460 ms freeze (vine, 1.5 to 2.5 turns; the
+owner's decision of 2026-12-23 in #650 lands it as a known limit, since whichever worker uses a new program first pays
+it); on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
+not the owner).
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
