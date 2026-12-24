@@ -316,25 +316,6 @@ const DEFAULT_NEAR = 1, DEFAULT_FAR = 5000;
  */
 export const FENCE_WAIT_MS = 2000;
 /**
- * How long before a frame's expected end the fence's added polls start, in ms (`settledAt`). The expected end is the
- * time like frames took to be seen settled, up to 1 ms late (the poll that saw them), so 2 ms catches a frame up to 1 ms
- * shorter than expected at the first of them.
- */
-const FENCE_EARLY_MS = 2;
-/** How many programs' frame times `settledAt` keeps (a drag between parts goes back to a few). */
-const SETTLE_KEPT = 16;
-/** How many of a program's latest frame times `settledAt` keeps; the shortest is the time it expects. */
-const SETTLE_RECENT = 3;
-/** How many polls a millisecond apart `settledAt` adds around a frame's expected end (the first and the four the browser does not hold). */
-const FENCE_LATE_POLLS = 5;
-/**
- * From what wait, in ms, `settledAt` adds them: its own polls are a millisecond apart for the first 5 ms or so (the
- * browser holds a chain of timers to 4 ms only after five), so the added polls start no sooner than 6 ms, for a frame
- * expected to take 8 ms or more. (Started from 4 ms, they made the TV support's drag, frames of 6 or 7 ms, about 1 ms
- * slower: measured 2026-12-24.)
- */
-const FENCE_LATE_FROM_MS = 6;
-/**
  * How long no value has been dragged or typed, and the first picture has been on the canvas, before a plan's faster
  * program starts compiling in the background, in ms (`RayView.moving`). Measured on a recent laptop GPU (2026-12-22): the
  * vine column dragged while its faster program compiled took 34 ms a value against 17 to 27 without the compile.
@@ -992,84 +973,38 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             poll();
         } );
     };
-    // the times frames of each kind took to be seen settled, by the program shown (`settledAt`): how many were seen, and
-    // the last SETTLE_RECENT after the first; at most SETTLE_KEPT programs
-    const settleMs = new Map<string, { seen : number, recent : Array<number> }>();
     // when the GPU finished the commands sent so far: a fence polled at each turn of the page's event loop for its first
     // millisecond (a message to itself, not a timer, which browsers hold to 4 ms or more: on a recent laptop GPU the
     // answer then lands within a few tenths of a millisecond of a blocking one-pixel read's, measured 2026-12-21), then
     // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
-    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). The timers are chained, so the
-    // browser holds them to 4 ms after five (HTML's timer nesting level): the shelf's 17.6 ms frame was seen up to 31 ms
-    // after its draw. So for a frame `frameTime` times, like one the program shown timed before (the same `kind`, program
-    // and size), a few more polls, FENCE_LATE_POLLS a millisecond apart, start FENCE_EARLY_MS before the time such frames
-    // take, from one timer set from a message (at nesting level 1, so the four after it are not held either); the polls
-    // above keep on beside them, so a frame is never seen later than without them (#650 slice 7e). A drag's pictures
-    // (`settled`) keep the polls above alone: polls while the GPU draws make its frames longer on its own clock, and the
-    // added ones made the vine's drag slower (timer queries 9.8 to 11.2 ms against 9.3 to 9.8, measured 2026-12-24),
-    // while the picture is on the canvas when the GPU finishes it, whenever the page sees it. `frameTime`'s frame is
-    // drawn alone, between a trial's probes, and the moment it is seen is the measure itself. The time expected is the shortest of
-    // the last SETTLE_RECENT seen, leaving out the program's first frame (which may pay for the program's first use, 30 ms
-    // for the shelf's against 20); a frame done at the first of those polls was shorter than expected, and counts
-    // FENCE_EARLY_MS less than that poll, so that a time expected too long falls fast. (Polling every millisecond
-    // throughout, each timer set from a message, made a single part's drag slower, the vine's by about 1.5 ms at the median
-    // and 5 ms at the 90th centile, and its frames longer on the GPU's own clock; waiting out the time expected before
-    // polling at all made it about 1 ms slower at the median: both tried and dropped, measured 2026-12-24)
-    const settledAt = ( kind : string | null = null ) : Promise<number | "timeout" | null> => {
+    // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). (The timers are chained, so the
+    // browser holds them to 4 ms after five; setting each from a message instead, to poll every millisecond, made a single
+    // part's drag slower, the vine's by about 1.5 ms at the median and 5 ms at the 90th centile, and its frames longer on the
+    // GPU's own clock: tried and dropped in #650 slice 7e, measured 2026-12-24. So were, the same day: waiting out a frame's
+    // expected time before polling, the vine about 1 ms slower; five polls a millisecond apart added around the expected
+    // end, the TV support's drag about 1 ms slower when added from 4 ms, the vine's 0.5 ms from 6 ms, with longer frames on
+    // the GPU's clock each time: polls while the GPU draws slow it. Auto's timed frame and a drag's pictures are polled
+    // alike, so that the trial costs what a value costs)
+    const settledAt = () : Promise<number | "timeout" | null> => {
         const gl = renderer.getContext() as WebGL2RenderingContext;
         if (gl.isContextLost()) return Promise.resolve( null );
         const sync = gl.fenceSync( gl.SYNC_GPU_COMMANDS_COMPLETE, 0 );
         gl.flush();
         if (sync == null) return Promise.resolve( null );
         const t = performance.now();
-        const size = kind == null ? null : renderer.getDrawingBufferSize( new THREE.Vector2() );
-        const key = kind == null || shown == null || size == null ? null
-            : `${kind} ${shown.generic === true ? "generic" : shown.key}${shown.fast ? " fast" : ""} ${String( size.x )}x${String( size.y )}`;
-        const known = key == null ? undefined : settleMs.get( key );
-        const wait = known == null || known.recent.length == 0 ? 0 : Math.floor( Math.min( ...known.recent ) - FENCE_EARLY_MS );
-        // (`late`: the polls every millisecond around the time expected, which keep on beside the others)
-        let finished = false, late = 0, byLate = false;
         return new Promise<number | "timeout" | null>( resolve => {
             const channel = new MessageChannel();
-            const done = ( at : number | "timeout" | null ) => {
-                finished = true;
-                channel.port1.close();
-                if (!gl.isContextLost()) gl.deleteSync( sync );
-                if (key != null && typeof at == "number") {
-                    const k = known ?? { seen : 0, recent : [] };
-                    // (seen at the first of the late polls: done sooner than the time expected, by how much unknown)
-                    if (k.seen > 0) k.recent = [...k.recent, byLate && late == 1 ? Math.max( 0, wait - FENCE_EARLY_MS ) : at - t].slice( -SETTLE_RECENT );
-                    k.seen++;
-                    settleMs.delete( key ); settleMs.set( key, k );
-                    if (settleMs.size > SETTLE_KEPT) { const first = settleMs.keys().next().value; if (first != null) settleMs.delete( first ); }
-                }
-                resolve( at );
-            };
-            // (true when it answered)
-            const check = () : boolean => {
+            const done = ( at : number | "timeout" | null ) => { channel.port1.close(); if (!gl.isContextLost()) gl.deleteSync( sync ); resolve( at ); };
+            const poll = () => {
                 const status = gl.isContextLost() ? gl.WAIT_FAILED : gl.clientWaitSync( sync, 0, 0 );
                 if (status == gl.TIMEOUT_EXPIRED) {
-                    if (performance.now() - t <= FENCE_WAIT_MS) return false;
-                    done( "timeout" );
-                    return true;
+                    const waited = performance.now() - t;
+                    if (waited > FENCE_WAIT_MS) done( "timeout" ); else if (waited < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
+                    return;
                 }
                 done( status == gl.WAIT_FAILED || gl.isContextLost() ? null : performance.now() );
-                return true;
             };
-            const poll = () => {
-                if (finished || check()) return;
-                if (performance.now() - t < 1) channel.port2.postMessage( 0 ); else setTimeout( poll, 1 );
-            };
-            const latePoll = () => {
-                if (finished) return;
-                late++; byLate = true;
-                const answered = check();
-                byLate = false;
-                if (!answered && late < FENCE_LATE_POLLS) setTimeout( latePoll, 1 );
-            };
-            // (0: poll at this turn; 1: the late polls, their first timer set from this message)
-            channel.port1.onmessage = ( e : MessageEvent<number> ) => { if (e.data == 1) setTimeout( latePoll, wait ); else poll(); };
-            if (wait >= FENCE_LATE_FROM_MS) channel.port2.postMessage( 1 );
+            channel.port1.onmessage = poll;
             poll();
         } );
     };
@@ -1581,7 +1516,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             }
             const t = performance.now();
             draw( "shaded", timing );
-            return settledAt( "frame" ).then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
+            return settledAt().then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
         },
         settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
         image( output ) {
