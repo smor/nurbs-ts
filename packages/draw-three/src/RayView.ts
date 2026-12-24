@@ -328,10 +328,12 @@ const SETTLE_RECENT = 3;
 /** How many polls a millisecond apart `settledAt` adds around a frame's expected end (the first and the four the browser does not hold). */
 const FENCE_LATE_POLLS = 5;
 /**
- * From what expected time, in ms, `settledAt` adds them: before 6 ms its first polls are already a millisecond apart
- * (the browser holds a chain of timers to 4 ms only after five).
+ * From what wait, in ms, `settledAt` adds them: its own polls are a millisecond apart for the first 5 ms or so (the
+ * browser holds a chain of timers to 4 ms only after five), so the added polls start no sooner than 6 ms, for a frame
+ * expected to take 8 ms or more. (Started from 4 ms, they made the TV support's drag, frames of 6 or 7 ms, about 1 ms
+ * slower: measured 2026-12-24.)
  */
-const FENCE_LATE_FROM_MS = 4;
+const FENCE_LATE_FROM_MS = 6;
 /**
  * How long no value has been dragged or typed, and the first picture has been on the canvas, before a plan's faster
  * program starts compiling in the background, in ms (`RayView.moving`). Measured on a recent laptop GPU (2026-12-22): the
