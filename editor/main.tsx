@@ -1,7 +1,7 @@
 // The node editor: a React Flow canvas over a graph document (docs/visual-programming.md). The document is the truth;
 // the canvas's nodes and edges are derived from it, and every edit is written back into it and sent to the worker.
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState, createContext, useContext, useMemo } from "react";
+import { useEffect, useRef, useState, createContext, useContext, useMemo, useSyncExternalStore } from "react";
 import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
 import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
@@ -35,8 +35,9 @@ import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
 import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
+import { ViewStatus, autoStateOf } from "./viewStatus.js";
 import { RaysFeed, raysVolumeLine, type RaysMeasure, type RaysView } from "./rays.js";
-import { autoAdapter, autoWords, type AutoState } from "./auto.js";
+import { autoAdapter } from "./auto.js";
 import { AutoView, RAYS_NO_VIEW_MESH } from "./autoView.js";
 import { shelfSource, treeSource } from "./previewTrees.js";
 
@@ -693,6 +694,18 @@ function WireEdge( p : EdgeProps<Edge<EdgeData>> ) {
 }
 const edgeTypes = { wire : WireEdge };
 
+// the View menu, with the words of how Auto draws now: rendered again when those words change, not the editor
+function LiveViewMenu( { adapters, active, onChoose, status } : { adapters : ReadonlyArray<ViewAdapter>, active : ViewAdapter | null, onChoose : ( id : string ) => void, status : ViewStatus } ) {
+    const words = useSyncExternalStore( status.subscribe, status.get );
+    return <ViewMenu adapters={adapters} active={active} onChoose={onChoose} status={active?.id == "auto" ? words.auto : null} />;
+}
+
+// the note under Rays: why the rays do not draw their own way just now
+function RaysNote( { status } : { status : ViewStatus } ) {
+    const words = useSyncExternalStore( status.subscribe, status.get );
+    return words.note == null ? null : <div className="view-note" role="status">Rays: {words.note}</div>;
+}
+
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and
 // column labels of the document's `view.shelf`, and a card for the piece under the pointer.
@@ -719,9 +732,9 @@ const shownShading = ( chosen : DrawShading, part : ScenePart | null | undefined
 // the 3D view and what the editor keeps beside it: the part each piece of the shelf was drawn from, and the overlay
 // layer's labels (editor/overlay, #650), placed from the view adapter's camera
 interface Three { draw : Drawing, rays : RaysAdapter, auto : ViewAdapter, feed : RaysFeed, labels : Labels, pieces : Map<string, Part>, setPreviews : ( values : ReadonlyArray<GraphValue> ) => void }
-function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapters, onNote } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
+function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapters, viewStatus } : { result : Result | null, parts : Map<string, Part>, shelfMode : boolean, shading : DrawShading,
     viewId : string, onHover : ( name : string | null, x : number, y : number, kind : "piece" | "face" | "preview", value? : GraphValue ) => void,
-    onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, onNote : ( note : string | null, auto : AutoState ) => void } ) {
+    onAdapters : ( adapters : ReadonlyArray<ViewAdapter> ) => void, viewStatus : ViewStatus } ) {
     const host = useRef<HTMLDivElement>( null );
     const three = useRef<Three | null>( null );
     // the scene part the one solid is drawn from (undefined before the first is drawn)
@@ -732,8 +745,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
     const [drawnCount, setDrawnCount] = useState( 0 );
     const onShelf = useRef( shelfMode );
     onShelf.current = shelfMode;
-    const note = useRef( onNote );
-    note.current = onNote;
+    const status = useRef( viewStatus );
+    status.current = viewStatus;
     // the result shown, for Auto's ask of its view mesh (editor/autoView.ts)
     const shownResult = useRef( result );
     const lastView = useRef<RaysView | null>( null );
@@ -763,7 +776,8 @@ function Viewport( { result, parts, shelfMode, shading, viewId, onHover, onAdapt
                 queueMicrotask( () => { feed.retry(); autoAsk(); } );
             } } );
         // the note under Rays, and how Auto draws now (with the latency it measured for the part)
-        const tell = () => note.current( rays.fallback(), rays.drawing() ? { rays : true, ms : feed.shownLatency(), estimated : !feed.shownMeasured(), live : feed.shownLive(), pending : feed.shownPending(), busy : feed.shownBusy(), timesDrag : feed.drawsDrag() } : { rays : false, reason : rays.fallback() ?? "the rays are not drawn" } );
+        // (told after each timed value: the status renders its readers again only when their words change, editor/viewStatus.ts)
+        const tell = () => status.current.tell( rays.fallback(), autoStateOf( rays, feed ) );
         // what the editor gives it: the part of the exact result the mesh shows (a change of the adapter, a context
         // restored, has it planned if it was not, after the adapter's own call has returned)
         const feed = new RaysFeed( rays, exactTrees, dragTrees, m => raysMeasureListener( m ) );
@@ -1083,10 +1097,9 @@ function App() {
     const [adapters, setAdapters] = useState<ReadonlyArray<ViewAdapter>>( [] );
     const [viewId, setViewId] = useState( "auto" );
     const viewAdapter = adapters.find( a => a.id == viewId ) ?? adapters[0] ?? null;
-    // why the active adapter does not draw its own way just now (the Rays adapter's fallback), for the note over the view
-    const [viewNote, setViewNote] = useState<string | null>( null );
-    // under Auto, how the view is drawn now, for the View menu (#650 slice 7)
-    const [autoState, setAutoState] = useState<AutoState>( null );
+    // why the active adapter does not draw its own way just now (the Rays adapter's fallback), for the note over the view,
+    // and under Auto how the view is drawn now, for the View menu (#650 slice 7): read by those two alone (editor/viewStatus.ts)
+    const [viewStatus] = useState( () => new ViewStatus() );
     // a view chosen in the View menu: a shading it does not offer goes back to Studio, which every adapter offers
     const choose = ( id : string ) => {
         setViewId( id );
@@ -1398,9 +1411,9 @@ function App() {
                 <div className="view3d">
                     <Viewport result={result} parts={parts} shelfMode={shelfMode} shading={shading} viewId={viewAdapter?.id ?? "mesh"}
                         onHover={( name, x, y, kind, value ) => setHovered( name == null ? null : { name, x, y, kind, value } )}
-                        onAdapters={setAdapters} onNote={( n, a ) => { setViewNote( n ); setAutoState( a ); }} />
+                        onAdapters={setAdapters} viewStatus={viewStatus} />
                     <div className="view-tools">
-                        <ViewMenu adapters={adapters} active={viewAdapter} onChoose={choose} status={viewAdapter?.id == "auto" ? autoWords( autoState ) : null} />
+                        <LiveViewMenu adapters={adapters} active={viewAdapter} onChoose={choose} status={viewStatus} />
                         {!shelfMode && <select className="shading" aria-label="Shading" value={shading} onChange={e => setShading( e.target.value as DrawShading )}
                             title="How the part is shaded: lit (Studio), reflection lines that show how smoothly faces meet (Zebra), or the mean curvature, red where it bulges and blue where it is hollow (Curvature)">
                             {(viewAdapter == null ? [] : shadingOptions( viewAdapter.capabilities() )).map( ( [v, label] ) => <option key={v} value={v}>{label}</option> )}
@@ -1408,7 +1421,7 @@ function App() {
                     </div>
                     {!shelfMode && shading == "curvature" && result?.ok === true && result.refine === true && result.scenePart != null && drawPartOf( result.scenePart ).exact == null &&
                         <div className="shading-note" role="status">No exact surfaces for this part: its curvature is not measured, it is drawn lit</div>}
-                    {viewAdapter?.id == "rays" && viewNote != null && <div className="view-note" role="status">Rays: {viewNote}</div>}
+                    {viewAdapter?.id == "rays" && <RaysNote status={viewStatus} />}
                     {gpuShown && <div className="gpu-badge" role="status" title="Drawn by the GPU from the part's operands, before the part is computed: it has no volume, no verdict and nothing to export">Preview</div>}
                     {hovered && (hovered.kind == "piece" ? <PieceCard name={hovered.name} x={hovered.x} y={hovered.y} />
                         : hovered.kind == "preview" && hovered.value != null ? <PreviewCard value={hovered.value} x={hovered.x} y={hovered.y} />

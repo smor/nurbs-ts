@@ -1,4 +1,4 @@
-// gate:fast draws: editor/auto.ts editor/autoView.ts editor/rays.ts editor/samples.ts src/engine/ src/model/RayPlans.ts src/model/Model.ts
+// gate:fast draws: editor/auto.ts editor/autoView.ts editor/rays.ts editor/viewStatus.ts editor/samples.ts src/engine/ src/model/RayPlans.ts src/model/Model.ts
 var should = require('should');
 var fs = require('fs'), path = require('path');
 var esbuild = require('esbuild');
@@ -25,7 +25,7 @@ var countPlans = { name : 'count-plans', setup : function (b) {
 } };
 before(async function () {
 	globalThis.__pagePlans = pagePlans;
-	var out = await esbuild.build({ stdin : { contents : 'export * from "./rays.ts"; export * from "./auto.ts"; export * from "./autoView.ts";', resolveDir : path.join(ROOT, 'editor'), loader : 'ts' },
+	var out = await esbuild.build({ stdin : { contents : 'export * from "./rays.ts"; export * from "./auto.ts"; export * from "./autoView.ts"; export * from "./viewStatus.ts";', resolveDir : path.join(ROOT, 'editor'), loader : 'ts' },
 		bundle : true, format : 'cjs', platform : 'node', write : false, logLevel : 'error', plugins : [countPlans] });
 	var m = { exports : {} };
 	new Function('module', 'exports', 'require', out.outputFiles[0].text)(m, m.exports, require);
@@ -394,6 +394,41 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', false, false);
 		await settle();
 		samples.length.should.equal(before);
+	});
+
+	// The View menu told after each timed value (#650 slice 7e; editor/viewStatus.ts): a trial's probe and a drag's value each
+	// tell the page how Auto draws now, as main.tsx wires it, and the menu is rendered again only when its words change, not
+	// at every tell (each one rendered the whole editor again before, 16 ms on the pottery's page, which the next value's
+	// tree waited for).
+	it('tells the View menu after each timed value, a trial\'s probes and a drag\'s values, and renders it again only when its words change', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), status = new E.ViewStatus(), tells = 0, words = [];
+		rays.fallback = function () { return null; };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		var seen = 0;
+		status.subscribe(function () { seen++; });
+		feed.onJudged(function () { tells++; status.tell(rays.fallback(), E.autoStateOf(rays, feed)); words.push(status.get().auto); });
+		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
+		feed.update('auto', false, false);
+		var key = lib.RayPlans.plan(new lib.Graph().previewTree(doc, {}), { maxVectors : MAX }).key;
+		for (var i = 0; i < 20 && c.verdict(key).kind == 'trial'; i++) await settle();
+		c.verdict(key).kind.should.equal('rays');
+		// a drag of live values, each picture finished 8 ms after it is shown
+		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 8); }); };
+		for (var n = 2; n < 14; n++) {
+			feed.liveValue();
+			feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
+			feed.update('auto', false, false);
+			await new Promise(function (ok) { setTimeout(ok, 20); });
+			await settle();
+		}
+		var changed = words.filter(function (w, j) { return w !== (j == 0 ? E.autoWords(null) : words[j - 1]); }).length;
+		console.log('      ' + tells + ' tells, ' + status.changes + ' renders of the menu; the words: ' + JSON.stringify(Array.from(new Set(words))));
+		tells.should.be.above(10, 'the probes and the values each told');
+		status.changes.should.equal(changed, 'a render for each change of the words, none else');
+		seen.should.equal(status.changes);
+		status.changes.should.be.below(tells / 2, 'most tells change nothing the menu shows');
+		status.get().auto.should.match(/^Drawn by rays/);
 	});
 
 	// slice 7b (#650): a part whose first program draws while its faster one compiles (RayView.kept). Auto judges the
