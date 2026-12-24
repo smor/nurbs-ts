@@ -123,15 +123,16 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		for (var t = 0; 4 * t < x.length; t++) for (var c = 0; c < 4; c++) if (!Object.is(x[4 * t + c], y[4 * t + c])) { n++; break; }
 		return n;
 	};
-	it('a value of the same shelf uploads only the texels it changes, by the part\'s own program and by the generic program, and draws the bytes of a texture made anew @slow', async function () {
-		// (on SwiftShader: the generic program's compile, about 325 s, then the own program's and the pictures)
-		this.timeout(budget(1200000));
+	// the shelf of three before and after the cup made 0.5 mm taller, planned with these options
+	var tallerPlans = function (options) {
 		var taller = function (doc) { doc.nodes.EBA_cup_section.sketch.params.H += 0.5; return doc; };
-		var plansOf = function (options) {
-			var doc = docOf(POTTERY), all0 = new lib.Graph().previewTrees(doc), all1 = new lib.Graph().previewTrees(taller(docOf(POTTERY))), t0 = {}, t1 = {};
-			SHELF_POTS.forEach(function (n) { t0[n] = all0[n]; t1[n] = all1[n]; });
-			return [shelfSupport.shelfOf(t0, SHELF_POTS, doc.view.shelf, options).plan, shelfSupport.shelfOf(t1, SHELF_POTS, doc.view.shelf, options).plan];
-		};
+		var doc = docOf(POTTERY), all0 = new lib.Graph().previewTrees(doc), all1 = new lib.Graph().previewTrees(taller(docOf(POTTERY))), t0 = {}, t1 = {};
+		SHELF_POTS.forEach(function (n) { t0[n] = all0[n]; t1[n] = all1[n]; });
+		return [shelfSupport.shelfOf(t0, SHELF_POTS, doc.view.shelf, options).plan, shelfSupport.shelfOf(t1, SHELF_POTS, doc.view.shelf, options).plan];
+	};
+	it('a value of the same shelf uploads only the texels it changes by the part\'s own program, and draws the bytes of a texture made anew @slow', async function () {
+		this.timeout(budget(600000));
+		var plansOf = tallerPlans;
 		var own = plansOf({ maxVectors : 64, dataTexture : true }), a = own[0], b = own[1];
 		a.texture.should.be.true();
 		b.key.should.equal(a.key, 'the same tree');
@@ -157,6 +158,11 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		});
 		for (var i = 0; i < W * H; i++) if (kept.depth.data[4 * i + 3] > 0) covered++;
 		covered.should.be.above(SHELF_COVERED);
+	});
+	it('a value of the same shelf uploads only the texels it changes by the generic program, and draws the bytes of a texture made anew, a plan of fewer numbers in the same height too @slow', async function () {
+		// (on SwiftShader the generic program's compile takes about 325 s)
+		this.timeout(budget(600000));
+		var plansOf = tallerPlans;
 		// the generic program: its texture of code, rows and values, kept at its size
 		var gen = plansOf({ maxVectors : vectors - OWN, dataTexture : true, reference : true }), ga = draw.genericRawOf(gen[0], 'value'), gb = draw.genericRawOf(gen[1], 'value');
 		ga.key.should.equal(gb.key);

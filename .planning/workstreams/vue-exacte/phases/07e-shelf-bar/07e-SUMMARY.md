@@ -88,7 +88,8 @@ The GPU frame was not started, as asked.
     refuses a change, and the page sends the whole text; no reply carries the text back.
 - testEditorAuto: 32 of 32. The page makes no shelf plan (5 requests, 0 page plans), the trial's rounds ask as trials,
   and the worker composes a plan for each request.
-- testRayShelfDraw, the upload spec, on the page and in the worker (`RAYS_WORKER=1`): 1 of 1 each.
+- testRayShelfDraw, the upload specs (the part's own program, then the generic program, two specs so that each stays
+  within the gate's 600 s quiet limit), on the page and in the worker (`RAYS_WORKER=1`): 2 of 2 each.
   - The own program uploads 132 of 1,024 texels, exactly its changed ones, and the generic program 129 of 1,024.
   - The same value again uploads nothing.
   - The pictures equal those of a texture made anew, byte for byte, for both programs. For the generic program also: a
