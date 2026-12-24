@@ -1001,10 +1001,14 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // every millisecond by a timer, so no core spins on a long picture; never holding the page. "timeout" past
     // FENCE_WAIT_MS, null when it cannot say (a lost context, a failed wait, no fence). The timers are chained, so the
     // browser holds them to 4 ms after five (HTML's timer nesting level): the shelf's 17.6 ms frame was seen up to 31 ms
-    // after its draw. So for a frame like one the program shown drew before (of the same `kind`, program and size), a few
-    // more polls, FENCE_LATE_POLLS a millisecond apart, start FENCE_EARLY_MS before the time such frames take, from one
-    // timer set from a message (at nesting level 1, so the four after it are not held either); the polls above keep on
-    // beside them, so a frame is never seen later than without them (#650 slice 7e). The time expected is the shortest of
+    // after its draw. So for a frame `frameTime` times, like one the program shown timed before (the same `kind`, program
+    // and size), a few more polls, FENCE_LATE_POLLS a millisecond apart, start FENCE_EARLY_MS before the time such frames
+    // take, from one timer set from a message (at nesting level 1, so the four after it are not held either); the polls
+    // above keep on beside them, so a frame is never seen later than without them (#650 slice 7e). A drag's pictures
+    // (`settled`) keep the polls above alone: polls while the GPU draws make its frames longer on its own clock, and the
+    // added ones made the vine's drag slower (timer queries 9.8 to 11.2 ms against 9.3 to 9.8, measured 2026-12-24),
+    // while the picture is on the canvas when the GPU finishes it, whenever the page sees it. `frameTime`'s frame is
+    // drawn alone, between a trial's probes, and the moment it is seen is the measure itself. The time expected is the shortest of
     // the last SETTLE_RECENT seen, leaving out the program's first frame (which may pay for the program's first use, 30 ms
     // for the shelf's against 20); a frame done at the first of those polls was shorter than expected, and counts
     // FENCE_EARLY_MS less than that poll, so that a time expected too long falls fast. (Polling every millisecond
@@ -1579,7 +1583,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             draw( "shaded", timing );
             return settledAt( "frame" ).then( at => at == "timeout" ? { missed : "timeout" } : at == null ? { missed : "lost" } : { ms : at - t } );
         },
-        settled() { return settledAt( "picture" ).then( at => at == "timeout" ? null : at ); },
+        settled() { return settledAt().then( at => at == "timeout" ? null : at ); },
         image( output ) {
             const size = renderer.getDrawingBufferSize( new THREE.Vector2() ), w = size.x, h = size.y;
             if (target == null || target.width != w || target.height != h) {
