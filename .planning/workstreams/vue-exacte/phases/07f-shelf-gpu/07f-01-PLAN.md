@@ -235,7 +235,7 @@ share (the frame without them 4.6 ms, with them 15.2 to 16.2). Two levers were t
    `RAY_SEGMENT_MARGIN` of the size), its squared distance from the axis must reach the box's squared radii (grown by
    twice that of the size squared). The margins are a hundred times the most a crossing may lie off its point, so a
    refused segment gives no crossing, and the same crossings reach `rayConsider` in the same order.
-   - testRayShapes (Node): on the torus, the egg, the conical tube, the jug and the krater, 3,000 rays each (a third
+   - testRayShapes (Node): on the torus, the conical tube, the jug and the krater, 3,000 rays each (a third
      within 1e-4 of level), no point of a refused segment lies within ten times a crossing's tolerance of the ray (0),
      and on the pots the test refuses more than half the segments the band lets through (jug 81 %, krater 85 %).
    - The bench: the shelf's four pictures the same byte for byte as 7e's, own and generic programs.

@@ -144,6 +144,11 @@ export const RAY_TOUCH = 1e-6;
  * never reaches while within the segment's largest radius of the axis. The ends of that band come from a square root,
  * which float32 holds to about the root of its precision (sqrt 6e-8 = 2.4e-4) where the ray passes near the radius; a
  * share four times that keeps every segment the ray can meet, and costs no crossing.
+ *
+ * It also grows the box a segment passes (`CanonicalRevolution.within`, #650 slice 7f): its heights by this share of the
+ * shape's size, its squared radii by twice it of the size squared. A crossing lies at most `RAY_RIM` of the size off its
+ * point in height and twice that of the size squared in squared radius, so these margins are a hundred times the most
+ * it may lie off, and far beyond float32's error on the terms the box is tested with.
  */
 export const RAY_SEGMENT_MARGIN = 1e-3;
 

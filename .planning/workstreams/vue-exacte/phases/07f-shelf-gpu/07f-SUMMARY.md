@@ -1,18 +1,29 @@
-# 07f summary: where the shelf's GPU frame goes, and why levers A to C do not shorten it
+# 07f summary: a cheaper ray picture for the shelf, the same byte for byte; the shelf still past the bar
 
-Built on `claude/650-shelf-gpu`, from 7e's tip (f61b916c). Stopped after task 1 and a trial of lever A, as the plan says
-("if even C cannot reach the band and task 1 points to the segment loops, stop and report"). No code lands. Not pushed.
+Built on `claude/650-shelf-gpu`, from 7e's tip (f61b916c), with 7e's honest trial merged (63bbc01e). Not pushed.
 
 ## The result
 
-The shelf's frame at the drag's ratio is spent in **the pots' own traces, not in the island loop**. The program that draws
-Auto's trial is the shelf's own faster program (the back worker's, swapped in before the trial; the generic program
-drew only the first pictures). Of its 15.6 ms on a recent laptop GPU (offscreen, 815 × 399, the editor's camera, no
-looks), about 11 ms go to the four edge rays of the pixels that need them, and almost all of that to their crossings
-with the pots' meridians and the point tests that follow (`rayHitRevolution`, `rayRegion`). The island loop that lever A
-shortens costs about 3 ms in all, and lever A, built exactly, made the frame **0.5 ms slower**, not faster. Lever B
-changes nothing measurable, and lever C nothing. What remains is lever D (a revolution's segments listed by height),
-which touches every revolution and extrusion part: by the plan's rule it is its own phase, and the owner's call.
+One lever lands: **a revolution's meridian segment is solved only where the ray's path meets its box** (lever D in its
+final form, c966c259, its test moved into the band's condition in 1d1cfa36). Measured on the final form (1d1cfa36)
+against a build of 63bbc01e, timer queries, the 73-pot shelf at 815 x 399 from the editor's camera, 3 alternated rounds
+at a load of 1.3 to 1.5:
+
+- the shelf's own program: 15.3, 15.8 and 17.4 ms to 13.0, 13.1 and 13.1 ms;
+- the generic program: 90.8 to 64.7 ms;
+- the shelf's depth, normal, leaf and shaded pictures the same byte for byte, on both programs; so are the vase's and
+  the TV support's, on their own and faster programs (the bench page, the final form);
+- the programs compile as fast as 7e's, cold (the vine's, the shelf's, the generic program's).
+
+Levers A, B, C and F were measured and left out (below). The target is not met: Auto's estimate of the shelf stays about
+66 ms (the shelf probe, `auto.cjs`), so 23 of 97 outputs are drawn by rays, as at 7e; the GPU picture is no longer what
+holds the shelf past the bar. Whether any drag is slower is not settled yet: the TV support's and the vase's GPU times
+read higher in the drags (see "Drags measured").
+
+Before the lever: the shelf's frame was spent in **the pots' own traces, not in the island loop**. The program that draws
+Auto's trial is the shelf's own faster program. Of its 15.6 ms (offscreen, 815 x 399, the editor's camera, no looks),
+about 11 ms went to the four edge rays of the pixels that need them, almost all to their crossings with the pots'
+meridians and the point tests that follow (`rayHitRevolution`, `rayRegion`).
 
 ## Task 1: the split
 
@@ -57,16 +68,20 @@ degree-6 polynomial for each segment its band lets through, then runs the crossi
   the differences of the first shape come from the compiler, not from a missing island.
 - **C, front to back**: the islands traced in reverse order give 15.67 and 15.56 ms against 15.49 and 15.69: the pots'
   boxes seldom overlap on screen from the editor's camera. Not built.
-- **D, a revolution's segments listed by height**: the cost the split points to (the edge rays' crossings and point
-  tests, about 12 of the 15.6 ms with the centre rays'). It changes every revolution's and extrusion's numbers and
-  program, so every part's speed; the plan makes it its own phase. Not started.
+- **D, a revolution's segments it need not solve**: the cost the split points to (the edge rays' crossings and point
+  tests, about 12 of the 15.6 ms with the centre rays'). Built, in the form below (a segment's box tested against the
+  ray's path); the plan's first form, the segments listed by height, would save under 1 ms and was not built.
 - **E, redrawing only the changed pots' region**: needs the owner's answer (question 1 of the plan). Not built.
 
 ## Not done
 
-Tasks 2 to 6 of the plan: no lever lands, so no spec, no #371 pairs and no `auto.cjs` runs were made for this slice. 7e's
-review found that Auto's shelf trial leaves out work a real value pays; its fix will raise the trial's numbers, and the
-band is to be judged only after it.
+- **The target**: 23 of 97 by rays under Auto, not 96; the 10 ms GPU guide not met (13.0 ms at the drag's ratio). Where
+  the rest of the shelf trial's 66 ms goes is not traced yet (7e measured each canvas picture of the trial at 22 to 25 ms).
+- **"No drag slower" not proven**: the TV support's and the vase's GPU times are to be measured again in fair pairs (see
+  "Drags measured").
+- `auto.cjs` counts a part not judged within its wait by its first words (it gave 96 of 97 once): a small fix of its own.
+- The generic program's SwiftShader compile, A against B, was not measured (two runs timed out at a load of 5 to 8).
+- Lever E stays the owner's question; not raised, since the GPU picture is no longer the main cost.
 
 ## 2026-12-25: levers F and D (the coordinator's decision: F first, then D, in this slice)
 
@@ -83,10 +98,10 @@ uniform costs 11.7 ms (the edge code still compiled in), by a constant 4.6 to 6.
 they are many (5,772 edge pixels, 4 more rays each, against 11,465 hit pixels), not because they hold their neighbours
 back. Patch kept in the scratchpad (`7f-F-twopass.patch`).
 
-**D, a revolution's segment solved only where the ray meets its box (built, c966c259).** Counted in Node with the twin
+**D, a revolution's segment solved only where the ray meets its box (first built in c966c259; final form 1d1cfa36).** Counted in Node with the twin
 (every edge pixel, every third pixel elsewhere): a ray that meets a pot ran the band's test on 80 segments, let 29
-through and solved them; an edge ray 72, 12. With the box test, 4.5 and 3.0. The pictures are the same byte for byte as
-7e's, own and generic programs, all four outputs. Frames: own 15.4-17.3 ms (7e) to 13.3-13.9; generic 90.7 to 64.5.
+through and solved them; an edge ray 72, 12. With the box test, 4.5 and 3.0. On c966c259, under load (a guide): own 15.4-17.3 ms (7e) to
+13.3-13.9, generic 90.7 to 64.5. The final form's numbers are in "The result".
 
 What is left of the frame (each loop run twice in a variant that changes no result, to read its cost): the band's
 segment loop under 0.5 ms, the point test's segment loop under 0.5 ms, the remaining degree-6 solves 2.4 ms, the point
@@ -105,13 +120,15 @@ band's condition (1d1cfa36) the compiles are 7e's (7.1–7.4 s, 12.0 s; the shel
 What stall is left is this machine's driver cache, which no longer keeps new program texts: 7e's code with one never-true
 line added (new text, same work) stalls 3.2–3.5 s in every run, as 7f does (3.2–3.3 s), and 7e's own build once in five.
 
-**No drag is slower** (A = a build of 63bbc01e, B = 1d1cfa36, 3 alternated paced pairs at a load under 2, kept by the
+**Drags measured** (A = a build of 63bbc01e, B = 1d1cfa36, 3 alternated paced pairs at a load under 2, kept by the
 others-CPU rule; median high end / p90 / GPU by timer): vine 1.5–2.1 17.1/18.8/8.7 against 17.1/19.1/9.0; vine 1.5–2.5
 (with the new-text control N) the same stall in A, N and B, p90 43–64 for all; TV support 9.4/10.5/4.3 against
 9.6/11.5/5.1 in the drags, and on the bench (6 rounds) 3.5–4.9 against 3.6–4.1 ms; vase 137.0/2,338/17.5 against
 136.4/2,312/18.1, on the bench 7.26–7.29 against 7.10–7.12 ms (own program); plate 18.7/43.6/4.1 against 18.7/43.0/4.2;
 flywheel (6 rounds, with C a byte-identical copy of A) 5.3/7.2/2.2 against 5.5/7.0/2.2, C 6.1/7.8/2.5 (B's first round
-drew the drag by the generic program, its own program not cached yet).
+drew the drag by the generic program, its own program not cached yet). Not settled: the TV support's GPU time in the
+drags is 19 % higher in B (the bench's frame is not, 3.6-4.1 against 3.5-4.9 ms), the vase's 0.6 ms higher, the
+flywheel's median 0.2 ms; three pairs cannot tell these from the GPU's states, so they are measured again.
 
 **The shelf under Auto.** The shelf probe's trial: 65–71 ms (A) and 65–66 ms (B), on the mesh (loaded rounds, a guide).
 `auto.cjs`: run 2 (kept) 23 of 97 by rays, the shelf on the mesh at 66 ms. Run 1 said 96 of 97, but the shelf was not

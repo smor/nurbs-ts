@@ -294,8 +294,10 @@ torus's crossings, which change nothing, as the membership is read between cross
 skipped (`RAY_SEGMENT_MARGIN`). So is one whose box the ray's path does not meet (#650 slice 7f): its heights
 grown by `RAY_SEGMENT_MARGIN` of the size give a range of the ray's parameter, over which the ray's squared distance from
 the axis (a parabola) must reach the box's squared radii, grown by twice that of the size squared; a hundred times the
-most a crossing may lie off its point, so a segment refused this way would have given no crossing, and every picture is
-the same, byte for byte (the shelf's 73 pots: about 29 segments solved on a ray that meets a pot, now 4 or 5). Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
+most a crossing may lie off its point, so a segment refused this way would have given no crossing. Measured on the shelf
+of 73 pots (own and generic programs), the vase and the TV support (own and faster programs): depth, normal, leaf and
+shaded pictures the same byte for byte as without the test. On the shelf, about 29 segments were solved on a ray that
+meets a pot, now 4 or 5. Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
 catalogue's revolutions (cylinder, cone, rounded cone, ogive, sphere and its caps, zones and sectors, spheroid, capsule,
 paraboloid, lens, torus, tubes, eggs) use it. A lathe of less than a full turn keeps the mesh.
 

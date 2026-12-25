@@ -47,7 +47,7 @@ landed: a revolution's segment is solved only where the ray meets its box (c966c
 condition in 1d1cfa36 so that programs compile as fast as 7e's). The shelf's pictures are the same byte for byte on both
 programs; its frame at the drag's ratio went from 15.3-17.4 ms to 13.0-13.1 (own program) and from 90.8 to 64.7
 (generic). Levers A to C and F were measured and left out. But Auto's estimate of the shelf stays about 66 ms (the probe
-and `auto.cjs`), so 23 of 97 by rays, as at 7e: most of the estimate is not the pots' rays. No drag is slower.
+and `auto.cjs`), so 23 of 97 by rays, as at 7e: most of the estimate is not the pots' rays. Whether a drag is slower is not settled: the TV support's and the vase's GPU times read higher in the drags and are measured again.
 
 ## Phase 7f planned (2026-12-24)
 

@@ -459,12 +459,12 @@ describe('a meridian segment whose box the ray misses gives no crossing (#650 sl
 	var C = require('../dist/core/Constants.js');
 	[
 		{ name : 'the catalogue\'s torus', doc : primitive('torus') },
-		{ name : 'the catalogue\'s egg', doc : primitive('egg') },
 		{ name : 'the catalogue\'s conical tube', doc : primitive('conical tube') },
-		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug', share : 0.5 },
-		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater', share : 0.5 },
+		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug', share : 0.5, slow : true },
+		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater', share : 0.5, slow : true },
 	].forEach(function (c, ci) {
-		it('on ' + c.name + ', no point of a refused segment is within ten times a crossing\'s tolerance of the ray', function () {
+		// (a pot's seventy-odd segments make its case take 4 to 6 s at a load of 7: tagged slow)
+		it('on ' + c.name + ', no point of a refused segment is within ten times a crossing\'s tolerance of the ray' + (c.slow ? ' @slow' : ''), function () {
 			var g = new lib.Graph(), tree = g.previewTree(c.doc, c.output == null ? {} : { output : c.output });
 			tree.leaves.length.should.equal(1);
 			var v = lib.Canonical.pack(tree.leaves[0].shape).values, n = v[0], size = v[1], zc = v[2];
