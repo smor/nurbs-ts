@@ -279,17 +279,17 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 			{ id : 'band', kind : 'band', values : { color : '#c9a227', from : 0.1, to : 0.2 }, faces : names },
 			{ id : 'vine', kind : 'motif', values : { motif : 'vine', color : '#2e5e1e', from : 0.4, to : 0.7, count : 6 }, faces : names } ], box : plan.bounds };
 	};
-	var KRATER = { file : 'editor/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' };
+	var KRATER = { file : 'test/fixtures/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' };
 	var GENERIC_PARTS = [
 		{ name : 'the wall bracket (boxes, cylinders)', file : BRACKET },
 		{ name : 'the batten bracket at rw2 (a prism, cylinders, cones)', file : HOLES, output : 'rw2' },
-		{ name : 'the sketched plate (an extrusion)', file : 'editor/samples/sketched-plate.graph.json' },
+		{ name : 'the sketched plate (an extrusion)', file : 'test/fixtures/samples/sketched-plate.graph.json' },
 		{ name : 'the catalogue\'s rounded polygon prism (a prism)', doc : primitive('rounded polygon prism') },
 		{ name : 'the catalogue\'s snub cube (a polyhedron)', doc : primitive('snubCube') },
 		{ name : 'the pottery\'s krater (a revolution)', file : KRATER.file, output : KRATER.output },
 		{ name : 'the catalogue\'s egg (a revolution of rational arcs)', doc : primitive('egg') },
 		{ name : 'a pipe bent through four points (a tube)', doc : { version : 1, features : { p : { type : 'pipe', through : [[0, 0, 0], [20, 0, 10], [30, 15, 30], [10, 30, 40]], radius : 5 } }, output : 'p' } },
-		{ name : 'the TV support', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'support' },
+		{ name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' },
 		{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
 		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
 		{ name : 'the pottery\'s krater dressed in looks', file : KRATER.file, output : KRATER.output, dressed : true },
@@ -338,9 +338,40 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		r.same.should.be.true('the same picture, byte for byte');
 	});
 
+	// another tree given and the first given again in the same turn: the generic program on screen for the first is not let
+	// go with the other tree's plan, which shared it
+	it('a view made with the generic program, given another tree and the first again in one turn, still draws the first by it, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericBackInTurn(' + JSON.stringify(genericRawOf(egg, 'turn ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'turn ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket and the egg again in one turn: ' + JSON.stringify(r));
+		r.drawn.should.be.true();
+		r.generic.should.be.true('drawn by the generic program');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
+	// a tree whose program did not compile, given while the generic program's plan of another tree is pending: the generic
+	// program, kept for the next part, is not released with that plan (it would be compiled again, and draw nothing meanwhile)
+	it('a view made with the generic program, given a tree whose program failed while its plan of another tree is pending, keeps the generic program, with no compile @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var broken = rawOf(bracket);
+		broken.key = 'broken pending ' + Date.now();
+		broken.glsl = broken.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		var r = await page.value('window.rays.genericFailedPending(' + JSON.stringify(genericRawOf(egg, 'failed ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'failed ' + Date.now())) + ',' + JSON.stringify(broken) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket, the broken plan and the egg again in one turn, then the bracket: ' + JSON.stringify(r));
+		r.brokenDrawn.should.be.false('the broken plan is not drawn');
+		r.failed.should.be.true('and its failure is said');
+		r.drawn.should.be.true();
+		r.generic.should.be.true('the bracket then drawn by the generic program');
+		r.compiledGeneric.should.equal(0, 'the generic program not compiled again');
+	});
+
 	// the volume by rays: the generic program's volume program (drawn while it draws the part) measures the part's own
 	// volume program's number, to the last bit
-	[ { name : 'the TV support', file : 'editor/samples/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
+	[ { name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
 		it('on ' + part.name + ', the volume by the generic program\'s rays is the part\'s own program\'s, to the last bit @slow', async function () {
 			await withGeneric();
 			var plan = lib.RayPlans.plan(new lib.Graph().previewTree(partDoc(part), { output : part.output }), { maxVectors : vectors - OWN });
@@ -384,18 +415,27 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
 		// (how long the drag waits for the egg's own program: its compile on SwiftShader, well within)
 		var DRAG_WAIT_MS = 240000;
-		var u = await page.value('window.rays.genericDrag(' + JSON.stringify(genericRawOf(egg, 'drag ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ',' + DRAG_WAIT_MS + ')');
+		// (the egg dressed, its programs' keys carrying their looks; during the drag, the bracket, and back to the egg)
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.genericDrag(' + JSON.stringify(genericRawOf(egg, 'drag ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ',' + DRAG_WAIT_MS + ',' + JSON.stringify(genericRawOf(bracket, 'drag ' + Date.now())) + ')');
 		console.log('      the egg during a drag: generic first ' + u.genericFirst + ', its own program in ' + u.waited.toFixed(0) + ' ms (' + u.own + '), shaders ' + u.compiled);
 		u.drawn.should.be.true();
 		u.genericFirst.should.be.true('the first picture is the generic program\'s');
 		u.own.should.be.true('the part\'s own program swapped in while the drag goes on');
 		u.compiled.should.be.above(0);
 		differing(u.first, u.then).n.should.equal(0, 'the same shaded bytes');
+		console.log('      the bracket then the egg again: ' + JSON.stringify(u.returned));
+		console.log('      its volume during the drag ' + u.dragVolume + ' (volume programs compiled ' + u.dragVolumes + '), at rest ' + u.restVolume + ' (' + u.restVolumes + ')');
+		// back to the egg before its faster program was compiled: drawn by its first program put aside, with no compile,
+		// and its faster program still asked once the drag has ended
+		u.returned.otherGeneric.should.be.true('the bracket drawn by the generic program');
+		u.returned.compiled.should.equal(0, 'no shader handed to WebGL for the egg the second time');
+		u.returned.generic.should.be.false('the egg drawn again by its first program');
+		u.returned.keeping.should.be.false('which is not the one kept yet');
 		u.kept.should.be.true('its faster program kept once the drag has ended');
 		// the volume asked during the drag: measured by the generic program's volume program, already compiled, not by a
 		// volume program compiled then (a program's first draw holds the GPU process's main thread, which the picture on
 		// screen waits for too); at rest by its own, compiled then, with the same number to the last bit
-		console.log('      its volume during the drag ' + u.dragVolume + ' (volume programs compiled ' + u.dragVolumes + '), at rest ' + u.restVolume + ' (' + u.restVolumes + ')');
 		u.dragVolume.should.be.a.Number().and.above(0);
 		u.dragVolumes.should.equal(0, 'no volume program compiled for a volume asked during the drag');
 		u.restVolumes.should.equal(1, 'its own volume program compiled at rest');
@@ -418,6 +458,18 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)
 	var FRAMES = 5, FRAME_RATIO = 2;
+	// An SVG motif read after the part's first picture is painted in the motifs' atlas with no new layout (its version the
+	// same): the next render draws it, though nothing else changed since that picture (a view on the page, whose SVG reads
+	// the spec holds; in a worker, the same view reads them through the page)
+	it('a view draws the picture again at the next render once an SVG motif read late is painted, and not before @slow', async function () {
+		var box = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('box')), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.motifLate(' + JSON.stringify(rawOf(box)) + ',' + JSON.stringify(boxCamera(box.bounds)) + ',' + JSON.stringify('M 10 90 L 50 10 L 90 90 Z') + ',' + W + ',' + H + ')');
+		console.log('      a render before the motif is read: ' + u.idle + ' pictures; once it is painted: ' + u.read);
+		u.drawn.should.be.true();
+		u.idle.should.equal(0, 'no picture drawn again before the motif is read');
+		u.read.should.equal(1, 'one picture once it is painted in the atlas');
+	});
+
 	it('times the latest plan\'s picture offscreen to the GPU\'s fence: positive, growing with its pixels, none with no plan @slow', async function () {
 		(await page.value('window.rays.frameTimeUnplanned()')).should.equal('superseded', 'no program: no frame, to be asked again');
 		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });

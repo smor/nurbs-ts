@@ -46,8 +46,8 @@ export interface RayViewPair extends WorkerRayView {
  * canvas is on screen first; the second is kept hidden (`display: none`) until the workers change roles. The caller shows
  * and hides the view through `display`, which the pair keeps across a change of roles. The first worker compiles the
  * generic program (`options.generic`) at once, the second once the first has. Wait for `ready`: false when the first
- * worker could not make its view (the caller then draws another way); where only the second could not, the first draws
- * alone and the second canvas is removed.
+ * worker could not make its view or broke while the second started (the caller then draws another way); where only the
+ * second could not, or broke while starting, the first draws alone and the second canvas is removed.
  *
  * @param canvases the two canvases, not drawn on before, laid one over the other
  * @param options as `createRayView`'s; `changed` is called on the page
@@ -89,6 +89,9 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     // shows it once the back has drawn it (a drag back to a tree, drawn by its own program rather than the generic one)
     let routing : string | null = null;
     const waiters : Array<{ key : string, resolve : ( ok : boolean ) => void }> = [];
+    // the tree whose own program the back could not compile: the front keeps the generic program for it, and a later wait
+    // for its change of roles ends at once (cleared once that tree is given to the back again)
+    let refused : string | null = null;
     const settle = ( key : string | null, ok : boolean ) => {
         for (let i = waiters.length - 1; i >= 0; i--) {
             const w = waiters[i];
@@ -96,13 +99,16 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         }
     };
     // a promise of the key's own program on screen by a change of roles (false once another part is given)
-    // (at once false where no change of roles can come: a worker broken, the pair disposed, a context lost)
-    const flippedTo = ( key : string ) : Promise<boolean> => broken || disposed || lost[0] || lost[1] ? Promise.resolve( false ) : new Promise( resolve => { waiters.push( { key, resolve } ); } );
+    // (at once false where no change of roles can come: a worker broken, the pair disposed, the front's context lost, the
+    // back's compile refused. The back's context lost alone: waited for, the change of roles comes once it is back)
+    const flippedTo = ( key : string ) : Promise<boolean> => broken || disposed || lost[f] || refused == key ? Promise.resolve( false ) : new Promise( resolve => { waiters.push( { key, resolve } ); } );
     // (by index, 0 or 1, without an index that might be past the end)
     const viewAt = ( i : number ) => i == 0 ? views[0] : views[1], canvasAt = ( i : number ) => i == 0 ? canvases[0] : canvases[1];
     const front = () => viewAt( f ), back = () => viewAt( 1 - f );
     const latestKey = () => latestData?.key ?? null;
     let broken = false, disposed = false, single = false;
+    // the tree whose change of roles the GPU gave no answer for (`flip`): asked again once the input has rested
+    let unanswered : string | null = null;
     // each worker's context lost now (the pair is lost while either is)
     const lost = [false, false];
     let onLost = () => {}, onRestored = () => {}, onBrokenNow : ( reason : string ) => void = () => {};
@@ -129,23 +135,30 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         nb.render();
         // (shown once it has drawn the last plan given to it: a plan given while it drew is waited for too, a few times at
         // most, so that a drag faster than its pictures still swaps; the front, given nothing meanwhile, is never newer)
+        // (`seen`: the GPU said it had finished the last picture asked of the incoming view, `settled`. A change of roles
+        // never comes before that answer: one not given, past FENCE_WAIT_MS or with a context lost, drops the change at
+        // once, and it is asked again only once the input has rested (`unanswered`): the front, which takes the values
+        // again, is held at most one fence's wait for it)
+        let seen = false;
         for (let round = 0; round < FLIP_ROUNDS; round++) {
             const given = incomingGiven;
-            await nb.settled();
-            if (seq != flipSeq || stopped()) break;
+            seen = (await nb.settled()) != null;
+            if (seq != flipSeq || stopped() || !seen) break;
             if (given != incomingGiven) continue;
             await new Promise<void>( resolve => { requestAnimationFrame( () => { resolve(); } ); } );
             if (given == incomingGiven) break;
         }
         const latest = seq == flipSeq;
         if (latest) { incoming = null; incomingKey = null; }
-        if (!latest || stopped() || f != from || latestKey() != key) {
+        if (!latest || !seen || stopped() || f != from || latestKey() != key) {
+            if (latest && !seen) { unanswered = key; stirred = performance.now(); }
             // (dropped: the back stays the back, and holds the program it drew where nothing stopped)
             if (latest && !stopped() && f == from) { nb.role( "back" ); ownKey[1 - from] = key; schedule(); }
             // (the front, given none of the values of this tree meanwhile, takes the latest at once)
             if (latest && !disposed && !broken && f == from && latestData.key == key) { was.update( latestData ); was.render(); }
             return;
         }
+        unanswered = null;
         f = 1 - from;
         was.role( "back" );
         const on = canvasAt( f ), off = canvasAt( from );
@@ -161,6 +174,7 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     // the back worker given a tree to compile: the program it held is let go
     const assign = ( key : string, role : RayRole, data : RayData ) => {
         const b = back();
+        if (refused == key) refused = null;
         if (ownKey[1 - f] != key) ownKey[1 - f] = null;
         backKey = key;
         b.role( role );
@@ -185,6 +199,8 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         if ((frontHas && fr.keeping()) || backKey == key) return;
         const aside = ownKey[1 - f] == key, urgent = genericOk[f] !== true || data.code == null || shade == "curvature";
         const rested = !movingNow && performance.now() - stirred >= PAIR_IDLE_MS;
+        // (a change of roles to this tree the GPU gave no answer for: asked again once the input has rested)
+        if (unanswered == key && !rested) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
         let role : RayRole = "back";
         if (!aside && !urgent && !rested) {
             // (a front that shows this tree's own first program already waits for the rest; one that draws it by the generic
@@ -198,7 +214,11 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
             if (backKey == key && b === back()) backKey = null;
             if (b !== back() || latestKey() != key) return;
             if (ok) { void flip( key ); return; }
-            // (its own program did not compile: the front keeps the generic program, which is then the one kept)
+            // (the back's context lost meanwhile: the wait goes on until it is back, `lose`)
+            if (lost[1 - f]) return;
+            // (its own program did not compile: the front keeps the generic program, which is then the one kept, and a later
+            // wait for this tree ends at once)
+            if (b.failure() != null) refused = key;
             settle( key, false );
         } );
     };
@@ -206,9 +226,13 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
 
     let resolveReady : ( ok : boolean ) => void = () => {};
     const ready = new Promise<boolean>( resolve => { resolveReady = resolve; } );
+    // (whether the pair has started, `ready`; the second worker broken before: the first draws alone)
+    let started = false, secondBroke = false;
     void Promise.all( [views[0].ready, views[1].ready] ).then( ( [a, b] ) => {
-        if (!a) { resolveReady( false ); return; }
-        if (!b) {
+        started = true;
+        // (the first worker broken while the second was starting: no view to draw)
+        if (!a || broken || disposed) { resolveReady( false ); return; }
+        if (!b || secondBroke) {
             // the second worker could not draw: the first draws alone, as a view alone does, and its canvas goes
             single = true;
             views[1].dispose();
@@ -226,16 +250,63 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         } ).then( ok => { genericOk[1] = ok; } );
         resolveReady( true );
     } );
+    // whether the caller was told the view is lost (`onLost`): only once the front worker's context is lost. The back's alone
+    // (its canvas hidden) leaves the front drawing, and ends no wait: no change of roles until it is back, its programs then
+    // forgotten, once the input has rested
+    let lostTold = false;
+    // each worker's context given back and waiting for the rest to be taken in (`lost` holds meanwhile)
+    const restoring = [false, false];
+    // the back's context back, taken in once the input has rested: forgetting its programs compiles its generic program
+    // again, whose first draw holds the GPU's process, and so the front's pictures, while it lasts
+    const takeBack = ( i : number ) => {
+        if (disposed || !restoring[i]) return;
+        if (!lostTold && (movingNow || performance.now() - stirred < PAIR_IDLE_MS)) { setTimeout( () => { takeBack( i ); }, PAIR_POLL_MS ); return; }
+        restoring[i] = false;
+        lost[i] = false;
+        if (lostTold) {
+            if (!lost[0] && !lost[1]) { lostTold = false; onRestored(); }
+            return;
+        }
+        // (what it held was in the context it lost: it compiles anew, as the pair schedules)
+        ownKey[i] = null;
+        backKey = null;
+        viewAt( i ).forget();
+        viewAt( i ).role( "back" );
+        schedule();
+    };
     views.forEach( ( v, i ) => {
         v.onContext( () => {
-            const was = lost[0] || lost[1];
+            if (single && i == 1) return;
             lost[i] = true;
-            if (!was) { settle( null, false ); onLost(); }
+            restoring[i] = false;
+            if (i == f) {
+                settle( null, false );
+                if (!lostTold) { lostTold = true; onLost(); }
+                return;
+            }
+            backKey = null;
+            // (a tree routed to the back, which the front drew nothing of: drawn by the front now, and the waits for it
+            // answered by the front's picture; one the front cannot draw waits for the back to come back)
+            if (routing != null && latestData != null) {
+                const key = routing;
+                routing = null;
+                const fr = front();
+                fr.update( latestData );
+                fr.render();
+                void fr.drawn().then( ok => { if (ok && latestKey() == key && fr === front()) settle( key, true ); } );
+            }
         }, () => {
-            lost[i] = false;
-            if (!lost[0] && !lost[1]) onRestored();
+            if (single && i == 1) return;
+            if (lostTold || i == f) {
+                lost[i] = false;
+                if (lostTold && !lost[0] && !lost[1]) { lostTold = false; onRestored(); }
+                return;
+            }
+            restoring[i] = true;
+            takeBack( i );
         } );
         v.onBroken( reason => {
+            if (!started && i == 1) { secondBroke = true; return; }
             if (broken || (single && i == 1)) return;
             broken = true;
             settle( null, false );
@@ -323,10 +394,18 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         image() : DrawImage { throw new Error( "a worker's ray view gives its pictures by `picture`" ); },
         picture( output : RayOutput ) { return front().picture( output ); },
         shading( mode, o ) { shade = mode; both( v => { v.shading( mode, o ); } ); if (!single) schedule(); },
-        volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null> { return front().volume( n, box, island ); },
+        // (during a change of roles, by the incoming view, which alone is given the latest values)
+        volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null> { return (toIncoming() && incoming != null ? incoming : front()).volume( n, box, island ); },
         pick( x, y ) : RayPick | null { return front().pick( x, y ); },
         pickAt( x, y ) { return front().pickAt( x, y ); },
-        forget() { backKey = null; routing = null; ownKey[0] = null; ownKey[1] = null; settle( null, false ); both( v => { v.forget(); } ); },
+        forget() {
+            // (a change of roles under way dropped: the view coming on screen goes back, and holds nothing any more)
+            flipSeq++;
+            if (incoming != null) { incoming.role( "back" ); incoming = null; incomingKey = null; }
+            backKey = null; routing = null; refused = null; ownKey[0] = null; ownKey[1] = null;
+            settle( null, false );
+            both( v => { v.forget(); } );
+        },
         colors( c, b ) { both( v => { v.colors( c, b ); } ); },
         looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) { both( v => { v.looks( looks, box, leafBoxes ); } ); if (!single) schedule(); },
         highlight( leaf, face ) { both( v => { v.highlight( leaf, face ); } ); },

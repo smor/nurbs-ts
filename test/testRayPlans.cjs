@@ -585,13 +585,13 @@ describe('a leaf the rays skip has nothing to give them (#650, slice 7b)', funct
 describe('the generic program reads each plan\'s tree from its texture (#650, slice 7c)', function () {
 	var KINDS = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5, revolution : 6, tube : 7 };
 	var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
-	var TV = 'editor/samples/support-tv-vivatech.graph.json';
+	var TV = 'test/fixtures/samples/rays/support-tv-vivatech.graph.json';
 	var CASES = [
 		{ name : 'the wall bracket', file : BRACKET }, { name : 'the batten bracket at rw2', file : HOLES, output : 'rw2' },
 		{ name : 'the TV stand\'s assemblage', file : TV, output : 'assemblage' }, { name : 'the TV stand\'s façade', file : TV, output : 'facade' },
 		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
 		{ name : 'six windows, one-by-one-6', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
-		{ name : 'the sketched plate', file : 'editor/samples/sketched-plate.graph.json' }, { name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
+		{ name : 'the sketched plate', file : 'test/fixtures/samples/sketched-plate.graph.json' }, { name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
 	];
 	// the shader's reading of a texture of texels (generic data), and of its header (rayGeneric)
 	var texel = function (data, i) { return [ data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3] ]; };

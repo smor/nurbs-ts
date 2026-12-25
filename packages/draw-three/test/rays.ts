@@ -4,6 +4,8 @@
 // since #650 slice 7b) and the page reads their pictures and picks through it.
 import { createPreview, createRayView, createWorkerRayView } from "../src/index.js";
 import type { DrawImage, DrawLook, Preview, PreviewCamera, PreviewOutput, RayOutput, RayRole, RayView, RayViewOptions, WorkerRayView } from "../src/index.js";
+import { pageSvgHost } from "../src/SvgMotifs.js";
+import type { SvgHost } from "../src/SvgMotifs.js";
 
 // the worker's source (rayWorker.ts), bundled by the spec (pages.bundle's `workers`)
 declare const RAY_WORKER_SOURCE : string;
@@ -96,6 +98,8 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
 };
 // how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
 const HELD_COMPILE_MS = 3000;
+// how long `genericFailedPending` holds the other tree's own program at most, in ms (let go once its picture is read)
+const FAILED_HOLD_MS = 60000;
 // how soon `returnedUpgrade` gives the first plan again, in ms (well inside the other's held compile)
 const RETURN_AFTER_MS = 200;
 // how long `updateNow` (with its picture) and `superseded` hold the new plan's compile, in ms: the stand-in GPU would finish
@@ -397,10 +401,19 @@ const base64 = ( data : Uint8Array ) => {
     // on the generic view alone (`whole`), during a drag (`moving`): a new tree drawn by the generic program, then whether
     // the part's own program took its place while the drag goes on (waited for up to `ms`), how many ray shaders were handed
     // to WebGL for it, and both pictures' shaded bytes; the drag then ends, and whether the program kept follows
-    async genericDrag( raw : RawRays, c : PreviewCamera, ms : number ) {
+    // (`other`: then, still during the drag, another tree, drawn by the generic program, and back to this one, drawn again by
+    // its first program put aside, before its faster one was compiled)
+    async genericDrag( plain : RawRays, c : PreviewCamera, ms : number, other : RawRays | null = null ) {
         const v = gview!;
         v.role( "whole" );
         v.camera( c );
+        // (dressed: a material on every face, so that its programs' keys carry their looks' features. Its faces renamed, so
+        // that the part drawn before, which has none of them, is not made again with these looks: its program, alive in
+        // three's cache, would then be this part's, with no compile; and given before the plan, so that a worker, which
+        // takes them in a message of their own, gets both before it draws)
+        const raw = { ...plain, faces : plain.faces.map( l => l.map( n => n == "" ? n : n + " (dressed)" ) ) };
+        const names = raw.faces.flat().filter( n => n != "" );
+        v.looks( [{ id : "glaze", kind : "material", values : { color : "#1d4e5f", roughness : 0.3, metalness : 0, clearcoat : 0, grain : 0 }, faces : names }], raw.bounds ?? null );
         v.moving( true );
         const before = (await probe( ["rayTrace"], v )).sources.length;
         // (held, so that the first picture is read before the part's own program can take its place)
@@ -420,12 +433,59 @@ const base64 = ( data : Uint8Array ) => {
         const volumesBefore = await volumes();
         const dragVolume = (await v.volume( 64 ))?.volume ?? null;
         const dragVolumes = (await volumes()) - volumesBefore;
+        let returned : { otherGeneric : boolean, compiled : number, generic : boolean, keeping : boolean } | null = null;
+        if (other != null) {
+            // (the other tree's own program, compiled at once after its first picture, held: it is drawn by the generic program)
+            holdFor( HELD_COMPILE_MS, v );
+            v.update( dataOf( other ) );
+            await v.drawn();
+            const otherGeneric = v.programs().generic === true;
+            const sources = (await probe( ["rayTrace"], v )).sources.length;
+            v.update( dataOf( raw ) );
+            await v.drawn();
+            returned = { otherGeneric, compiled : (await probe( ["rayTrace"], v )).sources.slice( sources ).filter( x => x[0] === true ).length, generic : v.programs().generic === true, keeping : v.keeping() };
+        }
         // (the drag ends: its faster program follows after the rest, waited for, so that nothing compiles past this step)
         v.moving( false );
         const kept = await v.kept();
         const restVolume = (await v.volume( 64 ))?.volume ?? null;
         const restVolumes = (await volumes()) - volumesBefore - dragVolumes;
-        return { drawn, genericFirst, own, waited, compiled, first, then, kept, dragVolume, dragVolumes, restVolume, restVolumes };
+        v.looks( [], null );
+        return { drawn, genericFirst, own, waited, compiled, first, then, kept, dragVolume, dragVolumes, restVolume, restVolumes, returned };
+    },
+    // a view on the page whose SVG motif is read only after the part's first picture (its reads held): the pictures drawn
+    // on the canvas for a render asked with nothing changed before the motif is read, then for one asked once it is read
+    // and painted in the atlas (with no new layout: the atlas's version is the same)
+    async motifLate( raw : RawRays, c : PreviewCamera, svg : string, width : number, height : number ) {
+        const page = pageSvgHost()!;
+        let release = () => {}, wasRead = () => {};
+        const held = new Promise<void>( resolve => { release = resolve; } ), readDone = new Promise<void>( resolve => { wasRead = resolve; } );
+        const svgHost : SvgHost = { canvas : ( w, h ) => page.canvas( w, h ), read : async d => { await held; const img = await page.read( d ); wasRead(); return img; } };
+        const canvas = canvasOf( width, height );
+        const v = createRayView( canvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false, svgHost } );
+        v.size( width, height );
+        v.camera( c );
+        const names = raw.faces.flat().filter( n => n != "" );
+        v.looks( [{ id : "m", kind : "motif", values : { motif : "svg", svg, color : "#7a3520", from : 0.2, to : 0.8, count : 4 }, faces : names }], raw.bounds ?? null );
+        v.update( dataOf( raw ) );
+        const drawn = await v.drawn();
+        await v.settled();
+        let at = pictures;
+        v.render();
+        await v.settled();
+        const idle = pictures - at;
+        // (waited for here, not by the view's `motifs`: a call to the view marks its canvas stale itself; the atlas paints the
+        // motif as the read resolves)
+        release();
+        await readDone;
+        await new Promise( r => setTimeout( r, 50 ) );
+        at = pictures;
+        v.render();
+        await v.settled();
+        const read = pictures - at;
+        v.dispose();
+        canvas.remove();
+        return { drawn, idle, read };
     },
     // on the generic view alone (`whole`): a new tree drawn (its picture drawn as its program is swapped in), then a render
     // asked with nothing changed, then another after a camera change: the whole pictures drawn on the canvas for each
@@ -475,6 +535,53 @@ const base64 = ( data : Uint8Array ) => {
         const generic = v.programs().generic === true, keeping = v.keeping();
         const again = base64( (await pictureOf( v, "shaded" )).data );
         return { kept, other, otherGeneric, drawn, compiled, generic, keeping, same : again == before };
+    },
+    // a plan drawn by the generic program, then, in one turn, another tree (drawn by the generic program too, at the next
+    // turn) and the first again: whether it is drawn, by which program, and its picture before and after
+    async genericBackInTurn( a : RawRays, b : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        // (the part's own program, compiled at once after its first picture, held: the generic program stays on screen)
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        const before = base64( (await pictureOf( v, "shaded" )).data );
+        v.update( dataOf( b ) );
+        v.update( dataOf( a ) );
+        const drawn = await v.drawn();
+        await v.settled();
+        const generic = v.programs().generic === true;
+        const after = base64( (await pictureOf( v, "shaded" )).data );
+        return { drawn, generic, same : after == before };
+    },
+    // a plan whose program does not compile (`broken`, with no tree for the generic program), then a plan drawn by the
+    // generic program; then, in one turn, another tree (whose generic plan is pending), the broken plan, and the first again;
+    // then the other tree again, drawn by the generic program: whether it is, and the generic program's shaders handed to
+    // WebGL since the turn
+    async genericFailedPending( a : RawRays, b : RawRays, broken : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        v.update( dataOf( broken ) );
+        const brokenDrawn = await v.drawn(), failure = v.failure();
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        const sources = (await probe( ["rayGeneric"], v )).sources.length;
+        v.update( dataOf( b ) );
+        v.update( dataOf( broken ) );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        // (the other tree's own program, compiled at once after its first picture, held until it is read: drawn by the generic
+        // program, whose first picture of a part takes seconds on the stand-in GPU)
+        holdFor( FAILED_HOLD_MS, v );
+        v.update( dataOf( b ) );
+        const drawn = await v.drawn();
+        const programs = v.programs(), generic = programs.generic === true;
+        const compiledGeneric = (await probe( ["rayGeneric"], v )).sources.slice( sources ).filter( x => x[0] === true ).length;
+        holdFor( 1, v );
+        return { brokenDrawn, failed : failure != null, drawn, generic, compiledGeneric, programs };
     },
     // a plan's volume by rays, n by n, on the generic view in `role`
     async genericVolume( raw : RawRays, role : RayRole, n : number, box? : { min : [number, number, number], max : [number, number, number] }, island? : number ) {
