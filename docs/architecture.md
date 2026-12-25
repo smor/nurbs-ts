@@ -680,53 +680,69 @@ engine copies into its reply) into the shelf's plan before the reply leaves: eac
 layout, one tree and its plan, the numbers transferred, the programs only for a key the page does not hold (`have`). The
 trees stay in the worker, and the page plans no shelf, at a result or at Auto's trial (testEditorAuto counts the page's
 `RayPlans.plan` calls: none). The worker keeps each piece's boxes and its leaves' packing by the piece's key
-(`RayPlanOptions.pack`, three quarters of a plan's time), and the last plan when no piece changed; its plan equals a plan
-composed afresh number for number (testEditorRays, on the 73 pots too). A round of Auto's trial asks the same document
-again, so it asks as a trial (`ShelfPlanAsk.trial`): the worker then reuses no plan and boxes and packs again the piece
-with the most leaves, the work of a value that changes it (a spec counts the plans composed: one per request, trials
-included), and each probe is told to the page as a drag's value is, the View menu rendered again. The document goes as
-a change of its text (`editor/docText.ts`): the page finds where the request's text (the editor's `JSON.stringify` of
-the document) parts from the text it sent last, and sends only that span; the worker keeps the last text and its
-document, with where each node lies in the text, and parses again only the nodes the span touches (any other change is
-parsed whole, and a worker that does not hold the base text refuses it, so the page sends the whole text). The change is
-found in the text, never in the objects, because the editor changes some documents in place (`G().nodes[id] = …`): a
-spec edits a document in place, replaces, adds and removes nodes, and holds the worker's document to the page's text
-character for character. In Node on the pottery, finding the change takes 0.12 ms and applying it 0.39 ms, against
-7.4 ms to clone the document. A value of the same tree is written into the texture each program reads (the part's own
-and the generic program's), in place, and only its changed texels are handed WebGL, as update ranges cut at the
-texture's rows; a texture not uploaded yet, a plan of another layout, or any texture after a lost context is restored,
-goes whole (testRayShelfDraw counts the texels handed WebGL, on the page and in the worker: 132 of 1,024 for the cup
-made 0.5 mm taller, and its pictures are those of a texture made anew, byte for byte, also for a plan of fewer numbers
-written into a texture of the same height). The View menu and the Rays note read what they show from a small status
+(`RayPlanOptions.pack`, three quarters of a plan's time), and the last plan when no piece changed; its plan equals a
+plan composed afresh number for number (testEditorRays, on the 73 pots too). A round of Auto's trial asks the same
+document again, and pays what a value that changes one piece pays (a review's finding): it asks as a trial
+(`ShelfPlanAsk.trial`), so the worker parses the document's largest node again, the engine solves one sketch again, its
+cached solve not looked up (the preview request's `afresh`: the sketch of the most entities and constraints, solved with
+its drawing's last diagnosis as a value's would be, the cache left as it was; testEnginePreview counts the solves: one),
+the worker reuses no plan and boxes and packs again the piece with the most leaves (a spec counts the plans composed:
+one per request, trials included), and the plan names that piece's numbers to upload again (`RayData.reupload`: its
+leaves' rows, numbers and culling boxes and its islands' boxes, `pieceSpans`). The page shows that plan as a value's is
+(presented, its numbers written and the piece's uploaded, the pieces dressed, their volumes asked) and times the round
+from its ask to the GPU's end of the picture on the canvas, as a drag's value is timed, with no frame drawn offscreen
+(testEditorAuto: each round presented, dressed and timed to the canvas, the same plan number for number). The same
+document, so the same picture. A single part's trial is 7c's: its tree asked and planned on the page, then its frame
+timed offscreen at the drag's ratio. Each probe is told to the page as a drag's value is. The document goes as a change
+of its text (`editor/docText.ts`): the page finds where the request's text (the editor's `JSON.stringify` of the
+document) parts from the text it sent last, and sends only that span; the worker keeps the last text and its document,
+with where each node lies in the text, and parses again only the nodes the span touches (any other change is parsed
+whole, and a worker that does not hold the base text refuses it, so the page sends the whole text). The change is found
+in the text, never in the objects, because the editor changes some documents in place (`G().nodes[id] = …`): a spec
+edits a document in place, replaces, adds and removes nodes, and holds the worker's document to the page's text
+character for character. In Node on the pottery, finding the change takes 0.12 ms and applying it 0.39 ms, against 7.4
+ms to clone the document. A value of the same tree is written into the texture each program reads (the part's own and
+the generic program's), in place, and only its changed texels are handed WebGL, as update ranges cut at the texture's
+rows; a texture not uploaded yet, a plan of another layout, or any texture after a lost context is restored, goes whole
+(testRayShelfDraw counts the texels handed WebGL, on the page and in the worker: 132 of 1,024 for the cup made 0.5 mm
+taller, and its pictures are those of a texture made anew, byte for byte, also for a plan of fewer numbers written into
+a texture of the same height). The View menu and the Rays note read what they show from a small status
 (`editor/viewStatus.ts`) that changes only when their words do: the rays' feed tells the page after each timed value, a
 trial's probe or a drag's value, and the editor used to render again whole at each (16 ms on the pottery's page),
 holding the page while the next value's tree and the frame's fence waited (testEditorAuto: 15 tells over a trial and a
-drag, 2 renders of the menu). Auto's timed frame and a drag's pictures poll the GPU's fence alike, as 7c does, so that
-a trial costs what a value costs. (Seeing the fence sooner was tried four ways and dropped, measured 2026-12-24: polling
-every millisecond, waiting out a frame's expected time first, and five polls a millisecond apart around its expected
-end, from 4 ms or from 6 ms; each made a single part's drag slower, the vine's or the TV support's by 0.5 to 1.5 ms,
-with its frames longer on the GPU's own clock: polls while the GPU draws slow it.)
+drag, 2 renders of the menu; testEditorView renders `editor/liveViewMenu.tsx` with React in Chrome: 15 tells, two
+changes of the words, the menu rendered three times). Auto's timed pictures and a drag's poll the GPU's fence alike, as
+7c does. (Seeing the fence sooner was tried four ways and dropped, measured 2026-12-24: polling every millisecond,
+waiting out a frame's expected time first, and five polls a millisecond apart around its expected end, from 4 ms or from
+6 ms; each made a single part's drag slower, the vine's or the TV support's by 0.5 to 1.5 ms, with its frames longer on
+the GPU's own clock: polls while the GPU draws slow it.)
 
-Measured on a recent laptop GPU on 2026-12-24, 3 alternated pairs of the shelf's trial against 7c's tip (each pair
-started at a load under 2 and kept only if no other work rose meanwhile), Auto's estimate of the shelf went from 57 to
-61 ms to 40, 43 and 41 ms, within the 43 ms band. A probe (before the 10 ms margin) went from 40 to 55 ms to 29 to 33 ms
-(a trial's first, 34 to 74): sending the document's change took about 5 ms off the hop to the worker, the page's plan,
-gone, 8 to 11 ms, the menu's render 8 to 10 ms of waiting for the page, and the frame, 17.6 ms of GPU for 73 pots at
-the drag's ratio, is seen 20 to 24 ms after its draw instead of 19 to 31 (the page no longer busy rendering while its
-fence is polled); the worker's own work stayed between 5 and 6 ms. But in `tools/exact-view/auto.cjs`, which opens the
-97 outputs one after another, the shelf took 46 ms (60 with 7c's tip) and stays on the mesh: 23 of 97 by rays, as at 7c.
-An earlier reading of this slice gave the shelf 41 or 42 ms; its trial reused the last plan (each round asked the same
-document) and told the page once after its probes, so it timed neither the plan nor the menu's render that a real value
-paid (a review found it). The drags 7c traced, 3 alternated paced pairs each, are as fast or faster (median high end and
-p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the vine 1.5–2.1 16.8 and 20.5 against 17.0 and 21.9; the
-TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7 first read 0.5 ms slower over 12 pairs (6.0 against 5.5
-ms); timed again beside a byte-identical copy of 7c's build, 12 rounds, it is 5.55 ms for this tip and for 7c, and 6.10
-for the copy. A flywheel run is slow (its high end 6.3 to 7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6
-ms or more in that run, whatever the build: 7c's fence poll then sees the frame a step of its timer later. Each commit
-of the slice, timed in turn, brings no more of these runs than 7c. Limits: the shelf is not under the 35 ms bar, and
-only at the band's edge; the target of 96 of 97 is not met; the messages to the ray workers still carry the whole plan,
-transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a piece's key holds the pieces of
-the last plan, one shelf per view; the worker keeps one document text per view.
+Measured on a recent laptop GPU on 2026-12-25, 3 alternated rounds of the shelf's trial (each round started at a load
+under 2 and kept only if no other work rose meanwhile): Auto's estimate of the shelf is 70, 89 and 74 ms, against 64, 61
+and 58 at 7c's tip and 40, 43 and 44 with this slice's trial before the review's fix. The shelf is further from the band
+than at 7c, and the measure is what changed, not a value: a value of the shelf is drawn at the screen's ratio (a drag on
+the shelf draws no picture of its own, `drawsDrag`), and the trial now times that picture on the canvas, where 7c's
+trial, and this slice's before the fix, timed a frame drawn offscreen at the drag's ratio, half as wide and half as
+high. On the GPU's own clock the offscreen frame of the 73 pots takes 17.6 ms; the canvas's pictures during the trial
+take 22 to 25 ms and 62 to 68 ms in turn, the same with no piece uploaded again (one run of each, so the upload is not
+the cause; why every other picture takes 63 ms was not traced in this pass). In `tools/exact-view/auto.cjs`, which opens
+the 97 outputs one after another, the shelf took 104 ms (67 with 7c's tip, 44 with the trial before the fix) and stays
+on the mesh: 23 of 97 by rays with each of the three builds, the same 23. The work before the picture is this slice's:
+the hop to the worker 0.3 ms or less instead of about 5, the worker's work 5 to 6 ms, the page's plan gone (8 to 11 ms)
+and the menu's render gone (8 to 10 ms of waiting). Two readings of this slice were wrong before: the first reused the
+last plan (each round asked the same document) and told the page once after its probes; the second paid the plan and the
+menu's render but not a value's picture on the canvas, its upload, its dressing, nor the engine's solve of the changed
+piece (each found by a review). The drags 7c traced, 3 alternated paced pairs each, are as fast or faster (median high
+end and p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the vine 1.5–2.1 16.8 and 20.5 against 17.0 and
+21.9; the TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7 first read 0.5 ms slower over 12 pairs (6.0
+against 5.5 ms). Timed again beside a byte-identical copy of 7c's build, 12 rounds: this tip 5.55 ms at the median high
+end and 7.40 at the median p90, 7c 5.55 and 7.15, the copy 6.10 and 7.45. A flywheel run is slow (its high end 6.3 to
+7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6 ms or more in that run, whatever the build: 7c's fence poll
+then sees the frame a step of its timer later. Over every run timed, the slow runs were 10 of 30 for this tip, 7 of 30
+for 7c and 6 of 18 for the copy of 7c; each commit of the slice, timed in turn, brought no more of them than 7c. Limits:
+the shelf is not under the 35 ms bar, nor within its band; the target of 96 of 97 is not met; the messages to the ray
+workers still carry the whole plan, transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by
+a piece's key holds the pieces of the last plan, one shelf per view; the worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

@@ -1,7 +1,7 @@
 // The node editor: a React Flow canvas over a graph document (docs/visual-programming.md). The document is the truth;
 // the canvas's nodes and edges are derived from it, and every edit is written back into it and sent to the worker.
 import { createRoot } from "react-dom/client";
-import { useEffect, useRef, useState, createContext, useContext, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, createContext, useContext, useMemo } from "react";
 import { ReactFlow, ReactFlowProvider, Handle, Position, BaseEdge, EdgeLabelRenderer, getBezierPath, useNodesState, useEdgesState, useReactFlow, useConnection, Background, Controls, MiniMap } from "@xyflow/react";
 import type { Node, Edge, EdgeProps, Connection, NodeProps, FinalConnectionState } from "@xyflow/react";
 import flowCss from "@xyflow/react/dist/style.css";
@@ -34,8 +34,9 @@ import type { GpuPreview } from "./gpuPreview.js";
 import { createLabels } from "./overlay/labels.js";
 import type { Labels } from "./overlay/labels.js";
 import { watchHover } from "./overlay/hover.js";
-import { ViewMenu, shadingOptions } from "./overlay/ViewMenu.js";
+import { shadingOptions } from "./overlay/ViewMenu.js";
 import { ViewStatus, autoStateOf } from "./viewStatus.js";
+import { LiveViewMenu, RaysNote } from "./liveViewMenu.js";
 import { RaysFeed, raysVolumeLine, type RaysMeasure, type RaysView } from "./rays.js";
 import { autoAdapter } from "./auto.js";
 import { AutoView, RAYS_NO_VIEW_MESH } from "./autoView.js";
@@ -693,18 +694,6 @@ function WireEdge( p : EdgeProps<Edge<EdgeData>> ) {
     </>;
 }
 const edgeTypes = { wire : WireEdge };
-
-// the View menu, with the words of how Auto draws now: rendered again when those words change, not the editor
-function LiveViewMenu( { adapters, active, onChoose, status } : { adapters : ReadonlyArray<ViewAdapter>, active : ViewAdapter | null, onChoose : ( id : string ) => void, status : ViewStatus } ) {
-    const words = useSyncExternalStore( status.subscribe, status.get );
-    return <ViewMenu adapters={adapters} active={active} onChoose={onChoose} status={active?.id == "auto" ? words.auto : null} />;
-}
-
-// the note under Rays: why the rays do not draw their own way just now
-function RaysNote( { status } : { status : ViewStatus } ) {
-    const words = useSyncExternalStore( status.subscribe, status.get );
-    return words.note == null ? null : <div className="view-note" role="status">Rays: {words.note}</div>;
-}
 
 // ---------------------------------------------------------------- 3D view
 // One solid (the shown node), or the shelf: every output at once, laid out by editor/shelf.ts, with the row and

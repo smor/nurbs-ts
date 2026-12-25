@@ -10,7 +10,7 @@ import type { SvgHost } from "../src/SvgMotifs.js";
 // the worker's source (rayWorker.ts), bundled by the spec (pages.bundle's `workers`)
 declare const RAY_WORKER_SOURCE : string;
 
-interface RawRays { key : string; glsl : string; fast? : string; code? : Array<number>; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string> }
+interface RawRays { key : string; glsl : string; fast? : string; code? : Array<number>; rows : Array<number>; values : Array<number>; faces : Array<Array<string>>; bounds? : { min : [number, number, number], max : [number, number, number] } | null; texture? : boolean; dataWidth? : number; pieces? : Array<string>; reupload? : Array<[number, number]> }
 interface RawMesh { name : string; meshKey : string; positions : Array<number>; normals : Array<number>; indices : Array<number> }
 
 const host = document.getElementById( "host" )!;
@@ -77,10 +77,12 @@ WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2R
 };
 const dataOf = ( raw : RawRays ) => ( { key : raw.key, glsl : raw.glsl, rows : new Float32Array( raw.rows ), values : new Float32Array( raw.values ), faces : raw.faces, bounds : raw.bounds ?? null,
     ...(raw.texture === true ? { texture : true, dataWidth : raw.dataWidth } : {}), ...(raw.pieces != null ? { pieces : raw.pieces } : {}), ...(raw.fast != null ? { fast : raw.fast } : {}),
-    ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}) } );
+    ...(raw.code != null ? { code : new Float32Array( raw.code ) } : {}), ...(raw.reupload != null ? { reupload : raw.reupload } : {}) } );
 // the generic view's size (`makeGeneric`)
 let gsize : [number, number] = [1, 1];
 let rays : RayView | null = null, exact : Preview | null = null, inWorker = false;
+// the canvas the page's own ray view draws on (`loseAndRestore` takes its context away and back)
+let raysCanvas : HTMLCanvasElement | null = null;
 const workers : Array<Worker> = [];
 // each worker's view's worker (a probe asks the view's own)
 const workerOf = new Map<RayView, Worker>();
@@ -156,7 +158,8 @@ const base64 = ( data : Uint8Array ) => {
     // the two views, `width` by `height` pixels each; how many uniform vectors a fragment shader may take
     async make( width : number, height : number, worker = false ) {
         inWorker = worker;
-        rays = await viewOf( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
+        raysCanvas = canvasOf( width, height );
+        rays = await viewOf( raysCanvas, { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", grid : false } );
         rays.size( width, height );
         exact = createPreview( canvasOf( width, height ), { maxPixelRatio : 1, fov : 35, color : "#8fa7bf", background : "#ffffff", dim : 1 } );
         exact.size( width, height );
@@ -175,6 +178,24 @@ const base64 = ( data : Uint8Array ) => {
         // (the picture drawn and finished, in the worker too, before its texels are read)
         await v.settled();
         return { drawn, generic : v.programs().generic === true, texels : (await probe( [], v )).texels - t0 };
+    },
+    // the ray view's context lost and restored, by WEBGL_lose_context (on the page, or in the view's worker): resolves once
+    // it is restored (#650 slice 7e: a restored context holds no texture, `refreshFloatTextures`)
+    async loseAndRestore() {
+        const v = rays!;
+        if (inWorker) {
+            const w = v as WorkerRayView;
+            await new Promise<void>( back => { w.onContext( () => { w.loseContext( false ); }, () => { back(); } ); w.loseContext( true ); } );
+            return true;
+        }
+        const gl = raysCanvas!.getContext( "webgl2" ), lose = gl?.getExtension( "WEBGL_lose_context" );
+        if (gl == null || lose == null) return false;
+        await new Promise<void>( back => {
+            raysCanvas!.addEventListener( "webglcontextlost", () => { setTimeout( () => { lose.restoreContext(); }, 0 ); }, { once : true } );
+            raysCanvas!.addEventListener( "webglcontextrestored", () => { setTimeout( back, 0 ); }, { once : true } );
+            lose.loseContext();
+        } );
+        return true;
     },
     // takes a ray plan; what it cost, how long the update took and, once its program is on the canvas, how long that took (ms)
     async update( raw : RawRays ) {

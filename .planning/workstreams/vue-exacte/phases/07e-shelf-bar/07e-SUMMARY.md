@@ -4,12 +4,18 @@ Built on `claude/650-shelf-bar`, from 7c's tip (65d7c4e7). Not pushed.
 
 ## The result
 
-The shelf's own trial now comes **within the band**: Auto's estimate fell from 57 to 61 ms (7c) to **40, 43 and 41 ms**
-in three alternated pairs, against the 43 ms band (the bar is 35). But in `tools/exact-view/auto.cjs`, which opens the 97
-outputs one after another, the shelf took **46 ms** and stays on the mesh: **23 of 97** by rays, as at 7c (the shelf at
-60 ms there with 7c's tip). So the target of 96 of 97 is **not met**: the shelf sits on the band's edge, under it alone,
-past it by 3 ms after the 12 documents opened before it. Past the band after both levers below, the GPU frame was not
-started, as asked: it is the owner's question.
+**The shelf is further from the band than at 7c, once its trial pays what a value pays** (the review's B1, fixed
+2026-12-25). Auto's estimate of the shelf is now **70, 89 and 74 ms** in three alternated rounds, against 64, 61 and
+58 ms at 7c's tip and 40, 43 and 44 ms with this slice's trial before the fix (the band ends at 43, the bar is 35). In
+`tools/exact-view/auto.cjs`: **23 of 97** by rays with each build, the same 23; the shelf at 104 ms (7c 67, before the
+fix 44), on the mesh. The target of 96 of 97 is **not met**.
+
+What changed is the measure, not a value. A value of the shelf is drawn at the screen's ratio: a drag on the shelf draws
+no picture of its own (`drawsDrag`), each value is a result shown. 7c's trial, and this slice's before the fix, timed a
+frame drawn offscreen at the drag's ratio (half as wide, half as high: 17.6 ms of GPU for the 73 pots). The trial now
+shows its plan as a value's is and times it to the end of the picture on the canvas; those pictures take 22 to 25 ms
+and 62 to 68 ms of GPU in turn (the same with no piece uploaded again; why every other one takes 63 ms is not traced).
+Slice 7f, making the GPU picture cheaper, is where the shelf's time can come down.
 
 **The levers** (per probe, before the 10 ms margin; probes went from 40 to 55 ms at 7c to 29 to 33 ms, the first probe
 of a trial 34 to 74 ms):
@@ -22,12 +28,13 @@ of a trial 34 to 74 ms):
   is seen 20 to 24 ms after it now, with 7c's poll;
 - the worker's work stayed between 5 and 6 ms: the trees, then one piece boxed and packed again.
 
-**An earlier reading was wrong.** The first report gave the shelf 41 or 42 ms: its trial reused the last plan and told the
-page once, not after each probe; a review found it. Both are fixed: a trial round asks as a trial (`ShelfPlanAsk.trial`),
-the worker reuses no plan and packs the largest piece again, and each probe is told to the page as a drag's value is.
+**Two earlier readings were wrong**, each found by a review. The first (41 or 42 ms): the trial reused the last plan and
+told the page once. The second (40 to 43 ms): the trial paid the plan and the menu's render, but threw its plan away and
+timed an offscreen frame, so it paid neither the plan shown (the post of 0.3 MB to the ray worker, the texels written and
+uploaded, the pieces dressed, their volumes asked), nor the picture on the canvas at the screen's ratio, nor the engine's
+solve of a changed piece (the engine's cache answered every tree).
 
-**Seeing the fence sooner was tried and dropped.** Auto's timed frame and a drag's pictures poll the fence alike, as at
-7c, so that the trial costs what a value costs. Four schemes were measured (alternated pairs, 2026-12-24); each made a
+**Seeing the fence sooner was tried and dropped.** Auto's timed pictures and a drag's poll the fence alike, as at 7c. Four schemes were measured (alternated pairs, 2026-12-24); each made a
 single part's drag slower, with its frames longer on the GPU's own clock: polls while the GPU draws slow it.
 - every millisecond, each timer set from a message: the vine 1.5–2.5 20.8 ms at the median high and 40.2 at the p90,
   against 19.1 and 35.6 (7c);
@@ -61,6 +68,22 @@ dropped before review (not allowed: the trial must time what a value costs).
   note show lives in a small status that changes only when the words do; only the menu and the note read it
   (`useSyncExternalStore`), so a timed value that changes nothing they show renders nothing. `editor/overlay/ViewMenu.tsx`
   is unchanged.
+- **A trial round pays what a value pays** (the review's B1). The shelf's round (`editor/rays.ts`, `shelfRound`) asks
+  the same document as a trial and shows the plan through a value's own path (`showShelfPlan`: presented, the pieces
+  dressed, their volumes asked), then times it from the ask to the GPU's end of the picture on the canvas, as
+  `sampleLive` times a value; no offscreen frame. A single part's round is 7c's. The trial goes on with the latest round
+  asked for the part, so a shelf result kept again during the trial no longer leaves it with no verdict.
+  - The engine solves one sketch afresh: the preview request's new `afresh` (`src/engine/Protocol.ts`, `Engine.ts`,
+    `Graph.ts`, `Model.ts`), set by the worker's port for a trial. The sketch of the most entities and constraints is
+    solved without its cached solve, with its drawing's last diagnosis as a value's would be, and nothing new is kept:
+    the trees are the same and the cache as it was. `Model.sketchSolves` counts the solves. Additive: a request without
+    it is answered as before, and a value other than `true` is refused.
+  - The worker parses the document's largest node again (as before), reuses no plan, and packs the piece of the most
+    leaves again; the plan names that piece's numbers to upload again (`RayData.reupload`, from `pieceSpans`: its
+    leaves' rows, numbers and culling boxes and its own islands' boxes). The ray view writes and uploads those texels as
+    a value that changed them would (`markTexels`, `packages/draw-three/src/RayView.ts`). Additive and opt-in.
+  - The textures a lost context gives back to upload whole are now kept per view (`floatTextures`), not per module.
+  - `editor/liveViewMenu.tsx`: the View menu and the Rays note moved out of `main.tsx`, so a spec can render them.
 - Tried and dropped: four ways of seeing the fence sooner (above, "The result"). `RayView.ts` holds 7c's poll again, with
   a comment that records them.
 - Tried and dropped: waiting for a quiet page between probes. The GPU slowed down in the pause, and the shelf's 17.6 ms
@@ -98,7 +121,49 @@ dropped before review (not allowed: the trial must time what a value costs).
     shelf of two pots written in place over three (fewer numbers, the same height), against the same two pots after a
     taller texture of eight.
 
-## Measures (recent laptop GPU, 2026-12-24, this tip: acfe5d02)
+- The review's B1 (2026-12-25). Run on the tree before the fix (f61b916c, built apart, the new specs copied in), the
+  first four below fail there, and so does the changed "shelf is one part" (its offscreen frames, now one). The fifth
+  failed with the trial's one-line fix taken out, the draw spec's restore with the refresh taken out; the View menu's
+  spec renders a file new in this pass, so it was not run there:
+  - testEnginePreview, "a preview with afresh solves one sketch again…": on the pottery, the first preview solves its
+    sketches, the same again none, a trial exactly one, then none again; the trees equal; `afresh: 1` is refused.
+  - testEditorAuto, "a round of the shelf's trial goes through a value's path…": each round's plan presented, dressed,
+    its volumes asked, timed to the picture's end on the canvas (a sample at least its 10 ms plus the margin), no
+    offscreen frame but the first round's; every round's plan the result's, number for number, with a piece's spans to
+    upload again; the source asked as a trial at each round.
+  - testEditorAuto, "each piece's spans … are its own": over every piece, disjoint, and covering every number but the
+    boxes of islands pieces share.
+  - testEditorAuto, "the worker's port asks the engine to solve afresh for a trial…": through `Engine.serve` and the
+    real port, the trial's plan names the spans of the piece of the most leaves; a value's, none.
+  - testEditorAuto, "a shelf result kept again during the trial…": the trial reaches its verdict with every probe timed.
+  - testRayShelfDraw (own program, page and worker): the same value with two spans to upload uploads exactly their 7
+    texels (3, and 12 floats from the third widened to 4), the pictures unchanged; after a lost context restored, the next
+    value uploads all 1,024 texels and its pictures are those of the texture made anew, byte for byte (with the restore's
+    refresh taken out: 132 texels, failing).
+  - testEditorView, "the live View menu renders again only when its words change, through main.tsx's wiring": the real
+    `LiveViewMenu` rendered by React in Chrome, 15 tells and two changes of the words: three renders.
+  - testEditorAuto 37 of 37; testEnginePreview 6 of 6.
+
+## Measures after the review's B1 (recent laptop GPU, 2026-12-25)
+
+The same rules as below. A = 7c's tip, C = this slice before the fix (f61b916c), B = with the fix. Three rounds of
+the shelf's trial, each in a rotated order (the second round was thrown away once, outside work rising to 5.5 cores, and
+made again):
+
+| round | A | C | B |
+|---|---|---|---|
+| 1 | mesh, 64 ms | rays, 40 ms | mesh, 70 ms |
+| 2 | mesh, 61 ms | rays, 43 ms | mesh, 89 ms |
+| 3 | mesh, 58 ms | mesh, 44 ms | mesh, 74 ms |
+
+B's probes (a debug build that logged them, three runs): the first round 54 to 74 ms, the second 134 to 146 ms (the
+part's own program's first full pictures, 7c's cost), the third 54 to 58 ms; the round before them is retaken (the
+generic program still on screen). GPU time of the canvas's pictures in B's trial: 22 to 25 ms and 62 to 68 ms in turn;
+the same with no piece uploaded again (one run). A and C time an offscreen frame at the drag's ratio: 17.6 ms.
+
+`auto.cjs`, one round, A C B: 23 of 97 each, the same 23 outputs; the shelf 67, 44 and 104 ms, on the mesh each time.
+
+## Earlier measures (recent laptop GPU, 2026-12-24, this tip: acfe5d02; the trial before the review's B1)
 
 Every run started at a load under 2 (the 1-minute average) and was kept only if the CPU of the work outside the runner
 rose by less than half a core meanwhile; a run that failed this was thrown away and made again. The system's log daemon,
