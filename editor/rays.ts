@@ -24,6 +24,16 @@ const RAYS_NO_SHELF = "the rays are given no shelf to draw";
  */
 export const VOLUME_GRID_MOVING = 160, VOLUME_GRID = 480;
 
+/**
+ * How long the shelf shows no new value before its pieces' volumes are measured, in ms: the volume is measured again only
+ * when a drag slows or stops (the owner's decision of 2026-12-22, #650). A piece's volume pass (480 x 480 rays over its
+ * island, 40 to 45 ms of GPU for a pot of the pottery on a recent laptop GPU, measured 2026-12-25) drawn right behind a
+ * value's picture held the next picture with it: 63 to 68 ms on the GPU's clock instead of 22 to 25. Auto's trial on the
+ * pottery shows a value every 60 to 140 ms, as a drag does (each value a result asked, planned and drawn); 300 ms without
+ * one is a hand that slowed or stopped. Volumes kept by a piece's tree are told at once.
+ */
+export const SHELF_VOLUME_IDLE_MS = 300;
+
 /** The part's volume by rays, as `RaysFeed` reports it: in mm³, and whether it is a dragged value's (else the exact result's). */
 export interface RaysMeasure { volume : number; dragging : boolean }
 
@@ -422,6 +432,8 @@ export class RaysFeed {
     }
 
     // each piece's volume by rays: those kept by tree text at once, the others measured one by one over their island's box
+    // each piece's volume by rays: those kept by tree text at once, the others measured one by one over their island's box,
+    // once the shelf has shown no other value for SHELF_VOLUME_IDLE_MS
     private measureShelf( texts : ReadonlyArray<string>, seq : number ) : void {
         const d = this.shelfDrawn, host = this.shelfHost;
         if (d == null || host == null) return;
@@ -455,7 +467,8 @@ export class RaysFeed {
                 next();
             }, () => { next(); } );
         };
-        next();
+        // (the passes once no other value came for SHELF_VOLUME_IDLE_MS: a drag's values draw with the GPU to themselves)
+        setTimeout( () => { if (n == this.measures && this.shelfShown == seq) next(); }, SHELF_VOLUME_IDLE_MS );
     }
 
     // the shelf under Rays: the last shelf result's plan, made in the preview worker from its trees, shown; the mesh stands

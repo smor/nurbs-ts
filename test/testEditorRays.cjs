@@ -328,6 +328,8 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		return h;
 	};
 	var settle = async function () { for (var i = 0; i < 8; i++) await flush(); };
+	// the pieces' volumes are measured once the shelf has shown no other value for SHELF_VOLUME_IDLE_MS
+	var measured = async function () { await new Promise(function (ok) { setTimeout(ok, R.SHELF_VOLUME_IDLE_MS + 20); }); await settle(); };
 
 	it('draws every output as one plan whose leaves name their pieces, keeps the mesh while it is asked, dresses each piece, and measures each piece once by its tree', async function () {
 		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), shelf = fakeShelf(), h = host();
@@ -350,6 +352,8 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		// each leaf's paint box is its piece's built box, moved where the shelf put it (inside its island, x apart)
 		dress.leafBoxes[1].min[0].should.be.above(dress.leafBoxes[0].min[0]);
 		h.trees.should.eql([3]);
+		rays.grids.length.should.equal(0, 'no volume measured until the shelf has shown no other value for a while');
+		await measured();
 		rays.grids.should.eql([R.VOLUME_GRID, R.VOLUME_GRID, R.VOLUME_GRID], 'each piece measured once');
 		rays.boxes.should.eql(boxes, 'each over its island\'s box');
 		Object.keys(h.volumes[h.volumes.length - 1]).should.eql(['a', 'b', 'c']);
@@ -357,12 +361,38 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		feed.result({ seq : 2, ok : true, shelf : true }, function () { return shelfRecord(55); });
 		feed.update(true, true);
 		await settle();
+		rays.grids.length.should.equal(3, 'not measured at once');
+		await measured();
 		shelf.asked.length.should.equal(2);
 		rays.grids.length.should.equal(4, 'one piece measured again');
 		Object.keys(h.volumes[h.volumes.length - 1]).sort().should.eql(['a', 'b', 'c']);
 		// back on the one solid, no shelf volumes
 		feed.update(true, false);
 		h.volumes[h.volumes.length - 1].should.eql({});
+	});
+
+	// A drag on the shelf (#650 slice 7e, the owner's decision of 2026-12-22): its values come faster than
+	// SHELF_VOLUME_IDLE_MS apart, and no volume pass is drawn behind their pictures; once they stop, only the pieces they
+	// changed are measured, once.
+	it('measures no volume while the shelf\'s values come quickly, and the changed piece once they stop', async function () {
+		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), shelf = fakeShelf(), h = host();
+		feed.shelfFrom(shelf, h);
+		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
+		feed.update(true, true);
+		await settle(); await measured();
+		rays.grids.length.should.equal(3, 'the three pieces measured at rest');
+		for (var k = 0; k < 6; k++) {
+			var w = 41 + k;
+			feed.result({ seq : 2 + k, ok : true, shelf : true }, (function (w) { return function () { return shelfRecord(w); }; })(w));
+			feed.update(true, true);
+			await settle();
+			await new Promise(function (ok) { setTimeout(ok, R.SHELF_VOLUME_IDLE_MS / 3); });
+			rays.grids.length.should.equal(3, 'no volume pass while the values come (value ' + (k + 1) + ')');
+		}
+		shelf.asked.length.should.equal(7, 'each value shown');
+		await measured();
+		rays.grids.length.should.equal(4, 'the changed piece measured once, after the last value');
+		Object.keys(h.volumes[h.volumes.length - 1]).sort().should.eql(['a', 'b', 'c']);
 	});
 
 	it('says why a shelf is not drawn by rays when one of its pieces cannot be, and the mesh stands in', async function () {
@@ -387,6 +417,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return { doc : JSON.stringify(doc), output : undefined }; });
 		feed.update(true, true);
 		await settle();
+		await measured();
 		should.not.exist(rays.part.unsupported, 'the shelf has a ray plan');
 		rays.part.islands.length.should.equal(4, 'two islands for "a", one each for "b" and "c"');
 		var aIslands = rays.part.islands.map(function (g, i) { return { g : g, i : i }; }).filter(function (x) { return x.g.leaves.every(function (l) { return rays.part.pieces[l] == 'a'; }); });
