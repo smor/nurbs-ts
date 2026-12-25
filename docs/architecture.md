@@ -291,7 +291,11 @@ crossing flips the membership along the ray, or lies within 1e-7 of the part's s
 bottom parallel, where the ray runs along the surface and its parameter is ill-conditioned, not the point), or is a
 graze within `RAY_RIM` of the size (a touch where a level ray passes a parallel without crossing it: 0.9 % of the
 torus's crossings, which change nothing, as the membership is read between crossings). A segment whose heights the ray never reaches while within its largest radius is
-skipped (`RAY_SEGMENT_MARGIN`). Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
+skipped (`RAY_SEGMENT_MARGIN`). So is one whose box the ray's path does not meet (#650 slice 7f): its heights
+grown by `RAY_SEGMENT_MARGIN` of the size give a range of the ray's parameter, over which the ray's squared distance from
+the axis (a parabola) must reach the box's squared radii, grown by twice that of the size squared; a hundred times the
+most a crossing may lie off its point, so a segment refused this way would have given no crossing, and every picture is
+the same, byte for byte (the shelf's 73 pots: about 29 segments solved on a ray that meets a pot, now 4 or 5). Turned sketches (`profile/revolve`, the `lathe` feature), the `revolve` feature and the
 catalogue's revolutions (cylinder, cone, rounded cone, ogive, sphere and its caps, zones and sectors, spheroid, capsule,
 paraboloid, lens, torus, tubes, eggs) use it. A lathe of less than a full turn keeps the mesh.
 

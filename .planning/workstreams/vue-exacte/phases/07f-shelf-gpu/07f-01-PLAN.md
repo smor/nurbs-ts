@@ -220,6 +220,33 @@ Lever E is built only after the owner says yes to question 1. It would be a task
 a one-pot value redrawn in its region equals the same value drawn whole, at 0 pixels, in all four pictures. And Auto's
 trial would time the region of the piece it packs again.
 
+## Tasks added on 2026-12-25 (the coordinator's decision after task 1: F first, then D, both in this slice)
+
+Task 1's split (`07f-SUMMARY.md`) left A to C with no gain, and showed the edge pixels' four more rays as the largest
+share (the frame without them 4.6 ms, with them 15.2 to 16.2). Two levers were then weighed, still exact:
+
+7. **Lever F, the edge rays in a second pass.** Pass 1 draws every pixel but those on an edge, which it leaves to pass 2
+   by the depth it does not write; pass 2 runs the same program on those pixels alone (the others fail its depth test
+   before they are shaded). Check first, on a variant in the bench page, that the pictures are the same byte for byte
+   (depth, normal, leaf, shaded; own and generic), and that the gain is large. Build it only then.
+8. **Lever D, a revolution's segments it need not solve** (`CanonicalRevolution.hits` and `rayHitRevolution`, line for
+   line). Past the band's test, a segment is solved only if its box (the hull of its control points, radii and heights)
+   is met by the ray's path: over the ray's parameters where its height is within the box's heights (grown by
+   `RAY_SEGMENT_MARGIN` of the size), its squared distance from the axis must reach the box's squared radii (grown by
+   twice that of the size squared). The margins are a hundred times the most a crossing may lie off its point, so a
+   refused segment gives no crossing, and the same crossings reach `rayConsider` in the same order.
+   - testRayShapes (Node): on the torus, the egg, the conical tube, the jug and the krater, 3,000 rays each (a third
+     within 1e-4 of level), no point of a refused segment lies within ten times a crossing's tolerance of the ray (0),
+     and on the pots the test refuses more than half the segments the band lets through (jug 81 %, krater 85 %).
+   - The bench: the shelf's four pictures the same byte for byte as 7e's, own and generic programs.
+   - testRaysCoverage, testRayDraw, testRayShelfDraw, testRayShapes, testRayPlans, testRayShelf: green.
+   - The segments listed by height (the plan's first idea for D) only if their loops cost: measured by running each
+     loop twice (a variant that changes no result), the band's loop and the point test's loop each cost under 0.5 ms
+     of the frame, so the lists are not built.
+9. **Proof**: the #371 drags against 7e's tip (vine 1.5–2.5 and 1.5–2.1, TV support, the flywheel with the same-bytes
+   control, and a part of revolutions, the pottery's jug or krater, alone), the generic program's first picture, the
+   shelf's GPU frame by timer queries, and `auto.cjs` once 7e's honest trial has landed. Then the gate, once.
+
 ## Measuring
 
 - **Fair pairs.** Start each run at a 1-minute load under 2. Keep it only if the CPU of work outside the runner rose by
