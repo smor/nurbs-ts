@@ -40,6 +40,15 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
+## Phase 7f built (2026-12-25), target not met
+
+Built on `claude/650-shelf-gpu` (7e's tip merged at 63bbc01e), not pushed (`phases/07f-shelf-gpu/07f-SUMMARY.md`). One lever
+landed: a revolution's segment is solved only where the ray meets its box (c966c259, its test moved into the band's
+condition in 1d1cfa36 so that programs compile as fast as 7e's). The shelf's pictures are the same byte for byte on both
+programs; its frame at the drag's ratio went from 15.3-17.4 ms to 13.0-13.1 (own program) and from 90.8 to 64.7
+(generic). Levers A to C and F were measured and left out. But Auto's estimate of the shelf stays about 66 ms (the probe
+and `auto.cjs`), so 23 of 97 by rays, as at 7e: most of the estimate is not the pots' rays. No drag is slower.
+
 ## Phase 7f planned (2026-12-24)
 
 Planned on `claude/650-shelf-gpu` (from 7e's tip, db987851): `phases/07f-shelf-gpu/07f-01-PLAN.md`. The shelf's GPU frame

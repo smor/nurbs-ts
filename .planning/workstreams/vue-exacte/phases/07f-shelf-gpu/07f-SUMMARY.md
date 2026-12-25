@@ -95,3 +95,27 @@ form of D) would save under 1 ms; not built.
 
 Later small change, not in 7f: the generic program's tile lists (first/last island per tile, byte-identical), -18 % on
 the generic program's frame, +0.5 ms on the own program; patch in the scratchpad (`7f-tiles-range.patch`).
+
+## 2026-12-25, after 7e's honest trial (merged at 63bbc01e): the compile fix, the pairs and Auto
+
+**The vine 1.5–2.5's stall.** On c966c259 the tree change stalled about 5 s (p90 327 to 1,423 ms against 38 to 55):
+the box's test, written as its own `continue` after the band's, made every program with a revolution take a third
+longer to compile, cold (the vine's own program 7.1–7.8 s to 10.3–10.6; its faster one 11.8–12.8 to 16.2–16.9). In the
+band's condition (1d1cfa36) the compiles are 7e's (7.1–7.4 s, 12.0 s; the shelf's and the generic program's equal too).
+What stall is left is this machine's driver cache, which no longer keeps new program texts: 7e's code with one never-true
+line added (new text, same work) stalls 3.2–3.5 s in every run, as 7f does (3.2–3.3 s), and 7e's own build once in five.
+
+**No drag is slower** (A = a build of 63bbc01e, B = 1d1cfa36, 3 alternated paced pairs at a load under 2, kept by the
+others-CPU rule; median high end / p90 / GPU by timer): vine 1.5–2.1 17.1/18.8/8.7 against 17.1/19.1/9.0; vine 1.5–2.5
+(with the new-text control N) the same stall in A, N and B, p90 43–64 for all; TV support 9.4/10.5/4.3 against
+9.6/11.5/5.1 in the drags, and on the bench (6 rounds) 3.5–4.9 against 3.6–4.1 ms; vase 137.0/2,338/17.5 against
+136.4/2,312/18.1, on the bench 7.26–7.29 against 7.10–7.12 ms (own program); plate 18.7/43.6/4.1 against 18.7/43.0/4.2;
+flywheel (6 rounds, with C a byte-identical copy of A) 5.3/7.2/2.2 against 5.5/7.0/2.2, C 6.1/7.8/2.5 (B's first round
+drew the drag by the generic program, its own program not cached yet).
+
+**The shelf under Auto.** The shelf probe's trial: 65–71 ms (A) and 65–66 ms (B), on the mesh (loaded rounds, a guide).
+`auto.cjs`: run 2 (kept) 23 of 97 by rays, the shelf on the mesh at 66 ms. Run 1 said 96 of 97, but the shelf was not
+judged within auto.cjs's 300 s wait and its first words ("Drawn by rays, from the exact formulas") were counted as rays:
+auto.cjs should count a part not judged in time apart (a small fix of its own). Run 3 and A's run were not kept (load).
+So the GPU frame is not what holds the shelf past the bar now: 7e measured each canvas picture of the trial at 22–25 ms
+against an estimate of 65.
