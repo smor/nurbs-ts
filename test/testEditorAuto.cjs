@@ -42,6 +42,15 @@ var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json', VINE = 'test/fixt
 var MAX = 960;
 var flush = function () { return new Promise(function (ok) { setImmediate(function () { setImmediate(ok); }); }); };
 var settle = async function () { for (var i = 0; i < 12; i++) await flush(); };
+// waits on events, not on time: `when(cond)` is kept at the first `poke()` (called where the event happens: a sample, an
+// ask) after which `cond` holds; a wait whose event never comes ends at mocha's timeout
+var events = function () {
+	var waits = [];
+	return {
+		when : function (cond) { return cond() ? Promise.resolve() : new Promise(function (ok) { waits.push({ cond : cond, ok : ok }); }); },
+		poke : function () { waits = waits.filter(function (w) { if (!w.cond()) return true; w.ok(); return false; }); }
+	};
+};
 // the preview engine as the feed sees it: a graph of its own, answering a turn later
 var trees = function () {
 	var g = new lib.Graph();
@@ -401,27 +410,36 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	// at every tell (each one rendered the whole editor again before, 16 ms on the pottery's page, which the next value's
 	// tree waited for).
 	it('tells the View menu after each timed value, a trial\'s probes and a drag\'s values, and renders it again only when its words change', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), status = new E.ViewStatus(), tells = 0, words = [];
+		var rays = gpu(5), c = new E.AutoChooser(), status = new E.ViewStatus(), tells = 0, words = [], ev = events();
 		rays.fallback = function () { return null; };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BRACKET);
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 		var seen = 0;
 		status.subscribe(function () { seen++; });
-		feed.onJudged(function () { tells++; status.tell(rays.fallback(), E.autoStateOf(rays, feed)); words.push(status.get().auto); });
+		feed.onJudged(function () { tells++; status.tell(rays.fallback(), E.autoStateOf(rays, feed)); words.push(status.get().auto); ev.poke(); });
 		feed.result({ seq : 1, ok : true, shelf : false }, recordOf(doc));
 		feed.update('auto', false, false);
 		var key = lib.RayPlans.plan(new lib.Graph().previewTree(doc, {}), { maxVectors : MAX }).key;
 		for (var i = 0; i < 20 && c.verdict(key).kind == 'trial'; i++) await settle();
 		c.verdict(key).kind.should.equal('rays');
-		// a drag of live values, each picture finished 8 ms after it is shown
-		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 8); }); };
-		for (var n = 2; n < 14; n++) {
-			feed.liveValue();
-			feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
-			feed.update('auto', false, false);
-			await new Promise(function (ok) { setTimeout(ok, 20); });
-			await settle();
-		}
+		// a drag of live values, each picture finished 8 ms after it is shown, each value given once the one before is told.
+		// The words name the latency to the millisecond: on the page's clock a loaded machine stretches some values by a
+		// millisecond or more and the words change with them, so the drag runs on a clock that moves only by those 8 ms,
+		// and every value takes the same time
+		var clock = performance.now();
+		Object.defineProperty(performance, 'now', { configurable : true, writable : true, value : function () { return clock; } });
+		try {
+			rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { clock += 8; ok(clock); }, 8); }); };
+			for (var n = 2; n < 14; n++) {
+				var told = tells;
+				feed.liveValue();
+				feed.result({ seq : n, ok : true, shelf : false }, recordOf(doc));
+				feed.update('auto', false, false);
+				await ev.when(function () { return tells > told; });
+				await settle();
+			}
+		} finally { delete performance.now; }
+		performance.now().should.be.above(clock - 1, 'the page\'s clock back');
 		var changed = words.filter(function (w, j) { return w !== (j == 0 ? E.autoWords(null) : words[j - 1]); }).length;
 		console.log('      ' + tells + ' tells, ' + status.changes + ' renders of the menu; the words: ' + JSON.stringify(Array.from(new Set(words))));
 		tells.should.be.above(10, 'the probes and the values each told');
@@ -686,8 +704,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	// volumes asked) and timed from the ask to the GPU's end of the picture on the canvas (`finished`), as `sampleLive`
 	// times a value; the same document, so the same plan, number for number, and no offscreen frame.
 	it('a round of the shelf\'s trial goes through a value\'s path: the plan shown, a piece re-uploaded, the pieces dressed, timed to the picture on the canvas', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
-		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); return sample(k, ms, from); };
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c), ev = events();
+		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); var r = sample(k, ms, from); ev.poke(); return r; };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS), source = shelfTrees();
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 		// (a device of few uniforms: the shelf's numbers go in a texture, which a value writes in place)
@@ -699,7 +717,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		rays.finished = function () { ends++; return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 10); }); };
 		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
 		feed.update('auto', true, false);
-		for (var i = 0; i < 100 && samples.length < E.AUTO_PROBES; i++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		await ev.when(function () { return samples.length >= E.AUTO_PROBES; });
 		samples.length.should.equal(E.AUTO_PROBES);
 		var rounds = 1 + E.AUTO_PROBES;
 		var plans = rays.shown.filter(function (p) { return p.unsupported == null; });
@@ -725,8 +743,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	// trial its own round, and the trial goes on with it to its verdict: before, the first round went on asking for the
 	// result before, which was no longer kept, until its retries ran out, and the shelf stayed in trial with no verdict.
 	it('a shelf result kept again during the trial: the trial goes on with the new result\'s rounds to its verdict', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
-		c.sample = function (k, ms, from) { samples.push(k); return sample(k, ms, from); };
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c), ev = events();
+		c.sample = function (k, ms, from) { samples.push(k); var r = sample(k, ms, from); ev.poke(); return r; };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS), source = shelfTrees();
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 		rays.maxVectors = function () { return 64; };
@@ -734,11 +752,12 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 10); }); };
 		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
 		feed.update('auto', true, false);
-		for (var i = 0; i < 100 && samples.length < 1; i++) await new Promise(function (ok) { setTimeout(ok, 5); });
+		// (kept again at the trial's first sample: its next round is 10 ms away at least)
+		await ev.when(function () { return samples.length >= 1; });
 		samples.length.should.equal(1, 'the trial under way');
 		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
 		feed.update('auto', true, false);
-		for (var j = 0; j < 150 && samples.length < E.AUTO_PROBES; j++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		await ev.when(function () { return samples.length >= E.AUTO_PROBES; });
 		samples.length.should.equal(E.AUTO_PROBES, 'every probe of the trial timed');
 		c.verdict(samples[0]).kind.should.not.equal('trial', 'judged');
 	});
@@ -747,8 +766,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	// (`ShelfSource`, resolved with null). A trial's round must not take the place of a value's ask: the value would never
 	// be shown and the rays stay off (a review's finding on #718).
 	it('a trial round never takes the place of a value\'s ask waiting at the shelf\'s source: the value is shown, the rays on', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), samples = 0, sample = c.sample.bind(c);
-		c.sample = function (k, ms, from) { samples++; return sample(k, ms, from); };
+		var rays = gpu(5), c = new E.AutoChooser(), samples = 0, sample = c.sample.bind(c), ev = events();
+		c.sample = function (k, ms, from) { samples++; var r = sample(k, ms, from); ev.poke(); return r; };
 		var inner = shelfTrees(), busy = false, waiting = null, dropped = [];
 		// the contract of editor/previewTrees.ts's shelfSource, over the test's source, each answer 15 ms later
 		var source = function (text, max, trial) {
@@ -758,7 +777,9 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 					inner(q.text, q.max, q.trial).then(function (a) { setTimeout(function () {
 						busy = false; q.done(a);
 						var next = waiting; waiting = null; if (next != null) ask(next);
+						ev.poke();
 					}, 15); });
+					ev.poke();
 				};
 				var q = { text : text, max : max, trial : trial === true, done : done };
 				if (!busy) { ask(q); return; }
@@ -774,19 +795,21 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
 		feed.update('auto', true, false);
 		var flying = function () { return inner.trials[inner.trials.length - 1]; };
-		for (var i = 0; i < 200 && !(busy && inner.trials.length >= 3 && flying() === true); i++) await new Promise(function (ok) { setTimeout(ok, 1); });
+		// (each wait below is kept at the ask it names, while that ask is in flight: its answer is 15 ms away)
+		await ev.when(function () { return busy && inner.trials.length >= 3 && flying() === true; });
 		flying().should.equal(true, 'a round of the trial asked');
 		// a value while a round is asked (it waits, then is asked), and another while that one is asked: the trial's next
 		// rounds come meanwhile
 		var values = inner.trials.filter(function (t) { return !t; }).length;
 		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
 		feed.update('auto', true, false);
-		for (var w = 0; w < 200 && inner.trials.filter(function (t) { return !t; }).length == values; w++) await new Promise(function (ok) { setTimeout(ok, 1); });
+		await ev.when(function () { return inner.trials.filter(function (t) { return !t; }).length > values; });
 		flying().should.equal(false, 'the value asked');
 		feed.result({ seq : 3, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
 		feed.update('auto', true, false);
-		for (var j = 0; j < 100 && (busy || waiting != null || !rays.active); j++) await new Promise(function (ok) { setTimeout(ok, 20); });
-		await new Promise(function (ok) { setTimeout(ok, 100); });
+		// (the last value shown and nothing asked any more: no ask left that could drop another)
+		await ev.when(function () { return !busy && waiting == null && feed.shelfShown == 3; });
+		await settle();
 		dropped.filter(function (d) { return !d.trial && d.by; }).length.should.equal(0, 'no value\'s ask dropped for a round\'s');
 		rays.active.should.equal(true, 'the rays on, the last value shown');
 		feed.shelfShown.should.equal(3, 'the last value shown');
@@ -796,8 +819,8 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 	// counted as AUTO_NO_ANSWER_MS, as a single part's frame that does not answer, so the shelf is judged and never stays on
 	// trial (a review's finding on #718).
 	it('a shelf round whose picture the GPU does not finish counts as no answer: the shelf judged, on the mesh', async function () {
-		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
-		c.sample = function (k, ms, from) { samples.push({ k : k, ms : ms }); return sample(k, ms, from); };
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c), ev = events();
+		c.sample = function (k, ms, from) { samples.push({ k : k, ms : ms }); var r = sample(k, ms, from); ev.poke(); return r; };
 		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS);
 		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
 		rays.maxVectors = function () { return 64; };
@@ -806,7 +829,7 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(null); }, 5); }); };
 		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
 		feed.update('auto', true, false);
-		for (var i = 0; i < 100 && c.verdict(samples.length ? samples[0].k : '').kind != 'mesh'; i++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		await ev.when(function () { return samples.length > 0 && c.verdict(samples[0].k).kind != 'trial'; });
 		samples.length.should.be.above(0, 'timed');
 		samples.forEach(function (x) { x.ms.should.be.aboveOrEqual(E.AUTO_NO_ANSWER_MS, 'no answer'); });
 		c.verdict(samples[0].k).kind.should.equal('mesh', 'judged: the mesh');

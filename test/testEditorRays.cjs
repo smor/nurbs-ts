@@ -328,11 +328,19 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		return h;
 	};
 	var settle = async function () { for (var i = 0; i < 8; i++) await flush(); };
-	// the pieces' volumes are measured once the shelf has shown no other value for SHELF_VOLUME_IDLE_MS
-	var measured = async function () { await new Promise(function (ok) { setTimeout(ok, R.SHELF_VOLUME_IDLE_MS + 20); }); await settle(); };
+	// the pieces' volumes are measured once the shelf has shown no other value for a while (SHELF_VOLUME_IDLE_MS in the
+	// editor): here the spec says when that pause has come (`RaysFeed`'s `paused`), and the measures then run
+	var pauser = function () {
+		var waiting = [];
+		var f = function (then) { waiting.push(then); };
+		f.pending = function () { return waiting.length; };
+		f.come = async function () { waiting.splice(0).forEach(function (then) { then(); }); await settle(); };
+		return f;
+	};
+	var feedOf = function (rays, pause) { return new R.RaysFeed(rays, fakeTrees(), undefined, undefined, undefined, undefined, pause); };
 
 	it('draws every output as one plan whose leaves name their pieces, keeps the mesh while it is asked, dresses each piece, and measures each piece once by its tree', async function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), shelf = fakeShelf(), h = host();
+		var rays = fakeRays(), pause = pauser(), feed = feedOf(rays, pause), shelf = fakeShelf(), h = host();
 		feed.shelfFrom(shelf, h);
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
 		feed.update(true, true);
@@ -353,7 +361,8 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		dress.leafBoxes[1].min[0].should.be.above(dress.leafBoxes[0].min[0]);
 		h.trees.should.eql([3]);
 		rays.grids.length.should.equal(0, 'no volume measured until the shelf has shown no other value for a while');
-		await measured();
+		pause.pending().should.be.above(0, 'the measures wait for the pause');
+		await pause.come();
 		rays.grids.should.eql([R.VOLUME_GRID, R.VOLUME_GRID, R.VOLUME_GRID], 'each piece measured once');
 		rays.boxes.should.eql(boxes, 'each over its island\'s box');
 		Object.keys(h.volumes[h.volumes.length - 1]).should.eql(['a', 'b', 'c']);
@@ -362,7 +371,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		feed.update(true, true);
 		await settle();
 		rays.grids.length.should.equal(3, 'not measured at once');
-		await measured();
+		await pause.come();
 		shelf.asked.length.should.equal(2);
 		rays.grids.length.should.equal(4, 'one piece measured again');
 		Object.keys(h.volumes[h.volumes.length - 1]).sort().should.eql(['a', 'b', 'c']);
@@ -375,22 +384,24 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 	// SHELF_VOLUME_IDLE_MS apart, and no volume pass is drawn behind their pictures; once they stop, only the pieces they
 	// changed are measured, once.
 	it('measures no volume while the shelf\'s values come quickly, and the changed piece once they stop', async function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), shelf = fakeShelf(), h = host();
+		var rays = fakeRays(), pause = pauser(), feed = feedOf(rays, pause), shelf = fakeShelf(), h = host();
 		feed.shelfFrom(shelf, h);
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return shelfRecord(40); });
 		feed.update(true, true);
-		await settle(); await measured();
+		await settle(); await pause.come();
 		rays.grids.length.should.equal(3, 'the three pieces measured at rest');
+		// (each value shown before the pause comes: no pass drawn behind its picture)
 		for (var k = 0; k < 6; k++) {
 			var w = 41 + k;
 			feed.result({ seq : 2 + k, ok : true, shelf : true }, (function (w) { return function () { return shelfRecord(w); }; })(w));
 			feed.update(true, true);
 			await settle();
-			await new Promise(function (ok) { setTimeout(ok, R.SHELF_VOLUME_IDLE_MS / 3); });
+			feed.shelfShown.should.equal(2 + k, 'value ' + (k + 1) + ' shown');
 			rays.grids.length.should.equal(3, 'no volume pass while the values come (value ' + (k + 1) + ')');
 		}
 		shelf.asked.length.should.equal(7, 'each value shown');
-		await measured();
+		// (the pause comes: only the last value's measure runs, the values before it superseded)
+		await pause.come();
 		rays.grids.length.should.equal(4, 'the changed piece measured once, after the last value');
 		Object.keys(h.volumes[h.volumes.length - 1]).sort().should.eql(['a', 'b', 'c']);
 	});
@@ -406,7 +417,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 	});
 
 	it('measures a piece of two separate bodies over each of its two islands and tells their sum', async function () {
-		var rays = fakeRays(), feed = new R.RaysFeed(rays, fakeTrees()), h = host();
+		var rays = fakeRays(), pause = pauser(), feed = feedOf(rays, pause), h = host();
 		var doc = shelfDoc(40);
 		// "a": two boxes 60 mm apart, one piece of two bodies
 		doc.nodes.a1 = { type : 'primitive/box', in : { width : 10, depth : 20, height : 10 } };
@@ -417,7 +428,7 @@ describe('the editor gives the Rays adapter the shelf, every output in one plan 
 		feed.result({ seq : 1, ok : true, shelf : true }, function () { return { doc : JSON.stringify(doc), output : undefined }; });
 		feed.update(true, true);
 		await settle();
-		await measured();
+		await pause.come();
 		should.not.exist(rays.part.unsupported, 'the shelf has a ray plan');
 		rays.part.islands.length.should.equal(4, 'two islands for "a", one each for "b" and "c"');
 		var aIslands = rays.part.islands.map(function (g, i) { return { g : g, i : i }; }).filter(function (x) { return x.g.leaves.every(function (l) { return rays.part.pieces[l] == 'a'; }); });

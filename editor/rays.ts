@@ -223,10 +223,15 @@ export class RaysFeed {
      *   in for an exact result's tree)
      * @param onVolume told the volume by rays of each part drawn (`VOLUME_GRID` for an exact result, `VOLUME_GRID_MOVING`
      *   for a dragged value), and null when no part is drawn by rays or none could be measured
+     * @param chooser Auto's chooser (a new one by default)
+     * @param quiet waits until the page is quiet (`pageQuiet`)
+     * @param paused calls `then` once the shelf has shown no other value for a while (SHELF_VOLUME_IDLE_MS by default):
+     *   its pieces' volumes are measured then; a spec says when the pause has come
      */
     constructor( private readonly rays : RaysTarget, private readonly trees : TreeSource, private readonly dragTrees : TreeSource = trees,
         private readonly onVolume : ( m : RaysMeasure | null ) => void = () => {}, chooser? : AutoChooser,
-        private readonly quiet : ( ready : () => boolean ) => Promise<boolean> = pageQuiet ) {
+        private readonly quiet : ( ready : () => boolean ) => Promise<boolean> = pageQuiet,
+        private readonly paused : ( then : () => void ) => void = then => { setTimeout( then, SHELF_VOLUME_IDLE_MS ); } ) {
         this.chooser = chooser ?? new AutoChooser();
     }
 
@@ -468,7 +473,7 @@ export class RaysFeed {
             }, () => { next(); } );
         };
         // (the passes once no other value came for SHELF_VOLUME_IDLE_MS: a drag's values draw with the GPU to themselves)
-        setTimeout( () => { if (n == this.measures && this.shelfShown == seq) next(); }, SHELF_VOLUME_IDLE_MS );
+        this.paused( () => { if (n == this.measures && this.shelfShown == seq) next(); } );
     }
 
     // the shelf under Rays: the last shelf result's plan, made in the preview worker from its trees, shown; the mesh stands
