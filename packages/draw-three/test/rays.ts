@@ -105,6 +105,9 @@ const viewOf = async ( canvas : HTMLCanvasElement, options : RayViewOptions ) : 
 };
 // how long `supersededUpgrade` holds the other tree's compile, in ms (past RAY_SWAP_IDLE_MS, 1.5 s)
 const HELD_COMPILE_MS = 3000;
+// how long `genericBackKept` holds the first tree's own program's compile, in ms: past the other tree and the return, given
+// at once after the first picture
+const KEPT_HOLD_MS = 15000;
 // how long `genericFailedPending` holds the other tree's own program at most, in ms (let go once its picture is read)
 const FAILED_HOLD_MS = 60000;
 // how soon `returnedUpgrade` gives the first plan again, in ms (well inside the other's held compile)
@@ -606,17 +609,18 @@ const base64 = ( data : Uint8Array ) => {
         const v = gview!;
         v.role( "whole" );
         v.camera( c );
-        holdFor( HELD_COMPILE_MS, v );
+        // (the first tree's own program held compiling past the other tree and its return, which drop and ask it)
+        holdFor( KEPT_HOLD_MS, v );
         v.update( dataOf( a ) );
         await v.drawn();
         const before = base64( (await pictureOf( v, "shaded" )).data );
         v.update( dataOf( b ) );
         v.update( dataOf( a ) );
-        const drawn = await v.drawn();
+        const drawn = await v.drawn(), held = v.programs().generic === true;
         const kept = await v.kept(), keeping = v.keeping(), generic = v.programs().generic === true;
         await v.settled();
         const after = base64( (await pictureOf( v, "shaded" )).data );
-        return { drawn, kept, keeping, generic, same : after == before };
+        return { drawn, held, kept, keeping, generic, same : after == before };
     },
     // a plan whose program does not compile (`broken`, with no tree for the generic program), then a plan drawn by the
     // generic program; then, in one turn, another tree (whose generic plan is pending), the broken plan, and the first again;

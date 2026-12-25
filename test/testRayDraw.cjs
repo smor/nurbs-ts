@@ -373,6 +373,7 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		var r = await page.value('window.rays.genericBackKept(' + JSON.stringify(genericRawOf(egg, 'kept ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'kept ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
 		console.log('      the bracket and the egg again in one turn, then kept: ' + JSON.stringify(r));
 		r.drawn.should.be.true();
+		r.held.should.be.true('drawn by the generic program while its own compiles');
 		r.kept.should.be.true('kept on its own program');
 		r.keeping.should.be.true();
 		r.generic.should.be.false('drawn by its own program');
