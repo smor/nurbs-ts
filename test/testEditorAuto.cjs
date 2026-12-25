@@ -673,10 +673,126 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		feed.update('auto', true, false);
 		await settle();
 		should.not.exist(rays.part.unsupported);
-		rays.frames.should.equal(E.AUTO_PROBES + 1, 'a first round, dropped, then AUTO_PROBES');
+		// (its rounds time a value's whole path to the canvas, `finished`: the offscreen frame is drawn only once, after the
+		// first round, while the program it keeps is waited for)
+		rays.frames.should.equal(1, 'the first round\'s frame alone');
 		feed.expects(true).should.equal(true);
 		leafBoxes.length.should.be.above(0);
 		leafBoxes.every(function (b) { return b != null; }).should.equal(true, 'each leaf takes its piece\'s exact box');
+	});
+
+	// A round of the shelf's trial pays what a real shelf value pays (#650 slice 7e, the review's B1): the plan it asks is
+	// shown as a value's is (presented, its numbers given the adapter with a piece's spans to upload again, dressed, its
+	// volumes asked) and timed from the ask to the GPU's end of the picture on the canvas (`finished`), as `sampleLive`
+	// times a value; the same document, so the same plan, number for number, and no offscreen frame.
+	it('a round of the shelf\'s trial goes through a value\'s path: the plan shown, a piece re-uploaded, the pieces dressed, timed to the picture on the canvas', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { samples.push({ ms : ms, from : from }); return sample(k, ms, from); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS), source = shelfTrees();
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		// (a device of few uniforms: the shelf's numbers go in a texture, which a value writes in place)
+		rays.maxVectors = function () { return 64; };
+		var dressed = 0, volumes = 0, ends = 0;
+		rays.looks = function () { dressed++; };
+		feed.shelfFrom(source, { dress : function () { return { looks : null, box : null }; }, onVolumes : function () { volumes++; } });
+		// (each picture on the canvas ends 10 ms after it is asked)
+		rays.finished = function () { ends++; return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 10); }); };
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		for (var i = 0; i < 100 && samples.length < E.AUTO_PROBES; i++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		samples.length.should.equal(E.AUTO_PROBES);
+		var rounds = 1 + E.AUTO_PROBES;
+		var plans = rays.shown.filter(function (p) { return p.unsupported == null; });
+		plans.length.should.equal(1 + rounds, 'the result\'s plan, then each round\'s, presented');
+		dressed.should.equal(1 + rounds, 'the pieces dressed at each');
+		volumes.should.be.aboveOrEqual(1 + rounds, 'their volumes asked at each');
+		ends.should.equal(rounds, 'each round timed to its picture\'s end on the canvas');
+		rays.frames.should.equal(1, 'no offscreen frame but the first round\'s');
+		samples.forEach(function (x) { x.ms.should.be.aboveOrEqual(10 + E.AUTO_REST_MARGIN_MS - 1, 'from the ask to the picture\'s end, the margin added'); });
+		// the same plan each time, number for number; a round's names the changed piece's spans to upload again
+		var first = plans[0];
+		should(first.reupload).equal(undefined, 'a value\'s plan uploads what changed alone');
+		plans.slice(1).forEach(function (p) {
+			p.key.should.equal(first.key);
+			Buffer.from(p.rows.buffer).equals(Buffer.from(first.rows.buffer)).should.equal(true, 'the same rows');
+			Buffer.from(p.values.buffer).equals(Buffer.from(first.values.buffer)).should.equal(true, 'the same values');
+			p.reupload.length.should.be.above(0);
+		});
+		source.trials.should.eql([false].concat(Array(rounds).fill(true)));
+	});
+
+	// A shelf result kept again during the trial (its pieces built again: the same document, the same plan's key) gives the
+	// trial its own round, and the trial goes on with it to its verdict: before, the first round went on asking for the
+	// result before, which was no longer kept, until its retries ran out, and the shelf stayed in trial with no verdict.
+	it('a shelf result kept again during the trial: the trial goes on with the new result\'s rounds to its verdict', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { samples.push(k); return sample(k, ms, from); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS), source = shelfTrees();
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		rays.maxVectors = function () { return 64; };
+		feed.shelfFrom(source, { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} });
+		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 10); }); };
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		for (var i = 0; i < 100 && samples.length < 1; i++) await new Promise(function (ok) { setTimeout(ok, 5); });
+		samples.length.should.equal(1, 'the trial under way');
+		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
+		feed.update('auto', true, false);
+		for (var j = 0; j < 150 && samples.length < E.AUTO_PROBES; j++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		samples.length.should.equal(E.AUTO_PROBES, 'every probe of the trial timed');
+		c.verdict(samples[0]).kind.should.not.equal('trial', 'judged');
+	});
+
+	// The changed piece's spans (`pieceSpans`): each piece's leaves' rows, numbers and culling boxes and its islands' boxes;
+	// over every piece, disjoint, and covering every number of the plan but the boxes of the islands pieces share.
+	it('each piece\'s spans of the shelf\'s plan are its own: disjoint, and together every number of the plan but shared islands\' boxes', function () {
+		var doc = docOf(BATTENS), t = new lib.Graph().previewTrees(doc), p = S.planShelf(t, (doc.view || {}).shelf || null, MAX, new S.ShelfPlanCache());
+		should.not.exist(p.unsupported);
+		var data = p.data, total = data.rows.length + data.values.length, owner = new Int32Array(total).fill(-1);
+		var index = {}; p.names.forEach(function (n, k) { index[n] = k; });
+		var piece = data.pieces.map(function (n) { return index[n]; });
+		(data.rows.length / piece.length).should.equal(12, 'three rows of four a leaf');
+		p.names.forEach(function (n, k) {
+			S.pieceSpans(data, piece, k, p.islands[k]).forEach(function (sp) {
+				sp[0].should.be.aboveOrEqual(0); (sp[0] + sp[1]).should.be.belowOrEqual(total);
+				for (var j = sp[0]; j < sp[0] + sp[1]; j++) { owner[j].should.equal(-1, 'float ' + j + ' in one piece\'s spans alone'); owner[j] = k; }
+			});
+		});
+		var shared = 0;
+		p.islands.forEach(function (g) { if (g == null) shared++; });
+		var left = 0; for (var j = 0; j < total; j++) if (owner[j] < 0) left++;
+		var isles = data.islands.length, ownIsles = 0;
+		p.islands.forEach(function (g) { if (g != null) ownIsles += g.length; });
+		left.should.equal(8 * (isles - ownIsles), 'only the shared islands\' boxes are no piece\'s own');
+		shared.should.be.aboveOrEqual(0);
+	});
+
+	// The preview worker's port (editor/shelfPlanning.ts) turns a trial's request into one the engine solves afresh
+	// (`afresh`, one sketch solved again), and gives the plan the changed piece's spans; a value's request neither.
+	it('the worker\'s port asks the engine to solve afresh for a trial, and gives the trial\'s plan the piece with the most leaves to upload again; a value, neither', async function () {
+		var doc = docOf(BATTENS), listeners = [], replies = [], asked = [];
+		var port = { addEventListener : function (t, l) { listeners.push(l); }, postMessage : function (m) { replies.push(m); } };
+		var engine = new lib.Engine(), seen = { handle : function (q, send) { asked.push(q); return engine.handle(q, send); } };
+		lib.Engine.serve(S.shelfPlanning(port), seen);
+		var send = async function (seq, trial) {
+			var q = { kind : 'preview', view : 'shelf', seq : seq, doc : doc, outputs : 'all' };
+			// (a device of few uniforms: the plan's numbers in a texture)
+			q[S.RAYS_SHELF] = Object.assign({ maxVectors : 64, have : null }, trial ? { trial : true } : {});
+			listeners.forEach(function (l) { l({ data : q }); });
+			for (var i = 0; i < 50 && replies.length < seq; i++) await flush();
+			return replies[seq - 1][S.RAYS_SHELF];
+		};
+		var value = await send(1, false), trial = await send(2, true);
+		should(asked[0].afresh).equal(undefined, 'a value\'s request as it was');
+		asked[1].afresh.should.equal(true, 'a trial\'s: one sketch solved again');
+		value.plan.data.texture.should.equal(true);
+		should(value.plan.data.reupload).equal(undefined);
+		var t = new lib.Graph().previewTrees(doc), most = null, leaves = -1;
+		Object.keys(t).forEach(function (n) { if (t[n].leaves.length > leaves) { leaves = t[n].leaves.length; most = n; } });
+		var data = trial.plan.data, k = trial.plan.names.indexOf(most), index = {};
+		trial.plan.names.forEach(function (n, j) { index[n] = j; });
+		data.reupload.should.eql(S.pieceSpans(data, data.pieces.map(function (n) { return index[n]; }), k, trial.plan.islands[k]), 'the spans of the piece with the most leaves');
+		Buffer.from(data.values.buffer).equals(Buffer.from(value.plan.data.values.buffer)).should.equal(true, 'the same numbers');
 	});
 
 	it('the page makes no ray plan of the shelf: neither at its result nor at its trial\'s rounds, which ask the preview worker for the plan; a single part is still planned on the page (#650 slice 7e, XV-40)', async function () {

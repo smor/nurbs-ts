@@ -145,6 +145,13 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		u.drawn.should.be.true();
 		// (the same value again: nothing uploaded)
 		(await page.value('window.rays.updateTexels(' + JSON.stringify(rawOf(b)) + ')')).texels.should.equal(0, 'the same value again uploads nothing');
+		// (a trial's plan, Auto's #650 slice 7e: the same numbers, with spans to upload again, `RayData.reupload`: three
+		// whole texels of the rows, and twelve floats of the values from their third, widened to four whole texels)
+		var R = a.rows.length;
+		(R % 4).should.equal(0);
+		var again = await page.value('window.rays.updateTexels(' + JSON.stringify(Object.assign(rawOf(b), { reupload : [[0, 12], [R + 2, 12]] })) + ')');
+		again.drawn.should.be.true();
+		again.texels.should.equal(3 + 4, 'the texels of the spans asked, uploaded again');
 		var kept = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
 		var fresh = await page.value('window.rays.updateTexels(' + JSON.stringify(Object.assign(rawOf(b), { key : b.key + ' anew' })) + ')');
 		fresh.drawn.should.be.true();
@@ -158,6 +165,20 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 		});
 		for (var i = 0; i < W * H; i++) if (kept.depth.data[4 * i + 3] > 0) covered++;
 		covered.should.be.above(SHELF_COVERED);
+		// a restored context holds no texture (`refreshFloatTextures`): the next value of the same tree (the cup as before,
+		// written in place) is uploaded whole, not as its changed texels alone into the new storage, and its pictures are
+		// those of its texture made anew, byte for byte
+		(await page.value('window.rays.loseAndRestore()')).should.be.true();
+		var restored = await page.value('window.rays.updateTexels(' + JSON.stringify(Object.assign(rawOf(a), { key : b.key + ' anew' })) + ')');
+		restored.drawn.should.be.true();
+		console.log('      after a lost context restored: ' + restored.texels + ' texels uploaded for the next value, ' + whole + ' in its texture');
+		restored.texels.should.be.aboveOrEqual(whole, 'uploaded whole after the restore');
+		var back = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
+		(await page.value('window.rays.updateTexels(' + JSON.stringify(Object.assign(rawOf(a), { key : a.key + ' made anew' })) + ')')).drawn.should.be.true();
+		var anew = { depth : await image('rays', 'depth'), normal : await image('rays', 'normal'), leaf : await image('rays', 'leaf') };
+		Object.keys(anew).forEach(function (o) {
+			Buffer.compare(Buffer.from(back[o].data), Buffer.from(anew[o].data)).should.equal(0, 'the ' + o + ' picture after the restore, byte for byte');
+		});
 	});
 	it('a value of the same shelf uploads only the texels it changes by the generic program, and draws the bytes of a texture made anew, a plan of fewer numbers in the same height too @slow', async function () {
 		// (on SwiftShader the generic program's compile takes about 325 s)

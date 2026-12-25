@@ -219,6 +219,12 @@ export interface PreviewRequest {
      * the reply's `trees`; `output` is then not read.
      */
     outputs? : "all";
+    /**
+     * Auto's trial (#650 slice 7e): one sketch, the document's of the most entities and constraints, is solved again as
+     * a value that changed it would be, the cache's solve not looked up (`Graph.previewTrees`' `afresh`), so that a round
+     * that asks the same document again costs what a value costs. The trees are the same; the cache is left as it was.
+     */
+    afresh? : true;
 }
 
 /** Every request the engine takes. */

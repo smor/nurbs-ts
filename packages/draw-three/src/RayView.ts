@@ -55,6 +55,13 @@ export interface RayData {
      * (`fast`, else `glsl`) takes over once compiled. Without it, the plan is drawn as in slice 7b.
      */
     code? : Float32Array;
+    /**
+     * With `texture`: spans of the plan's numbers to upload again although they did not change, as `[start, length]`
+     * pairs of floats counted from the first of `rows` (`values` follow them). Auto's trial (#650 slice 7e) sends the same
+     * shelf again and again, and is to cost what a value that changes one piece costs: the piece's numbers are uploaded
+     * as a value's would be. The same numbers, so the same picture.
+     */
+    reupload? : ReadonlyArray<readonly [number, number]>;
 }
 
 /**
@@ -701,14 +708,14 @@ interface Own { uPreviewRows : { value : Float32Array }; uPreviewValues : { valu
 
 // a plan's numbers as a float texture (`RayData.texture`): rows, then values, a vec4 a texel, `dataWidth` a row (the
 // plan's, never a copy of its constant here)
-function dataTexture( data : RayData ) : THREE.DataTexture {
+function dataTexture( data : RayData, registry : Set<THREE.DataTexture> ) : THREE.DataTexture {
     const width = data.dataWidth;
     if (width == null || !(width > 0)) throw new Error( "RayView: a plan read from a texture gives no dataWidth" );
     const n = (data.rows.length + data.values.length) / 4, h = Math.max( 1, Math.ceil( n / width ) );
     const px = new Float32Array( 4 * width * h );
     px.set( data.rows, 0 );
     px.set( data.values, data.rows.length );
-    const t = floatTexture( px, width, h );
+    const t = floatTexture( px, width, h, registry );
     t.userData.of = data;
     return t;
 }
@@ -737,27 +744,47 @@ function writeTexels( t : THREE.DataTexture, at : number, next : Float32Array | 
     if (marked > 0) t.needsUpdate = true;
     return marked;
 }
-// the float textures of plans not disposed yet (`floatTexture`), made fresh again when a context is restored
-const floatTextures = new Set<THREE.DataTexture>();
-// a float texture of the plan's numbers, `fresh` until three has uploaded it whole (`writeTexels`)
-function floatTexture( px : Float32Array, width : number, h : number ) : THREE.DataTexture {
+// marks for upload, as `writeTexels` marks a change, the spans of a plan's numbers it asks to upload again
+// (`RayData.reupload`), each float `at` + its start on (`at`: where the plan's rows start in the texture), cut at the
+// texture's rows and widened to whole texels; the texels are left as they are. The number of floats marked
+function markTexels( t : THREE.DataTexture, at : number, spans : RayData["reupload"] ) : number {
+    if (spans == null || spans.length == 0) return 0;
+    const px = (t.image as { data : Float32Array }).data, row = 4 * (t.image as { width : number }).width;
+    const whole = t.userData.fresh === true;
+    let marked = 0;
+    for (const [start, length] of spans) {
+        let s = Math.max( 0, at + start - ((at + start) % 4) );
+        const end = Math.min( px.length, at + start + length );
+        while (s < end) {
+            const rowEnd = (Math.floor( s / row ) + 1) * row, e = Math.min( rowEnd, end + ((4 - (end % 4)) % 4) );
+            if (!whole) t.addUpdateRange( s, e - s );
+            marked += e - s;
+            s = e;
+        }
+    }
+    if (marked > 0) t.needsUpdate = true;
+    return marked;
+}
+// a float texture of the plan's numbers, `fresh` until three has uploaded it whole (`writeTexels`), kept in its view's
+// `registry` until disposed, so that a restored context uploads it whole again (`refreshFloatTextures`)
+function floatTexture( px : Float32Array, width : number, h : number, registry : Set<THREE.DataTexture> ) : THREE.DataTexture {
     const t = new THREE.DataTexture( px, width, h, THREE.RGBAFormat, THREE.FloatType );
     t.minFilter = THREE.NearestFilter; t.magFilter = THREE.NearestFilter; t.generateMipmaps = false;
     t.needsUpdate = true;
     t.userData.fresh = true;
     t.onUpdate = () => { t.userData.fresh = false; };
-    floatTextures.add( t );
-    t.addEventListener( "dispose", () => { floatTextures.delete( t ); } );
+    registry.add( t );
+    t.addEventListener( "dispose", () => { registry.delete( t ); } );
     return t;
 }
-// a restored context holds none of the textures' storage: each is uploaded whole at its next use, its pending ranges
-// dropped (they would be uploaded alone into new storage)
-function refreshFloatTextures() : void {
-    for (const t of floatTextures) { t.clearUpdateRanges(); t.userData.fresh = true; t.needsUpdate = true; }
+// a restored context holds none of the textures' storage: each of the view's is uploaded whole at its next use, its
+// pending ranges dropped (they would be uploaded alone into new storage)
+function refreshFloatTextures( registry : Set<THREE.DataTexture> ) : void {
+    for (const t of registry) { t.clearUpdateRanges(); t.userData.fresh = true; t.needsUpdate = true; }
 }
 // a program's own numbers for a plan (its texture made when the plan reads one), and the looks' texture it reads
-const ownOf = ( data : RayData, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
-    uPreviewData : { value : data.texture === true ? dataTexture( data ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
+const ownOf = ( data : RayData, registry : Set<THREE.DataTexture>, looks : THREE.Texture | null = null, looked = 0 ) : Own => ({ uPreviewRows : { value : data.rows }, uPreviewValues : { value : data.values },
+    uPreviewData : { value : data.texture === true ? dataTexture( data, registry ) : null }, uLooks : { value : looks }, uLooked : { value : looked } });
 // (`fast`: the plan's faster program, `RayData.fast`, or its only one: the program the view keeps)
 // (`generic`: the generic program, one a view, never released while the view lives: its key and faces are the plan's it
 // draws now, #650 slice 7c)
@@ -785,6 +812,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // antialiases its edges with more rays)
     const renderer = new THREE.WebGLRenderer( { canvas : canvas, antialias : false, alpha : false } );
     renderer.setPixelRatio( Math.min( deviceRatio(), options.maxPixelRatio ) );
+    // this view's float textures of plans not disposed yet (`floatTexture`), made fresh again when its context is restored
+    const floatTextures = new Set<THREE.DataTexture>();
     // lit as the mesh view is (View.ts): through a filmic curve at its exposure, in the room environment
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = options.exposure ?? 1;
@@ -1040,11 +1069,12 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         if (t != null && was != null && data.texture === true && was.key == data.key && was.dataWidth == data.dataWidth && was.rows.length == data.rows.length && was.values.length == data.values.length) {
             writeTexels( t, 0, data.rows );
             writeTexels( t, data.rows.length, data.values );
+            markTexels( t, 0, data.reupload );
             t.userData.of = data;
             return;
         }
         t?.dispose();
-        o.uPreviewData.value = data.texture === true ? dataTexture( data ) : null;
+        o.uPreviewData.value = data.texture === true ? dataTexture( data, floatTextures ) : null;
     };
     // the volume's program (`volume`): its plan's key, its numbers and the box, and whether it compiled and linked; the
     // latest plan given; the float target the grid's lengths are drawn to
@@ -1065,7 +1095,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     const volumeOf = ( data : RayData ) => {
         if (volumeProgram != null && volumeProgram.key == data.key) { setOwn( volumeProgram.own, data ); return volumeProgram; }
         if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
-        const own : Own = ownOf( data );
+        const own : Own = ownOf( data, floatTextures );
         const material = new THREE.RawShaderMaterial( { glslVersion : THREE.GLSL3, vertexShader : VERTEX, fragmentShader : volumeFragment( data.glsl ),
             uniforms : { ...own, ...box }, depthTest : false, depthWrite : false } );
         const mesh = new THREE.Mesh( geometry, material );
@@ -1110,12 +1140,13 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             const n = code.length + rows.length + values.length;
             writeTexels( t, 0, code ); writeTexels( t, code.length, rows ); writeTexels( t, code.length + rows.length, values );
             writeTexels( t, n, null );
+            markTexels( t, code.length, data?.reupload );
             return t;
         }
         const px = new Float32Array( 4 * width * h );
         px.set( code, 0 ); px.set( rows, code.length ); px.set( values, code.length + rows.length );
         t?.dispose();
-        return floatTexture( px, width, h );
+        return floatTexture( px, width, h, floatTextures );
     };
     const genericOwn = ( data : RayData ) => { if (gen != null) gen.program.own.uPreviewData.value = genericTexture( data, gen.program.own.uPreviewData.value ); };
     // (whether `warm` was asked: a view made with `warm` false compiles its generic program at the first `generic()`, and
@@ -1200,7 +1231,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         if (text == null || fastFailed.has( key ) || shown == null || shown.key != key || latest != key) return;
         dropUpgrade();
         // (the numbers of this plan's own tree: its latest values, or those it came with)
-        const own : Own = ownOf( latestData != null && latestData.key == data.key ? latestData : data, lookTexture, lookLooked );
+        const own : Own = ownOf( latestData != null && latestData.key == data.key ? latestData : data, floatTextures, lookTexture, lookLooked );
         const material = litMaterial( data, own, curvature, f, key, text );
         const mesh = new THREE.Mesh( geometry, material );
         mesh.frustumCulled = false;
@@ -1399,7 +1430,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             // (a key whose faster program compiled before goes to it at once: three and the driver keep it; the back view of a
             // pair compiles the part's own program at once, #650 slice 7c)
             const fast = data.fast == null || fastReady.has( key ) || myRole == "back", glsl = data.fast != null && fast ? data.fast : data.glsl;
-            const own : Own = ownOf( data, lookTexture, lookLooked );
+            const own : Own = ownOf( data, floatTextures, lookTexture, lookLooked );
             const material = litMaterial( data, own, curvature, f, key, glsl );
             const mesh = new THREE.Mesh( geometry, material );
             mesh.frustumCulled = false;
@@ -1705,7 +1736,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         if (reads.has( name ) || typeof f != "function") continue;
         calls[name] = ( ...a : Array<unknown> ) : unknown => { canvasStale = true; return (f as ( ...b : Array<unknown> ) => unknown).apply( view, a ); };
     }
-    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; cameraKey = null; sizeKey = null; refreshFloatTextures(); } );
+    renderer.domElement.addEventListener( "webglcontextrestored", () => { canvasStale = true; cameraKey = null; sizeKey = null; refreshFloatTextures( floatTextures ); } );
     if (options.warm !== false) warm();
     return view;
 }

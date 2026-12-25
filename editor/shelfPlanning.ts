@@ -31,8 +31,9 @@ export interface ShelfPlanAsk {
     have : string | null;
     /**
      * Auto's trial (`RaysFeed` probes the same document again and again): the round is to cost what a value that changes
-     * one piece costs, so the last plan is not reused, and the piece with the most leaves is boxed and packed again
-     * (`planShelf`'s `asOneChange`).
+     * one piece costs, so the document's largest node is parsed again (`DocTextStore.apply`), the engine solves one
+     * sketch again (the request's `afresh`), the last plan is not reused, the piece with the most leaves is boxed and
+     * packed again (`planShelf`'s `asOneChange`), and its numbers are uploaded again (the plan's `reupload`).
      */
     trial? : boolean;
 }
@@ -40,8 +41,11 @@ export interface ShelfPlanAsk {
 /** Where a shelf's piece's volume is measured: each island its leaves make up, with its box (`RayView.volume`). */
 export type RaysPieceIslands = ReadonlyArray<{ island : number, box : RayBounds }>;
 
-/** The shelf's plan as one tree (`RayPlans.shelf`), each leaf naming its piece (`pieces`). */
-export type ShelfRayData = RayPlan & { pieces : Array<string> };
+/**
+ * The shelf's plan as one tree (`RayPlans.shelf`), each leaf naming its piece (`pieces`); a trial's plan names the spans
+ * of its numbers to upload again (`reupload`, draw-three's `RayData.reupload`).
+ */
+export type ShelfRayData = RayPlan & { pieces : Array<string>, reupload? : Array<[number, number]> };
 
 /** The shelf by rays: its plan, and what the page reads of each piece. */
 export interface ShelfPlan {
@@ -150,11 +154,13 @@ export function planShelf( trees : { readonly [output : string] : ModelPreview }
     const made = `${String( maxVectors )} ${JSON.stringify( spec )} ${Object.keys( texts ).map( n => `${JSON.stringify( n )}:${keyOf[n] ?? ""}` ).join( "," )}`;
     const kept = asOneChange ? null : cache.reuse( made );
     if (kept != null) return kept;
+    // (the piece a trial treats as changed: the one with the most leaves)
+    let changed : string | null = null;
     if (asOneChange) {
         let most : string | null = null, leaves = -1;
         for (const n of Object.keys( texts )) {
             const t = trees[n], k = t != null && t.unsupported == null ? t.leaves.length : 0;
-            if (k > leaves) { leaves = k; most = texts[n] ?? null; }
+            if (k > leaves) { leaves = k; most = texts[n] ?? null; changed = n; }
         }
         if (most != null) cache.forget( most );
     }
@@ -197,7 +203,32 @@ export function planShelf( trees : { readonly [output : string] : ModelPreview }
     } );
     const out : ShelfPlan = { data : { ...plan, pieces : s.piece.map( k => order[k] ?? "" ) }, names : order, moves, islands, boxes, keys : order.map( n => keyOf[n] ?? "" ) };
     cache.keep( made, out, new Set( Object.values( texts ) ) );
-    return out;
+    // (a trial's plan: the changed piece's numbers uploaded again, as a value's would be; the plan kept has none)
+    const k = changed != null ? order.indexOf( changed ) : -1;
+    if (k < 0 || plan.texture !== true) return out;
+    return { ...out, data : { ...out.data, reupload : pieceSpans( plan, s.piece, k, islands[k] ?? null ) } };
+}
+
+/**
+ * The spans of a shelf plan's numbers that hold one piece's (`RayData.reupload`, counted from the first of `rows`, `values`
+ * after them): its leaves' rows, their numbers, their culling boxes, and its islands' boxes. What a value that changes
+ * that piece writes, at most (#650 slice 7e: Auto's trial uploads them again).
+ *
+ * @param plan the shelf's plan (`RayPlans.plan` of `RayPlans.shelf`'s tree)
+ * @param piece each leaf's piece, by its index in the shelf's order
+ * @param k the piece's index
+ * @param islands the piece's islands, or null when it shares one
+ */
+export function pieceSpans( plan : RayPlan, piece : ReadonlyArray<number>, k : number, islands : RaysPieceIslands | null ) : Array<[number, number]> {
+    const a = piece.indexOf( k ), b = piece.lastIndexOf( k ) + 1, n = piece.length, rows = plan.rows.length;
+    if (a < 0) return [];
+    // (the values: each leaf's numbers, then each island's box, then each leaf's culling box at `boxAt`)
+    const isles = plan.islands?.length ?? 0, culled = plan.boxAt != null, islandAt = (culled ? 4 * (plan.boxAt ?? 0) : plan.values.length) - 8 * isles;
+    const end = b < n ? 4 * (plan.offsets[b] ?? 0) : islandAt, start = 4 * (plan.offsets[a] ?? 0);
+    const spans : Array<[number, number]> = [[12 * a, 12 * (b - a)], [rows + start, end - start]];
+    for (const g of islands ?? []) spans.push( [rows + islandAt + 8 * g.island, 8] );
+    if (culled) spans.push( [rows + 4 * (plan.boxAt ?? 0) + 8 * a, 8 * (b - a)] );
+    return spans;
 }
 
 /**
@@ -236,7 +267,7 @@ export function shelfPlanning( port : EnginePort ) : EnginePort {
     return {
         addEventListener( type, listener ) {
             port.addEventListener( type, event => {
-                let q = event.data as { kind? : unknown, view? : unknown, seq? : unknown, outputs? : unknown, doc? : GraphDocument, [RAYS_SHELF]? : unknown, [RAYS_SHELF_TEXT]? : DocTextDelta } | null;
+                let q = event.data as { kind? : unknown, view? : unknown, seq? : unknown, outputs? : unknown, doc? : GraphDocument, afresh? : true, [RAYS_SHELF]? : unknown, [RAYS_SHELF_TEXT]? : DocTextDelta } | null;
                 // (a document sent as a change of its text: the document it makes, in place of the one the request carries)
                 const delta = q?.[RAYS_SHELF_TEXT];
                 if (q != null && delta != null) {
@@ -251,7 +282,12 @@ export function shelfPlanning( port : EnginePort ) : EnginePort {
                         return;
                     }
                 }
-                if (q != null && q.kind == "preview" && q.outputs == "all" && isAsk( q[RAYS_SHELF] )) specs.set( id( q.view, q.seq ), (q.doc?.view?.shelf as ShelfSpec | undefined) ?? null );
+                const asked = q?.[RAYS_SHELF];
+                if (q != null && q.kind == "preview" && q.outputs == "all" && isAsk( asked )) {
+                    specs.set( id( q.view, q.seq ), (q.doc?.view?.shelf as ShelfSpec | undefined) ?? null );
+                    // (a trial's round: the engine solves one sketch again, as for a value that changed it, `afresh`)
+                    if (asked.trial === true) q = { ...q, afresh : true };
+                }
                 listener( q === event.data ? event : { data : q } );
             } );
         },

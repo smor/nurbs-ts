@@ -281,6 +281,8 @@ export class ModelError extends Error {
 
 /** How many documents' failed unions of outputs a model keeps (`Model.previewTrees`): a shelf or two being edited. */
 const UNION_FAILURES_KEPT = 4;
+// how many sketches were solved, not found in a cache (`Model.sketchSolves`)
+let solves = 0;
 
 export class Model {
     /**
@@ -297,15 +299,17 @@ export class Model {
 
     // A document made ready to build: its parameters' values, its switches resolved, its sketches' profiles and its
     // offsets written out, a round as the output lifted over its transforms; and how a value and a point are read.
-    // `reuse`: a preview's sketches reuse their drawing's last diagnosis (`solveSketch`), never an evaluation's
-    private prepared( given : ModelDocument, reuse = false ) {
+    // `reuse`: a preview's sketches reuse their drawing's last diagnosis (`solveSketch`), never an evaluation's.
+    // `afresh`: the sketch of the most entities and constraints is solved again, as a value that changed it would be
+    // (`Model.afreshOf`, Auto's trial: `previewTrees`)
+    private prepared( given : ModelDocument, reuse = false, afresh = false ) {
         if (given.version !== 1) throw new Error( "Model: unknown document version " + String( given.version ) );
         if (given.features?.[given.output] == null) throw new Error( `Model: the output "${given.output}" is not a feature` );
-        const solved = new Map<string, SolvedSketch>();
-        const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache, reuse );
+        const solved = new Map<string, SolvedSketch>(), again = afresh ? Model.afreshOf( given.sketches ?? {} ) : null;
+        const params = Model.parameters( given.parameters ?? {}, given.sketches ?? {}, solved, this.cache, reuse, again );
         const chosen : { [id : string] : boolean } = {};
         // switches first, so a branch left out is not built from its sketch (every sketch is still solved and reported)
-        const sketched = Model.sketched( Model.choose( given, params, chosen ), params, solved, this.cache, reuse );
+        const sketched = Model.sketched( Model.choose( given, params, chosen ), params, solved, this.cache, reuse, again );
         const doc = Model.liftRound( Model.expandOffsets( sketched, params ) );
         const num = (v : ModelValue, what : string) : number => {
             if (typeof v == "number") { if (!isFinite( v )) throw new Error( `Model: ${what} is not finite` ); return v; }
@@ -332,8 +336,8 @@ export class Model {
      * feature: a leaf that is not a box, a cylinder, a prism or the catalogue's cone; a round, a shell or a lattice.
      * A document that cannot be read (an unknown feature, an expression that fails) throws, as `evaluate` does.
      */
-    public previewTree( given : ModelDocument ) : ModelPreview {
-        return this.previewTrees( given, [given.output] )[0] ?? { unsupported : "the document gave no preview tree", feature : given.output };
+    public previewTree( given : ModelDocument, afresh = false ) : ModelPreview {
+        return this.previewTrees( given, [given.output], afresh )[0] ?? { unsupported : "the document gave no preview tree", feature : given.output };
     }
 
     /**
@@ -345,8 +349,13 @@ export class Model {
      * one, it throws, as `previewTree` always has. When the union cannot be prepared although every output can, each
      * output is prepared alone and its tree given (each as `previewTree` gives it); the union's failure is said once in the
      * console and kept for these features, so that later requests prepare the outputs alone without trying it again.
+     *
+     * With `afresh` (Auto's trial, #650 slice 7e: the same document asked again and again, timed as a value that changes
+     * one piece), the document's sketch of the most entities and constraints is solved again, its cache's solve not
+     * looked up, as a value that changed it would solve it (with its drawing's last diagnosis); the cache is left as it
+     * was, and the trees are the same.
      */
-    public previewTrees( given : ModelDocument, outputs : ReadonlyArray<string> ) : Array<ModelPreview> {
+    public previewTrees( given : ModelDocument, outputs : ReadonlyArray<string>, afresh = false ) : Array<ModelPreview> {
         // (its sketches reuse the diagnosis of their drawing's last solve: a preview while a value moves, #650; the
         // evaluation of the same values diagnoses afresh)
         let union = "outputs";
@@ -355,13 +364,13 @@ export class Model {
         // (the key is the features' text, built only once a union has failed: on the pottery it takes about 2 ms, #371)
         const failureKey = outputs.length > 1 && this.unionFailures.length > 0 ? JSON.stringify( [given.features, outputs] ) : null;
         const aloneEach = () : Array<ModelPreview> => outputs.map( o => {
-            try { return this.previewTrees( given, [o] )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
+            try { return this.previewTrees( given, [o], afresh )[0] ?? { unsupported : "the document gave no preview tree", feature : o }; }
             catch (e) { return { unsupported : e instanceof Error ? e.message : String( e ), feature : o }; }
         } );
         if (failureKey != null && this.unionFailures.includes( failureKey )) return aloneEach();
         if (outputs.length > 1) {
             try {
-                merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true );
+                merged = this.prepared( { ...given, features : { ...given.features, [union] : { type : "union", of : [...outputs] } }, output : union }, true, afresh );
             } catch (err) {
                 // (one output that cannot be prepared spoils the union: each is then prepared alone, and the one that
                 // fails is said for itself; when every output is prepared alone, their trees are right and are given,
@@ -374,14 +383,14 @@ export class Model {
                 return alone;
             }
         }
-        let { doc, params, num, point } = merged ?? this.prepared( { ...given, output : outputs[0] ?? given.output }, true );
+        let { doc, params, num, point } = merged ?? this.prepared( { ...given, output : outputs[0] ?? given.output }, true, afresh );
         let features = doc.features;
         // the feature an output stands for once its switches are resolved, read in the merged preparation when it holds it
         const resolved = ( asked : string ) : string => {
             if (merged == null) return doc.output;
             const to = Model.choose( { ...given, output : asked }, merged.params ).output;
             if (own( merged.doc.features, to ) != null) { ({ doc, params, num, point } = merged); features = doc.features; return to; }
-            ({ doc, params, num, point } = this.prepared( { ...given, output : asked }, true ));
+            ({ doc, params, num, point } = this.prepared( { ...given, output : asked }, true, afresh ));
             features = doc.features;
             return doc.output;
         };
@@ -1032,7 +1041,7 @@ export class Model {
      * (`solveSketch`).
      */
     public static parameters( defs : { [name : string] : ModelValue | ModelMeasure }, sketches : { [id : string] : ModelSketch } = {},
-                              solved : Map<string, SolvedSketch> = new Map(), memo? : Map<string, unknown>, reuse = false ) : { [name : string] : number } {
+                              solved : Map<string, SolvedSketch> = new Map(), memo? : Map<string, unknown>, reuse = false, afresh : string | null = null ) : { [name : string] : number } {
         const out : { [name : string] : number } = {}, visiting = new Set<string>();
         const expression = (d : ModelValue, what : string) : number => {
             if (typeof d == "number") return d;
@@ -1054,7 +1063,7 @@ export class Model {
             if (typeof d == "object") {
                 const m = d;
                 if (typeof m.sketch != "string" || typeof m.measure != "string") throw new Error( `Model: parameter "${name}" is a number, an expression or a measure { sketch, measure }` );
-                v = Sketches.measure( Model.solveSketch( m.sketch, sketches, solved, memo, expression, `parameter "${name}"`, reuse ), m.measure );
+                v = Sketches.measure( Model.solveSketch( m.sketch, sketches, solved, memo, expression, `parameter "${name}"`, reuse, afresh === m.sketch ), m.measure );
             } else v = expression( d, `parameter "${name}"` );
             if (!isFinite( v )) throw new Error( `Model: parameter "${name}" is not finite` );
             visiting.delete( name );
@@ -1073,8 +1082,10 @@ export class Model {
     // values, and whether it must be fully constrained). Such a solve is never kept under the full solve's key, so an evaluation of the
     // same values solves and diagnoses afresh; a drawing changed in shape (a constraint added) has another key, and is
     // diagnosed afresh too. The first solve of a drawing, with nothing to reuse, is a full one.
+    // With `afresh` (a trial's, `previewTrees`), the sketch is solved as at values not seen yet: its solve in `memo` is not
+    // looked up (by its text or by its key, both still computed, as for any value), and nothing new is kept.
     private static solveSketch( id : string, sketches : { [id : string] : ModelSketch }, solved : Map<string, SolvedSketch>, memo : Map<string, unknown> | undefined,
-                                expression : (d : ModelValue, what : string) => number, by : string, reuse = false ) : SolvedSketch {
+                                expression : (d : ModelValue, what : string) => number, by : string, reuse = false, afresh = false ) : SolvedSketch {
         const known = solved.get( id );
         if (known != null) return known;
         const s = own( sketches, id );
@@ -1092,9 +1103,9 @@ export class Model {
         // of the pottery shelf's preview trees after an edit. Equal texts have equal canonical forms, so the result is the same
         const text = memo == null ? null : "sketch-text:" + JSON.stringify( [s.document, values, s.requireFull === true] );
         const seen = text == null ? undefined : memo?.get( text ) as SolvedSketch | undefined;
-        if (seen != null && seen.id == id) { solved.set( id, seen ); return seen; }
+        if (!afresh && seen != null && seen.id == id) { solved.set( id, seen ); return seen; }
         const key = "sketch:" + Model.hash( Model.canonical( { document : s.document, values : values, requireFull : s.requireFull === true } ) );
-        let r = memo?.get( key ) as SolvedSketch | undefined;
+        let r = afresh ? undefined : memo?.get( key ) as SolvedSketch | undefined;
         if (r == null || r.id != id) {
             // (the shape leaves out the values of the document's own parameters, which a graph's sketch node changes as a
             // value; it is hashed only for a sketch solved now, not for each one found in the cache)
@@ -1102,7 +1113,8 @@ export class Model {
                 requireFull : s.requireFull === true } ) );
             const earlier = reuse && shape != null ? memo?.get( shape ) as SketchDiagnosis | undefined : undefined;
             r = Sketches.solve( id, { ...s, params : values }, (v : ModelValue) => typeof v == "number" ? v : NaN, earlier );
-            if (earlier == null) { memo?.set( key, r ); if (shape != null) memo?.set( shape, r.result.diagnosis ); }
+            solves++;
+            if (earlier == null && !afresh) { memo?.set( key, r ); if (shape != null) memo?.set( shape, r.result.diagnosis ); }
         }
         // (only a fully diagnosed solve is found by its text, as by its key: a reused diagnosis is a preview's alone)
         if (text != null && memo?.get( key ) === r) memo.set( text, r );
@@ -1118,14 +1130,14 @@ export class Model {
      * fails the feature that uses it, its reason named; one with several closed regions is refused for now (choosing
      * regions by name is #328). A revolve or a sweep takes its sketch drawn on no plane: they place the profile themselves.
      */
-    public static sketched( doc : ModelDocument, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false ) : ModelDocument {
+    public static sketched( doc : ModelDocument, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false, afresh : string | null = null ) : ModelDocument {
         const sketches = doc.sketches ?? {};
         const expression = (v : ModelValue, what : string) : number => {
             const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
             if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
             return x;
         };
-        Model.solveSketches( sketches, params, solved, memo, reuse );
+        Model.solveSketches( sketches, params, solved, memo, reuse, afresh );
         if (!Object.values( doc.features ).some( f => (f.type == "extrude" || f.type == "lathe" || f.type == "sweep") && Model.fromSketch( f.profile ) != null )) return doc;
         const features : { [id : string] : ModelFeature } = {};
         for (const [id, f] of Object.entries( doc.features )) {
@@ -1134,7 +1146,7 @@ export class Model {
             try {
                 if (!Object.prototype.hasOwnProperty.call( sketches, key )) throw new Error( `Model: "${id}" takes its profile from the sketch "${key}", which is not a sketch of the document` );
                 const name = key.slice( key.lastIndexOf( "/" ) + 1 );
-                const profiles = Model.profilesOf( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"`, reuse ), name );
+                const profiles = Model.profilesOf( Model.solveSketch( key, sketches, solved, memo, expression, `"${id}"`, reuse, afresh === key ), name );
                 if (profiles.length > 1) throw new Error( `Model: the sketch "${key}" has ${String( profiles.length )} closed regions, and "${id}" takes one for now (choosing regions by name comes with #328); draw one region, or one sketch per region` );
                 const plane = own( sketches, key )?.plane;
                 if (plane != null && f.type != "extrude")
@@ -1166,20 +1178,36 @@ export class Model {
      * Solves every sketch of a document not solved yet (into `solved`), at the parameters' values; with `reuse` (a
      * preview's), from their drawings' last diagnoses (`solveSketch`).
      */
-    public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false ) : void {
+    public static solveSketches( sketches : { [id : string] : ModelSketch }, params : { [name : string] : number }, solved : Map<string, SolvedSketch>, memo? : Map<string, unknown>, reuse = false, afresh : string | null = null ) : void {
         const expression = (v : ModelValue, what : string) : number => {
             const x = typeof v == "number" ? v : typeof v == "string" ? Expr.evaluate( v, params ) : NaN;
             if (!isFinite( x )) throw new Error( `Model: ${what} must be a finite number or an expression` );
             return x;
         };
         for (const [id, sk] of Object.entries( sketches )) {
-            const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document", reuse );
+            const r = Model.solveSketch( id, sketches, solved, memo, expression, "the document", reuse, afresh === id );
             // a sketch required fully constrained (decision D5), by the model or by its own document, is refused even when
             // nothing uses it yet; the solve says "not-fully-constrained" for either
             const fail = sk.requireFull === true || sk.document.requireFull === true || r.result.status == "not-fully-constrained" ? Sketches.failure( r ) : null;
             if (fail != null) throw new Error( `Model: ${fail}` );
         }
     }
+
+    /**
+     * The sketch a trial solves again (`previewTrees`' `afresh`): the one of the most entities and constraints, the first
+     * in the document's order among equals; null for none.
+     */
+    public static afreshOf( sketches : { [id : string] : ModelSketch } ) : string | null {
+        let most : string | null = null, size = -1;
+        for (const [id, s] of Object.entries( sketches )) {
+            const n = s.document.entities.length + s.document.constraints.length;
+            if (n > size) { size = n; most = id; }
+        }
+        return most;
+    }
+
+    /** How many sketches every model has solved since the module was loaded (a solve found in a cache is not counted). */
+    public static get sketchSolves() : number { return solves; }
 
     // the sketch a profile is taken from, or null for a profile written out
     private static fromSketch( p : ProfileSpec | ModelSketchProfile ) : string | null {

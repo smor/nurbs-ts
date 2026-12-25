@@ -7,7 +7,7 @@ import { RayPlans } from "../src/index.js";
 import type { GraphDocument } from "../src/index.js";
 import type { DrawLook, FrameTime, RayBox, RayData } from "@nurbs-ts/draw-three";
 import type { ShelfAnswer, ShelfSource, TreeAnswer, TreeSource } from "./previewTrees.js";
-import type { RaysPieceIslands } from "./shelfPlanning.js";
+import type { RaysPieceIslands, ShelfPlan } from "./shelfPlanning.js";
 import { pageHidden, pageHides, pageQuiet, pageShown, AUTO_COMPILE_WAIT_MS, AUTO_LIVE_WINDOW_MS, AUTO_NO_ANSWER_MS, AUTO_REST_MARGIN_MS, AUTO_PROBES, AUTO_WARM_TRIES, AutoChooser } from "./auto.js";
 /** The words a piece's card gives when its box meets another's and its volume by rays cannot be told apart. */
 export const RAYS_SHARED_ISLAND = "its box meets another piece's: its volume by rays is not told apart";
@@ -23,6 +23,16 @@ const RAYS_NO_SHELF = "the rays are given no shelf to draw";
  * of its exact volume on SwiftShader, test/testRayDraw.cjs).
  */
 export const VOLUME_GRID_MOVING = 160, VOLUME_GRID = 480;
+
+/**
+ * How long the shelf shows no new value before its pieces' volumes are measured, in ms: the volume is measured again only
+ * when a drag slows or stops (the owner's decision of 2026-12-22, #650). A piece's volume pass (480 x 480 rays over its
+ * island, 40 to 45 ms of GPU for a pot of the pottery on a recent laptop GPU, measured 2026-12-25) drawn right behind a
+ * value's picture held the next picture with it: 63 to 68 ms on the GPU's clock instead of 22 to 25. Auto's trial on the
+ * pottery shows a value every 60 to 140 ms, as a drag does (each value a result asked, planned and drawn); 300 ms without
+ * one is a hand that slowed or stopped. Volumes kept by a piece's tree are told at once.
+ */
+export const SHELF_VOLUME_IDLE_MS = 300;
 
 /** The part's volume by rays, as `RaysFeed` reports it: in mm³, and whether it is a dragged value's (else the exact result's). */
 export interface RaysMeasure { volume : number; dragging : boolean }
@@ -81,6 +91,13 @@ export interface RaysRecord { doc : string; output : string | undefined }
 export interface RaysDress { looks : ReadonlyArray<DrawLook> | null; box : RayBox | null }
 
 /** What `RaysFeed` tells: the Rays adapter's `show`, `looks`, `activate`, `maxVectors`, `moving` and `volume`. */
+/**
+ * What a round of Auto's trial gives (`RaysFeed.probe`): false to end the trial, true when it asked and planned the part
+ * (its frame is then timed, `frameTime`), a round's own time to the end of its picture on the canvas (the shelf's, ms), or
+ * "again" to take the round again (a picture not drawn by the program the part keeps, or a shelf changed meanwhile).
+ */
+type ProbeRound = boolean | "again" | { ms : number };
+
 export interface RaysTarget {
     show( part : RayData | { unsupported : string } ) : void;
     /**
@@ -180,7 +197,7 @@ export class RaysFeed {
     // the parts on trial whose page was never quiet within AUTO_QUIET_WAIT_MS: not judged, the menu says so
     private readonly busy = new Set<string>();
     // each part's probe round, kept to probe it again once its page is quiet and its program drawn (B2)
-    private readonly rounds = new Map<string, () => Promise<boolean>>();
+    private readonly rounds = new Map<string, () => Promise<ProbeRound>>();
     // the parts whose rays have drawn a picture: the shelf's compile wait asks no view mesh for them again
     private readonly drawnKeys = new Set<string>();
     // the last live value's input (a slider whose rebuilds are quick): its result's rays picture is timed for Auto
@@ -242,14 +259,16 @@ export class RaysFeed {
         if (!this.shelf) this.unmeasured();
     }
 
-    // a part on trial under Auto, timed as a drag draws a value, AUTO_PROBES times or until judged: `round` asks the
-    // preview engine for the part's tree at the same values (on the drag's own channel, warm, as a drag asks) and plans it
-    // on the page, then the GPU's frame at the drag's ratio is timed (`frameTime`); a latency is their sum. (Measured
+    // a part on trial under Auto, timed as a drag draws a value, AUTO_PROBES times or until judged. For a single part,
+    // `round` asks the preview engine for the part's tree at the same values (on the drag's own channel, warm, as a drag
+    // asks) and plans it on the page, then the GPU's frame at the drag's ratio is timed (`frameTime`); a latency is their
+    // sum. For the shelf, `round` is a value's whole path and gives its own time (`shelfRound`: the preview worker plans
+    // the shelf, #650 slice 7e), and no frame is added. (Measured
     // 2026-12-21 on the vine column: the first exact tree's round trip after the document opened took 28 ms, the drag's
     // warm ones far less: the open's own round trip is not a drag's.) A probe with no frame while the context stays and the
     // shader compiled (the GPU did not finish within RayView's FENCE_WAIT_MS) counts as AUTO_NO_ANSWER_MS, so that a part
     // never stays on trial for ever. A gesture stops the probes: its own values are timed instead
-    private async probe( key : string, round : () => Promise<boolean> ) : Promise<void> {
+    private async probe( key : string, round : () => Promise<ProbeRound> ) : Promise<void> {
         const time = this.rays.frameTime;
         this.rounds.set( key, round );
         if (time == null || this.probing.has( key )) return;
@@ -265,7 +284,7 @@ export class RaysFeed {
             if (this.view != "auto" || this.shownKey != key || this.dragging) return;
             this.busy.delete( key );
             // (a first round, dropped: it warms the engine's channel, the plan's caches and the GPU's program)
-            if (!(await round())) return;
+            if ((await round()) === false) return;
             // (and its frame, asked again while the GPU does not answer: the program's compile for a render target)
             for (let w = 0; w < AUTO_WARM_TRIES; w++) {
                 const f = await time.call( this.rays );
@@ -274,9 +293,14 @@ export class RaysFeed {
             let retries = 0;
             for (let i = 0; i < AUTO_PROBES && this.chooser.verdict( key ).kind == "trial"; i++) {
                 const t = performance.now(), hid = pageHides();
-                if (this.dragging || !(await round())) return;
+                if (this.dragging) return;
+                // (the latest round asked for the part: a result of the same part kept meanwhile, the shelf's pieces built
+                // again, asks its own, and this trial goes on with it)
+                const r = await (this.rounds.get( key ) ?? round)();
+                if (r === false) return;
                 const base = performance.now() - t;
-                const f = await time.call( this.rays );
+                // (a round that timed itself, the shelf's: its time, or taken again when it could not be timed)
+                const f : FrameTime = r === "again" ? { missed : "superseded" } : r === true ? await time.call( this.rays ) : { ms : r.ms };
                 if (this.view != "auto" || this.shownKey != key || this.dragging) return;
                 // (a plan superseded meanwhile is asked again, a few times; a lost context or a part not drawn ends the
                 // trial, `watch` judging it; only a GPU that did not finish counts, as AUTO_NO_ANSWER_MS)
@@ -284,7 +308,8 @@ export class RaysFeed {
                 // (a page hidden during the probe drew nothing worth timing: the probe is dropped, and taken again once shown)
                 if (pageHidden() || pageHides() != hid) { await pageShown(); if (this.view != "auto" || this.shownKey != key) return; i--; continue; }
                 if ("missed" in f && f.missed != "timeout") return;
-                this.chooser.sample( key, base + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
+                // (a round that timed itself gives the whole latency; a single part's round adds its frame)
+                this.chooser.sample( key, (typeof r == "object" ? 0 : base) + AUTO_REST_MARGIN_MS + ("ms" in f ? f.ms : AUTO_NO_ANSWER_MS) );
                 this.judgedListener();
             }
             this.demoted();
@@ -407,6 +432,8 @@ export class RaysFeed {
     }
 
     // each piece's volume by rays: those kept by tree text at once, the others measured one by one over their island's box
+    // each piece's volume by rays: those kept by tree text at once, the others measured one by one over their island's box,
+    // once the shelf has shown no other value for SHELF_VOLUME_IDLE_MS
     private measureShelf( texts : ReadonlyArray<string>, seq : number ) : void {
         const d = this.shelfDrawn, host = this.shelfHost;
         if (d == null || host == null) return;
@@ -440,7 +467,8 @@ export class RaysFeed {
                 next();
             }, () => { next(); } );
         };
-        next();
+        // (the passes once no other value came for SHELF_VOLUME_IDLE_MS: a drag's values draw with the GPU to themselves)
+        setTimeout( () => { if (n == this.measures && this.shelfShown == seq) next(); }, SHELF_VOLUME_IDLE_MS );
     }
 
     // the shelf under Rays: the last shelf result's plan, made in the preview worker from its trees, shown; the mesh stands
@@ -469,26 +497,50 @@ export class RaysFeed {
             this.shelfHost?.onTrees?.( a.ms );
             this.rays.moving( false );
             if ("unsupported" in a) { this.lastShelf = null; this.shownKey = null; this.shelfDrawn = null; this.shelfHost?.onVolumes( {} ); this.rays.show( { unsupported : a.unsupported } ); this.rays.activate( true ); return; }
-            const s = a.plan;
-            const key = `shelf ${s.data.key}`;
-            this.lastShelf = key;
-            // (only the pieces shown now are kept: an edit's old pieces are let go)
-            const live = new Set( s.keys );
-            for (const key of [...this.shelfVolumes.keys()]) if (!live.has( key )) this.shelfVolumes.delete( key );
-            this.shelfDrawn = { names : s.names, pieces : s.data.pieces, moves : s.moves, islands : s.islands, texts : s.keys, boxes : s.boxes };
-            const drawn = this.present( s.data, key );
-            this.dressShelf();
-            this.rays.activate( true );
-            if (!drawn) { this.shelfHost?.onVolumes( {} ); return; }
-            this.measureShelf( s.keys, seq );
+            const key = this.showShelfPlan( a.plan, seq );
+            if (key == null) return;
             this.sampleLive( key, asked );
-            // (a trial's round is the request alone: the preview worker makes the trees and their plan as for a value that
-            // changes one piece, never reusing the last plan of this same document, `ShelfPlanAsk.trial`)
-            if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, async () => {
-                const b = await source( doc, max, true );
-                return b != null && !("error" in b) && !("unsupported" in b);
-            } );
+            // (a trial's round is a value's: the preview worker makes the trees and their plan as for a value that changes
+            // one piece, `ShelfPlanAsk.trial`, and the plan is shown as a value's is, then timed to the end of its picture
+            // on the canvas, as `sampleLive` times a value: `shelfRound`)
+            if (this.view == "auto" && this.chooser.verdict( key ).kind == "trial") void this.probe( key, () => this.shelfRound( source, doc, max, seq, key ) );
         } );
+    }
+
+    // a shelf's plan shown as a value's is: presented (the adapter uploads its numbers), dressed, its volumes asked; the key
+    // drawn, or null when the mesh stands in
+    private showShelfPlan( s : ShelfPlan, seq : number ) : string | null {
+        const key = `shelf ${s.data.key}`;
+        this.lastShelf = key;
+        // (only the pieces shown now are kept: an edit's old pieces are let go)
+        const live = new Set( s.keys );
+        for (const key of [...this.shelfVolumes.keys()]) if (!live.has( key )) this.shelfVolumes.delete( key );
+        this.shelfDrawn = { names : s.names, pieces : s.data.pieces, moves : s.moves, islands : s.islands, texts : s.keys, boxes : s.boxes };
+        const drawn = this.present( s.data, key );
+        this.dressShelf();
+        this.rays.activate( true );
+        if (!drawn) { this.shelfHost?.onVolumes( {} ); return null; }
+        this.measureShelf( s.keys, seq );
+        return key;
+    }
+
+    // a round of the shelf's trial (#650 slice 7e, `probe`): the same document asked as a trial (`ShelfPlanAsk.trial`: the
+    // engine solves a sketch again, the worker plans a piece again, the plan uploads a piece's numbers again), its plan
+    // shown as a value's is (`showShelfPlan`), and timed from the ask to the GPU's end of the picture on the canvas, as
+    // `sampleLive` times a value. The same document, so the same plan and the same picture. "again" when the picture was
+    // not the program the part keeps (its faster one compiling) or the shelf changed meanwhile
+    private async shelfRound( source : ShelfSource, doc : string, max : number, seq : number, key : string ) : Promise<ProbeRound> {
+        const t = performance.now(), finished = this.rays.finished;
+        const b = await source( doc, max, true );
+        // (an ask superseded by a newer one, the shelf's result asked again meanwhile: taken again)
+        if (b == null) return "again";
+        if ("error" in b || "unsupported" in b) return false;
+        if (!this.on || !this.shelf || this.keptShelf?.seq != seq || this.rays.maxVectors() != max || this.shownKey != key) return "again";
+        if (this.showShelfPlan( b.plan, seq ) != key || finished == null) return false;
+        const at = await finished.call( this.rays );
+        if (at == null || this.shownKey != key) return "again";
+        if (this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return "again";
+        return { ms : at - t };
     }
 
     /** The shelf's pieces were built or dressed anew (their scenes arrived): the shelf by rays wears their looks again. */
