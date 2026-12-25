@@ -144,9 +144,8 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
         if (a > 0) {
             if (disc < 0) continue;
             const w = Math.sqrt( disc ), za = pz + dz * (-b2 - w) / a, zb = pz + dz * (-b2 + w) / a;
-            if (Math.max( za, zb ) < at( v, sg + 2 ) - margin || Math.min( za, zb ) > at( v, sg + 3 ) + margin) continue;
+            if (Math.max( za, zb ) < at( v, sg + 2 ) - margin || Math.min( za, zb ) > at( v, sg + 3 ) + margin || !within( at( v, sg ), R, at( v, sg + 2 ), at( v, sg + 3 ), size, pz, dz, a, b2, m2 )) continue;
         } else if (m2 > R * R) continue;
-        if (!within( at( v, sg ), R, at( v, sg + 2 ), at( v, sg + 3 ), size, pz, dz, a, b2, m2 )) continue;
         const bz = ( k : number, w : number ) => at( v, sg + 4 + 2 * k + w );
         CanonicalRegion.power( bz( 0, 1 ) - pz * at( v, sg + 12 ), bz( 1, 1 ) - pz * at( v, sg + 13 ), bz( 2, 1 ) - pz * at( v, sg + 14 ), bz( 3, 1 ) - pz * at( v, sg + 15 ), P );
         CanonicalRegion.power( bz( 0, 0 ), bz( 1, 0 ), bz( 2, 0 ), bz( 3, 0 ), X );
@@ -254,9 +253,10 @@ for (int i = 0; i < 4096; i++) {
     if (a > 0.0) {
         if (disc < 0.0) continue;
         float w = sqrt( disc ), za = p0.z + ld.z * (-b2 - w) / a, zb = p0.z + ld.z * (-b2 + w) / a;
-        if (max( za, zb ) < box.z - margin || min( za, zb ) > box.w + margin) continue;
+        // (the box's test in the band's condition: as a test of its own after it, the shader took a third longer to
+        // compile, measured on the vine column's program, 7.3 s against 10.5)
+        if (max( za, zb ) < box.z - margin || min( za, zb ) > box.w + margin || !rayRevolutionWithin( box.x, R, box.z, box.w, size, p0.z, ld.z, a, b2, m2 )) continue;
     } else if (m2 > R * R) continue;
-    if (!rayRevolutionWithin( box.x, R, box.z, box.w, size, p0.z, ld.z, a, b2, m2 )) continue;
     vec4 A = uPreviewValues[sg + 1], B = uPreviewValues[sg + 2], w = uPreviewValues[sg + 3];
     vec4 X = vec4( A.x, A.z, B.x, B.z ), Z = vec4( A.y, A.w, B.y, B.w ) - p0.z * w;
     rayRegionPower( Z.x, Z.y, Z.z, Z.w );
