@@ -40,6 +40,25 @@ drawn over the ray picture and hidden by its per-pixel depth; Auto then no longe
 Helix frames, the 97th menu output, which 7b left out (it keeps the mesh for its previewed values, not for its frame),
 moves to 7d (XV-35, XV-36).
 
+## Phase 7e built (2026-12-23, review fixed and levers tried 2026-12-24, the trial made honest 2026-12-25)
+
+Built on `claude/650-shelf-bar` (base: 7c's tip, 65d7c4e7), not pushed (`phases/07e-shelf-bar/07e-SUMMARY.md`). The
+shelf's plan is made in the preview worker, a shelf value uploads only its changed texels, the document goes to the
+worker as a change of its text (the owner's decision of 2026-12-23), and the View menu renders again only when its words
+change. The shelf's trial now pays what a value pays (the review's B1: the plan shown and uploaded, the pieces dressed,
+the picture on the canvas at the screen's ratio, one sketch solved again by the engine's new `afresh`): 70 to 89 ms
+(58 to 64 at 7c, whose trial timed an offscreen frame at the drag's ratio; 40 to 44 before the fix), 104 ms in
+`auto.cjs`: 23 of 97 by rays, the target of 96 not met. Seeing the fence sooner was tried four ways and dropped (each slowed a single part's
+drag); the trial and the drags poll it alike, as at 7c. The flywheel's first 0.5 ms was the GPU's state in each run: bisected
+with a byte-identical copy of 7c's build as a control, the copy was the slower, and this tip equals 7c (5.55 ms). The GPU picture (22 to 68 ms on the canvas for the 73 pots) is slice 7f's.
+
+## Phase 7c built (2026-12-23)
+
+Built on `claude/650-one-program` (base: 7b's branch, PR #711), not pushed, gate not run
+(`phases/07c-one-program/07c-SUMMARY.md`). One generic program draws every part's first picture with no compile; the
+rays draw in two workers, the part's own program compiled and first drawn in the hidden one. Measures and limits in the
+summary.
+
 ## Phase 7b built (2026-12-22)
 
 Built on `claude/650-fast-booleans`, not pushed, gate not run (`phases/07b-fast-booleans/07b-SUMMARY.md`). The rays draw

@@ -59,7 +59,9 @@ describe('the samples the rays draw (#650)', function () {
 	});
 
 	// the wider corpus (D-05 of the phase): every *.graph.json under editor/samples and test/fixtures, each output
-	it('across every sample and fixture document, the rays draw at least 350 of their 367 outputs, the others listed with why @slow', function () {
+	// (371 outputs since the TV support's frozen copy, test/fixtures/samples/rays/, 4 outputs, all drawn, was added for #650
+	// slice 7c: 4 more, and as many more drawn)
+	it('across every sample and fixture document, the rays draw at least 354 of their 371 outputs, the others listed with why @slow', function () {
 		var files = [];
 		var walk = function (d) {
 			fs.readdirSync(path.join(ROOT, d)).sort().forEach(function (n) {
@@ -85,7 +87,7 @@ describe('the samples the rays draw (#650)', function () {
 		});
 		console.log('      ' + files.length + ' documents, ' + drawn + ' of ' + total + ' outputs drawn by rays; not drawn:\n'
 			+ Object.keys(why).map(function (k) { return '        ' + why[k].length + ' ' + k + ': ' + why[k].join(', '); }).join('\n'));
-		total.should.equal(367);
-		drawn.should.be.aboveOrEqual(350);
+		total.should.equal(371);
+		drawn.should.be.aboveOrEqual(354);
 	});
 });

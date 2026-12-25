@@ -161,6 +161,9 @@ export interface GraphOptions {
     // an export mesh besides the result (`GraphResult.export`): "print" (within 0.02 mm), "view" (0.1 mm, normals
     // within 20 degrees), a tolerance of one's own, or "analysis" (the Boolean's own mesh, as it is)
     mesh? : "print" | "view" | "analysis" | MeshTolerance;
+    // a preview's (`previewTree`, `previewTrees`): one sketch solved again as a value that changed it would be, the
+    // cache's solve not looked up (`Model.previewTrees`' `afresh`, Auto's trial); the trees are the same
+    afresh? : boolean;
 }
 
 /** An export mesh: tessellated from the result's exact shell within a tolerance, with a face name per triangle. */
@@ -553,8 +556,8 @@ export class Graph {
      * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run.
      */
     public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
-        if (doc.version === 1) return this.model.previewTree( doc );
-        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model );
+        if (doc.version === 1) return this.model.previewTree( doc, options.afresh === true );
+        const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model, options.afresh === true );
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );
         return tree;
@@ -574,7 +577,7 @@ export class Graph {
         if (first !== undefined) {
             const model : ModelDocument = { version : 1, parameters : c.parameters, ...(Object.keys( c.sketches ).length > 0 ? { sketches : c.sketches } : {}), features : c.features, output : own( c.outputs, first ) ?? "" };
             if (doc.machine != null) model.machine = doc.machine;
-            const trees = this.model.previewTrees( model, solids.map( n => own( c.outputs, n ) ?? "" ) );
+            const trees = this.model.previewTrees( model, solids.map( n => own( c.outputs, n ) ?? "" ), options.afresh === true );
             solids.forEach( ( name, i ) => {
                 const tree : ModelPreview = nth( trees, i ) ?? { unsupported : `the output "${name}" gave no preview tree`, feature : name };
                 // (an integer node's value is whole, as `previewTree` checks it)

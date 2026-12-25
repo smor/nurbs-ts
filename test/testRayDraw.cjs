@@ -238,10 +238,267 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		u.fast.should.be.above(0, 'its shaders handed to WebGL');
 	});
 
+	// Slice 7c (#650): one generic program (nurbs-ts RayPlans.GENERIC) draws every part's first picture, reading the part's
+	// tree, rows and values from a texture, so that no first picture waits on a compile; the part's own program takes over.
+	// Its pictures must be the own program's, byte for byte: on a second view made with it (`makeGeneric`), each part is
+	// drawn by the generic program (role `front`) and by its own program (role `back`: its faster one where it has one),
+	// from a camera framing the plan's box, and its depth, normal, leaf and shaded pictures compared. A kind of leaf each,
+	// Booleans of several, and a part dressed in looks with a glaze, a grain, a band and a motif (the generic program is
+	// compiled for every look feature; the own program for the part's)
+	var genericRawOf = draw.genericRawOf, generic = null;
+	var withGeneric = async function () {
+		if (generic == null) {
+			generic = await page.value('window.rays.makeGeneric(' + W + ',' + H + ',' + JSON.stringify(lib.RayPlans.GENERIC) + ',' + lib.RayPlans.GENERIC_WIDTH + ')');
+			console.log('      the generic program compiled and drawn once in ' + generic.ms.toFixed(0) + ' ms on ' + device);
+		}
+		generic.ok.should.be.true('the generic program compiles and draws');
+	};
+	var boxCamera = function (b) {
+		var corners = [];
+		for (var c = 0; c < 8; c++) corners.push(c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]);
+		return cameraFor(corners);
+	};
+	var bytesOf = function (b64) { return new Uint8Array(Buffer.from(b64, 'base64')); };
+	// the pixels of two pictures that differ in any byte, and the pixels the first covers (alpha past 0)
+	var differing = function (a, b) {
+		var x = bytesOf(a), y = bytesOf(b), n = 0, covered = 0;
+		x.length.should.equal(y.length);
+		for (var p = 0; p < x.length; p += 4) {
+			if (x[p + 3] > 0) covered++;
+			if (x[p] != y[p] || x[p + 1] != y[p + 1] || x[p + 2] != y[p + 2] || x[p + 3] != y[p + 3]) n++;
+		}
+		return { n : n, covered : covered };
+	};
+	// the krater dressed: a glazed, grainy body on half its faces, a smooth bare one (roughness 0.02, under three's floor)
+	// on the others, a band and a vine frieze over all
+	var dressed = function (plan) {
+		var names = [].concat.apply([], plan.faces).filter(function (n) { return n != ''; }), half = Math.ceil(names.length / 2);
+		return { looks : [
+			{ id : 'glaze', kind : 'material', values : { color : '#1d4e5f', roughness : 0.1, metalness : 0.3, clearcoat : 1, grain : 0.06 }, faces : names.slice(0, half) },
+			{ id : 'bare', kind : 'material', values : { color : '#9c7b62', roughness : 0.02, metalness : 0, clearcoat : 0, grain : 0 }, faces : names.slice(half) },
+			{ id : 'band', kind : 'band', values : { color : '#c9a227', from : 0.1, to : 0.2 }, faces : names },
+			{ id : 'vine', kind : 'motif', values : { motif : 'vine', color : '#2e5e1e', from : 0.4, to : 0.7, count : 6 }, faces : names } ], box : plan.bounds };
+	};
+	var KRATER = { file : 'test/fixtures/samples/ceramics/italy-by-period.graph.json', output : 'EIA2_krater' };
+	var GENERIC_PARTS = [
+		{ name : 'the wall bracket (boxes, cylinders)', file : BRACKET },
+		{ name : 'the batten bracket at rw2 (a prism, cylinders, cones)', file : HOLES, output : 'rw2' },
+		{ name : 'the sketched plate (an extrusion)', file : 'test/fixtures/samples/sketched-plate.graph.json' },
+		{ name : 'the catalogue\'s rounded polygon prism (a prism)', doc : primitive('rounded polygon prism') },
+		{ name : 'the catalogue\'s snub cube (a polyhedron)', doc : primitive('snubCube') },
+		{ name : 'the pottery\'s krater (a revolution)', file : KRATER.file, output : KRATER.output },
+		{ name : 'the catalogue\'s egg (a revolution of rational arcs)', doc : primitive('egg') },
+		{ name : 'a pipe bent through four points (a tube)', doc : { version : 1, features : { p : { type : 'pipe', through : [[0, 0, 0], [20, 0, 10], [30, 15, 30], [10, 30, 40]], radius : 5 } }, output : 'p' } },
+		{ name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' },
+		{ name : 'the six windows one by one', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
+		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
+		{ name : 'the pottery\'s krater dressed in looks', file : KRATER.file, output : KRATER.output, dressed : true },
+	];
+	var OUTPUTS = ['depth', 'normal', 'leaf', 'shaded'];
+	GENERIC_PARTS.forEach(function (part, pi) {
+		it('on ' + part.name + ', the generic program draws the part\'s own program\'s pictures, byte for byte, with no shader handed to WebGL for its first picture @slow', async function () {
+			await withGeneric();
+			var tree = new lib.Graph().previewTree(part.doc || partDoc(part), part.output == null ? {} : { output : part.output });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : vectors - OWN });
+			should(plan.unsupported).equal(undefined);
+			plan.code.should.be.instanceOf(Float32Array);
+			var cam = boxCamera(plan.bounds), looks = part.dressed ? ',' + JSON.stringify(dressed(plan)) : '';
+			var g = await page.value('window.rays.genericPictures(' + JSON.stringify(genericRawOf(plan, 'generic ' + pi)) + ',"front",' + JSON.stringify(cam) + ',' + JSON.stringify(OUTPUTS) + looks + ')');
+			var o = await page.value('window.rays.genericPictures(' + JSON.stringify(genericRawOf(plan, 'own ' + pi)) + ',"back",' + JSON.stringify(cam) + ',' + JSON.stringify(OUTPUTS) + looks + ')');
+			g.drawn.should.be.true();
+			g.generic.should.be.true('the first picture is the generic program\'s');
+			g.compiled.should.equal(0, 'no ray shader handed to WebGL between the plan and its first picture');
+			o.drawn.should.be.true();
+			o.generic.should.be.false('then the part\'s own program');
+			o.keeping.should.be.true('which the view keeps');
+			o.compiled.should.be.above(0);
+			var differ = {}, covered = 0;
+			OUTPUTS.forEach(function (k) { var d = differing(o.pictures[k], g.pictures[k]); differ[k] = d.n; if (k == 'depth') covered = d.covered; });
+			console.log('      ' + part.name + ': ' + covered + ' pixels covered; pixels that differ between the generic and the own program ' + JSON.stringify(differ));
+			covered.should.be.above(5000);
+			differ.should.eql({ depth : 0, normal : 0, leaf : 0, shaded : 0 });
+		});
+	});
+
+	// A drag back to a tree (#650 slice 7c): the part's own program, put aside while the generic program draws another
+	// tree, draws its tree again with no compile, and is kept
+	it('a view made with the generic program draws a tree it left by the program it kept aside, with no compile and the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericReturn(' + JSON.stringify(genericRawOf(egg, 'return ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'return ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      back to the egg: ' + JSON.stringify(r));
+		r.kept.should.be.true('the egg kept on its own program');
+		r.other.should.be.true();
+		r.otherGeneric.should.be.true('the bracket drawn by the generic program');
+		r.drawn.should.be.true();
+		r.compiled.should.equal(0, 'no ray shader handed to WebGL for the egg the second time');
+		r.generic.should.be.false('drawn by its own program');
+		r.keeping.should.be.true('which is kept');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
+	// another tree given and the first given again in the same turn: the generic program on screen for the first is not let
+	// go with the other tree's plan, which shared it
+	it('a view made with the generic program, given another tree and the first again in one turn, still draws the first by it, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericBackInTurn(' + JSON.stringify(genericRawOf(egg, 'turn ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'turn ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket and the egg again in one turn: ' + JSON.stringify(r));
+		r.drawn.should.be.true();
+		r.generic.should.be.true('drawn by the generic program');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
+	// the part's own program swapped in over the generic program's picture is kept only once the GPU has finished its own
+	// first picture (a review's finding on #718): with the GPU's fences held, the view does not say it keeps it
+	it('a view made with the generic program keeps a part\'s own program only once the GPU has finished its first picture @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericSwapKeeping(' + JSON.stringify(genericRawOf(egg, 'swap ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the own program swapped in: ' + JSON.stringify(r));
+		r.swapped.should.be.true('its own program swapped in');
+		r.during.should.be.false('not kept while its first picture is not finished');
+		r.kept.should.be.true('kept once it is');
+		r.after.should.be.true();
+	});
+
+	// the same, then kept: the first tree's own program, whose compile was dropped when the other tree was given, is asked
+	// again when the first comes back before the other is shown, and the part is kept on it (a review's finding on #718)
+	it('a view made with the generic program, given another tree and the first again in one turn, is then kept on the first\'s own program, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericBackKept(' + JSON.stringify(genericRawOf(egg, 'kept ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'kept ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket and the egg again in one turn, then kept: ' + JSON.stringify(r));
+		r.drawn.should.be.true();
+		r.held.should.be.true('drawn by the generic program while its own compiles');
+		r.kept.should.be.true('kept on its own program');
+		r.keeping.should.be.true();
+		r.generic.should.be.false('drawn by its own program');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
+	// a tree whose program did not compile, given while the generic program's plan of another tree is pending: the generic
+	// program, kept for the next part, is not released with that plan (it would be compiled again, and draw nothing meanwhile)
+	it('a view made with the generic program, given a tree whose program failed while its plan of another tree is pending, keeps the generic program, with no compile @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var broken = rawOf(bracket);
+		broken.key = 'broken pending ' + Date.now();
+		broken.glsl = broken.glsl.replace('void rayTrace( vec3 o, vec3 d ) {', 'void rayTrace( vec3 o, vec3 d ) { this is not GLSL;');
+		var r = await page.value('window.rays.genericFailedPending(' + JSON.stringify(genericRawOf(egg, 'failed ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'failed ' + Date.now())) + ',' + JSON.stringify(broken) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket, the broken plan and the egg again in one turn, then the bracket: ' + JSON.stringify(r));
+		r.brokenDrawn.should.be.false('the broken plan is not drawn');
+		r.failed.should.be.true('and its failure is said');
+		r.drawn.should.be.true();
+		r.generic.should.be.true('the bracket then drawn by the generic program');
+		r.compiledGeneric.should.equal(0, 'the generic program not compiled again');
+	});
+
+	// the volume by rays: the generic program's volume program (drawn while it draws the part) measures the part's own
+	// volume program's number, to the last bit
+	[ { name : 'the TV support', file : 'test/fixtures/samples/rays/support-tv-vivatech.graph.json', output : 'support' }, { name : 'the pottery\'s krater', file : KRATER.file, output : KRATER.output } ].forEach(function (part, pi) {
+		it('on ' + part.name + ', the volume by the generic program\'s rays is the part\'s own program\'s, to the last bit @slow', async function () {
+			await withGeneric();
+			var plan = lib.RayPlans.plan(new lib.Graph().previewTree(partDoc(part), { output : part.output }), { maxVectors : vectors - OWN });
+			var g = await page.value('window.rays.genericVolume(' + JSON.stringify(genericRawOf(plan, 'volume generic ' + pi)) + ',"front",' + VOLUME_N + ')');
+			var o = await page.value('window.rays.genericVolume(' + JSON.stringify(genericRawOf(plan, 'volume own ' + pi)) + ',"back",' + VOLUME_N + ')');
+			console.log('      ' + part.name + ': the generic program\'s volume ' + JSON.stringify(g.volume) + ', the own program\'s ' + JSON.stringify(o.volume));
+			g.generic.should.be.true();
+			o.generic.should.be.false();
+			should(g.volume).not.equal(null);
+			g.volume.volume.should.be.above(0);
+			g.volume.should.eql(o.volume);
+		});
+	});
+
+	// a view alone made with the generic program (the page path, or one worker): a new part's first picture is the generic
+	// program's, with no shader handed to WebGL before it; then its own program is compiled, swapped in with the same bytes,
+	// kept, and a frame is timed on it
+	it('a view made with the generic program draws a new part\'s first picture by it, with no compile, then swaps the part\'s own program in with the same bytes and keeps it @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.genericWhole(' + JSON.stringify(genericRawOf(egg, 'whole')) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the egg: shaders before its first picture ' + u.compiledFirst + ', by its kept program ' + u.compiledKept + '; frame ' + u.frame);
+		u.drawn.should.be.true();
+		u.compiledFirst.should.equal(0, 'no ray shader before the first picture');
+		u.genericFirst.should.be.true('the first picture is the generic program\'s');
+		u.keepingFirst.should.be.false('which is not the program kept');
+		u.kept.should.be.true();
+		u.genericKept.should.be.false('the program kept is the part\'s own');
+		u.keeping.should.be.true();
+		u.compiledKept.should.be.above(0, 'the part\'s own program compiled after the first picture');
+		differing(u.first.depth, u.then.depth).n.should.equal(0, 'the swap shows nothing: the same depth bytes');
+		differing(u.first.shaded, u.then.shaded).n.should.equal(0, 'and the same shaded bytes');
+		u.frame.should.be.a.Number();
+	});
+
+	// a view alone made with the generic program, during a drag: a new tree is drawn at once by the generic program, and its
+	// first program is compiled at once and takes its place while the drag goes on, with the same bytes, as slice 7b
+	// compiles a new tree's first program at once (the drag is not left on the generic program until it rests)
+	it('a view made with the generic program, during a drag, has a new tree\'s own program compiled at once and swapped in before the drag ends, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
+		// (how long the drag waits for the egg's own program: its compile on SwiftShader, well within)
+		var DRAG_WAIT_MS = 240000;
+		// (the egg dressed, its programs' keys carrying their looks; during the drag, the bracket, and back to the egg)
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.genericDrag(' + JSON.stringify(genericRawOf(egg, 'drag ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ',' + DRAG_WAIT_MS + ',' + JSON.stringify(genericRawOf(bracket, 'drag ' + Date.now())) + ')');
+		console.log('      the egg during a drag: generic first ' + u.genericFirst + ', its own program in ' + u.waited.toFixed(0) + ' ms (' + u.own + '), shaders ' + u.compiled);
+		u.drawn.should.be.true();
+		u.genericFirst.should.be.true('the first picture is the generic program\'s');
+		u.own.should.be.true('the part\'s own program swapped in while the drag goes on');
+		u.compiled.should.be.above(0);
+		differing(u.first, u.then).n.should.equal(0, 'the same shaded bytes');
+		console.log('      the bracket then the egg again: ' + JSON.stringify(u.returned));
+		console.log('      its volume during the drag ' + u.dragVolume + ' (volume programs compiled ' + u.dragVolumes + '), at rest ' + u.restVolume + ' (' + u.restVolumes + ')');
+		// back to the egg before its faster program was compiled: drawn by its first program put aside, with no compile,
+		// and its faster program still asked once the drag has ended
+		u.returned.otherGeneric.should.be.true('the bracket drawn by the generic program');
+		u.returned.compiled.should.equal(0, 'no shader handed to WebGL for the egg the second time');
+		u.returned.generic.should.be.false('the egg drawn again by its first program');
+		u.returned.keeping.should.be.false('which is not the one kept yet');
+		u.kept.should.be.true('its faster program kept once the drag has ended');
+		// the volume asked during the drag: measured by the generic program's volume program, already compiled, not by a
+		// volume program compiled then (a program's first draw holds the GPU process's main thread, which the picture on
+		// screen waits for too); at rest by its own, compiled then, with the same number to the last bit
+		u.dragVolume.should.be.a.Number().and.above(0);
+		u.dragVolumes.should.equal(0, 'no volume program compiled for a volume asked during the drag');
+		u.restVolumes.should.equal(1, 'its own volume program compiled at rest');
+		u.restVolume.should.equal(u.dragVolume, 'the same volume, to the last bit');
+	});
+
+	// A render asked when nothing changed draws nothing (#650 slice 7c): a new tree's picture is drawn as its program is
+	// swapped in, and the render asked behind it drew it again, holding the next value on the GPU and the worker's thread
+	it('a view draws no picture for a render asked with nothing changed since its last whole picture (the same camera and size given again), and one after a camera change @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg')), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.genericRedraw(' + JSON.stringify(genericRawOf(egg, 'redraw ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      a render with nothing changed: ' + u.afterSame + ' pictures; after a camera change: ' + u.afterCamera);
+		u.drawn.should.be.true();
+		u.afterSame.should.equal(0, 'no picture drawn again for the same view');
+		u.afterCamera.should.equal(1, 'one picture after the camera moved');
+	});
+
 	// Auto's measure (#650 slice 7, editor/auto.ts): a picture drawn offscreen and timed to the GPU's fence. On SwiftShader
 	// the GPU is the processor, so a frame's time grows with its pixels; 16 times the pixels must take at least
 	// FRAME_RATIO times as long (the medians of FRAMES frames each, against a frame's fixed costs)
 	var FRAMES = 5, FRAME_RATIO = 2;
+	// An SVG motif read after the part's first picture is painted in the motifs' atlas with no new layout (its version the
+	// same): the next render draws it, though nothing else changed since that picture (a view on the page, whose SVG reads
+	// the spec holds; in a worker, the same view reads them through the page)
+	it('a view draws the picture again at the next render once an SVG motif read late is painted, and not before @slow', async function () {
+		var box = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('box')), { maxVectors : vectors - OWN });
+		var u = await page.value('window.rays.motifLate(' + JSON.stringify(rawOf(box)) + ',' + JSON.stringify(boxCamera(box.bounds)) + ',' + JSON.stringify('M 10 90 L 50 10 L 90 90 Z') + ',' + W + ',' + H + ')');
+		console.log('      a render before the motif is read: ' + u.idle + ' pictures; once it is painted: ' + u.read);
+		u.drawn.should.be.true();
+		u.idle.should.equal(0, 'no picture drawn again before the motif is read');
+		u.read.should.equal(1, 'one picture once it is painted in the atlas');
+	});
+
 	it('times the latest plan\'s picture offscreen to the GPU\'s fence: positive, growing with its pixels, none with no plan @slow', async function () {
 		(await page.value('window.rays.frameTimeUnplanned()')).should.equal('superseded', 'no program: no frame, to be asked again');
 		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET)), { maxVectors : vectors - OWN });

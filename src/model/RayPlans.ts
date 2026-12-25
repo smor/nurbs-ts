@@ -1,6 +1,6 @@
 import { Fdlibm } from "../core/Fdlibm.js";
 import { RAY_CULL_PAD_REL, RAY_DATA_WIDTH, RAY_HAIR_ABS, RAY_HAIR_REL, RAY_ISLAND_PAD, RAY_ISLAND_PAD_REL, RAY_PARALLEL, RAY_QUADRATIC_FLAT, RAY_RIM, RAY_SAME_POINT, RAY_UNBOUNDED } from "../core/Constants.js";
-import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalShape, type Triple } from "./Canonical.js";
+import { Canonical, type CanonicalForm, type CanonicalHit, type CanonicalPacked, type CanonicalShape, type Triple } from "./Canonical.js";
 import { CanonicalPolyhedron } from "./CanonicalPolyhedron.js";
 import { CanonicalRevolution } from "./CanonicalRevolution.js";
 import { CanonicalTube } from "./CanonicalTube.js";
@@ -73,6 +73,14 @@ export interface RayPlan {
      * byte. Undefined where there is neither a leaf to cull nor a polynomial to solve, and for a `reference` plan.
      */
     fast? : string,
+    /**
+     * The part's tree for the generic program (`RayPlans.GENERIC`, #650 slice 7c): a header, each leaf's kind, the offset
+     * of its numbers and its island, the expression in postfix and the islands' tables, as vec4 (`RAY_DATA_WIDTH` texels a
+     * row); the generic program reads this, then `rows`, then `values`, from one float texture (`RayPlans.genericData`).
+     * The same for every plan of one key. Undefined where the generic program cannot draw the plan: an expression nested
+     * deeper than `RAY_GENERIC_DEPTH`.
+     */
+    code? : Float32Array,
     unsupported? : undefined,
 }
 
@@ -104,6 +112,12 @@ export interface RayPlanOptions {
      * unchanged by an edit); computed here when left out.
      */
     leafBoxes? : ReadonlyArray<RayBounds | null>;
+    /**
+     * A leaf's packing, its shape's `Canonical.pack`, when the caller keeps it (#650 slice 7e: a shelf's pieces that a
+     * value did not change, kept by the preview worker): given the leaf and its index in the tree, it must answer what
+     * `Canonical.pack` answers for that leaf's shape, and the answer is only read. Packed here when left out.
+     */
+    pack? : ( leaf : ModelPreviewLeaf, index : number ) => CanonicalPacked;
     /**
      * Write the program without slice 7b's speed levers (#650): every leaf gathered along every ray and judged at every
      * point, and the generic root solver. The tests hold the fast program's pictures to it, byte for byte; the drawing
@@ -407,8 +421,8 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     if (tree.unsupported != null) return tree;
     const rows : Array<number> = [], values : Array<number> = [], kinds : Array<CanonicalShape["kind"]> = [], offsets : Array<number> = [], keys : Array<string> = [];
     let hits = 0;
-    for (const l of tree.leaves) {
-        const k = Canonical.pack( l.shape ), start = values.length;
+    for (const [j, l] of tree.leaves.entries()) {
+        const k = options.pack != null ? options.pack( l, j ) : Canonical.pack( l.shape ), start = values.length;
         for (const row of Canonical.inverse( Canonical.compose( l.matrix, k.frame ) )) rows.push( row[0], row[1], row[2], row[3] );
         values.push( ...k.values );
         kinds.push( k.kind );
@@ -478,14 +492,16 @@ function plan( tree : ModelPreview, options : RayPlanOptions = {} ) : RayPlan | 
     const programOf = ( ds : ReadonlyArray<number>, c : boolean ) : string => {
         const shapes = shapesFor( ds ), own = shapes == "" ? "" : "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes;
         const g = head + (c ? culled : "") + PreviewPlans.GLSL + own + member( c ) + trace( c );
-        return texture ? textured( g, rows.length / 4 ) : g;
+        return texture ? textured( g, "", ` + ${String( rows.length / 4 )}` ) : g;
     };
     const glsl = programOf( [], false ), fast = cull || degrees.length > 0 ? programOf( degrees, cull ) : null;
     const key = `rays ${keys.join( "," )} ${expr}` + (islands == null ? "" : ` islands ${islands.map( g => g.leaves.join( "," ) ).join( ";" )}`) + (texture ? " texture" : "")
         + (reference ? " reference" : cull ? " cull" : "");
     const faces = tree.leaves.map( faceNames );
+    const code = genericCode( tree.form, kinds, offsets, hits, windows, islands, islandAt, rows.length / 4 );
     const plain = { key, glsl, rows : new Float32Array( rows ), values : new Float32Array( values ),
-                    kinds, offsets, form : tree.form, hits, windows, faces, facesKey : JSON.stringify( faces ), ...(cull ? { boxAt } : {}), ...(fast != null ? { fast } : {}) };
+                    kinds, offsets, form : tree.form, hits, windows, faces, facesKey : JSON.stringify( faces ), ...(cull ? { boxAt } : {}), ...(fast != null ? { fast } : {}),
+                    ...(code != null ? { code } : {}) };
     if (islands == null) return { ...plain, bounds : bounds( tree ) };
     // (a shelf's volume grid spans every island; each piece's its own island's box)
     const all = islands.reduce<RayBounds | null>( ( b, g ) => b == null ? { min : [...g.box.min], max : [...g.box.max] } : join( b, g.box ), null );
@@ -639,15 +655,130 @@ function leafBox( l : ModelPreviewLeaf ) : RayBounds {
 }
 
 /**
+ * The most bits the generic program's expression keeps at once (#650 slice 7c): its stack of bits is a uint, one bit an
+ * operand waiting, and one bit is left spare. Written as postfix with each operator folded from the left (a ∪ b ∪ c as
+ * a b ∪ c ∪), a form nested k deep keeps at most k + 1 bits; a plan whose postfix keeps more has no `code`, and is drawn
+ * by its own program alone.
+ */
+const RAY_GENERIC_DEPTH = 31;
+/** The generic program's header, in vec4 (`genericCode`). */
+const GENERIC_HEADER = 3;
+// the postfix operators of the generic program's expression (a leaf is pushed by GENERIC_LEAF)
+const GENERIC_LEAF = 0, GENERIC_OP : { [op in "union" | "intersection" | "difference"] : number } = { union : 1, intersection : 2, difference : 3 };
+
+/**
+ * A form's expression in postfix, each n-ary operator folded from the left (a − b − c is a − (b ∪ c)), and the depth of
+ * its stack: pairs of (operator, leaf).
+ */
+function postfix( form : CanonicalForm, out : Array<[number, number]> ) : number {
+    if (typeof form == "number") { out.push( [GENERIC_LEAF, form] ); return 1; }
+    let deepest = postfix( need( form.of[0] ), out );
+    for (const f of form.of.slice( 1 )) { deepest = Math.max( deepest, 1 + postfix( f, out ) ); out.push( [GENERIC_OP[form.op], 0] ); }
+    return deepest;
+}
+
+/**
+ * The generic program's tree for a plan (`RayPlan.code`), or null when its expression nests past `RAY_GENERIC_DEPTH`. The
+ * header: (leaves, hits, windows, islands), (where the rows, values, leaves and postfix start), (the postfix's length,
+ * where the islands' starts and leaves are, where their boxes start counted from the values); then each leaf's (kind,
+ * offset in values, island), the postfix's (operator, leaf), each island's first leaf in the islands' list and the list.
+ * A part is one island whose box holds every ray (±`RAY_UNBOUNDED`, after the list): its rays and points are judged as a
+ * part's are, the same crossings in the same order.
+ */
+function genericCode( form : CanonicalForm, kinds : ReadonlyArray<CanonicalShape["kind"]>, offsets : ReadonlyArray<number>, hits : number, windows : number,
+    islands : ReadonlyArray<RayIsland> | null, islandAt : number, rowVectors : number ) : Float32Array | null {
+    const ops : Array<[number, number]> = [];
+    if (postfix( form, ops ) > RAY_GENERIC_DEPTH) return null;
+    const n = kinds.length, groups = islands ?? [{ leaves : kinds.map( ( _, j ) => j ) }];
+    const island = new Array<number>( n ).fill( 0 );
+    groups.forEach( ( g, i ) => { for (const j of g.leaves) island[j] = i; } );
+    const leafAt = GENERIC_HEADER, codeAt = leafAt + n, startAt = codeAt + ops.length, listAt = startAt + groups.length + 1, boxAt = listAt + n;
+    const rowsAt = boxAt + (islands == null ? 2 : 0), valuesAt = rowsAt + rowVectors;
+    const out : Array<number> = [n, Math.max( 1, hits ), windows, groups.length, rowsAt, valuesAt, leafAt, codeAt, ops.length, startAt, listAt, islands == null ? boxAt - valuesAt : islandAt];
+    kinds.forEach( ( k, j ) => { out.push( KIND[k], at( offsets, j ), at( island, j ), 0 ); } );
+    for (const [op, leaf] of ops) out.push( op, leaf, 0, 0 );
+    let first = 0;
+    out.push( 0, 0, 0, 0 );
+    for (const g of groups) { first += g.leaves.length; out.push( first, 0, 0, 0 ); }
+    for (const g of groups) for (const j of g.leaves) out.push( j, 0, 0, 0 );
+    if (islands == null) out.push( -RAY_UNBOUNDED, -RAY_UNBOUNDED, -RAY_UNBOUNDED, 0, RAY_UNBOUNDED, RAY_UNBOUNDED, RAY_UNBOUNDED, 0 );
+    return new Float32Array( out );
+}
+
+/**
+ * The texels the generic program reads for a plan (#650 slice 7c): its tree (`code`), then its rows, then its values, in
+ * one float texture `RAY_DATA_WIDTH` texels wide (rows past the last texel left 0). Null for a plan with no `code`.
+ */
+function genericData( plan : Pick<RayPlan, "code" | "rows" | "values"> ) : { data : Float32Array, width : number, height : number } | null {
+    if (plan.code == null) return null;
+    const n = (plan.code.length + plan.rows.length + plan.values.length) / 4, height = Math.max( 1, Math.ceil( n / RAY_DATA_WIDTH ) );
+    const data = new Float32Array( 4 * RAY_DATA_WIDTH * height );
+    data.set( plan.code, 0 );
+    data.set( plan.rows, plan.code.length );
+    data.set( plan.values, plan.code.length + plan.rows.length );
+    return { data, width : RAY_DATA_WIDTH, height };
+}
+
+/**
+ * The generic program (#650 slice 7c): one GLSL for every plan, which reads the plan's tree, rows and values from the float
+ * texture `uPreviewData` (`genericData`), so that it is compiled once and every part's first picture by rays waits on no
+ * compile. It is the reference program (no culling, the generic root solver) of every kind at once, the tree's numbers
+ * read where a plan's own program has them written in: its leaves, hits and windows, each leaf's kind and offset, its
+ * expression (a postfix of bits, `postfix`) and its islands (a part is one island that holds every ray, `genericCode`).
+ * Each pixel computes what the plan's own `glsl` computes, the same operations on the same numbers in the same order, so
+ * the pictures are the same, byte for byte (testRayDraw). Defines `RAY_ISLANDS`, as a shelf's program does: the volume's
+ * `gLengthIsland` and a leaf's own paint box are read the same way, -1 and none for a part.
+ */
+function genericGlsl( kinds : ReadonlyArray<CanonicalShape["kind"]> = Object.keys( KIND ) as Array<CanonicalShape["kind"]> ) : string {
+    const all = kinds;
+    const shapes = [...new Set( all.flatMap( k => SHAPE_GLSL[k] ?? [] ) )].join( "" );
+    const head = "uniform vec4 uPreviewRows[1];\nuniform vec4 uPreviewValues[1];\n#define RAY_ISLANDS\n#define RAY_GENERIC\n"
+        + `const int RAY_LIST = ${String( RAY_MAX_HITS )};\nint RAY_LEAVES;\nint RAY_HITS;\nint RAY_WINDOWS;\nint RAY_ISLAND_COUNT;\nint RAY_ISLAND_AT;\n`
+        + "int gRowsAt;\nint gValuesAt;\nint gLeafAt;\nint gCodeAt;\nint gCodeLength;\nint gStartAt;\nint gListAt;\n"
+        + `const float RAY_PARALLEL = ${glslFloat( RAY_PARALLEL )};\nconst float RAY_QUADRATIC_FLAT = ${glslFloat( RAY_QUADRATIC_FLAT )};\nconst float RAY_RIM = ${glslFloat( RAY_RIM )};\n`
+        + `const float RAY_UNBOUNDED = ${glslFloat( RAY_UNBOUNDED )};\nconst float RAY_HAIR_ABS = ${glslFloat( RAY_HAIR_ABS )};\nconst float RAY_HAIR_REL = ${glslFloat( RAY_HAIR_REL )};\n`
+        + "int gIsland = 0;\n// the island a length counts (-1: every one; a piece's volume counts its own island alone)\nint gLengthIsland = -1;\n";
+    // the header read before a trace or a length (texels 0 to 2 of the texture, `genericCode`)
+    const read = "void rayGeneric() {\n    vec4 a = previewDatum( 0 ), b = previewDatum( 1 ), c = previewDatum( 2 );\n"
+        + "    RAY_LEAVES = int( a.x ); RAY_HITS = int( a.y ); RAY_WINDOWS = int( a.z ); RAY_ISLAND_COUNT = int( a.w );\n"
+        + "    gRowsAt = int( b.x ); gValuesAt = int( b.y ); gLeafAt = int( b.z ); gCodeAt = int( b.w );\n"
+        + "    gCodeLength = int( c.x ); gStartAt = int( c.y ); gListAt = int( c.z ); RAY_ISLAND_AT = int( c.w );\n}\n"
+        + "int rayIslandStart( int i ) { return int( previewDatum( gStartAt + i ).x ); }\nint rayIslandLeaf( int k ) { return int( previewDatum( gListAt + k ).x ); }\n";
+    const member = "bool rayMember( int j, vec3 p ) {\n    vec3 q = previewLocal( j, p );\n    vec4 l = previewDatum( gLeafAt + j );\n    int k = int( l.x ), at = int( l.y );\n"
+        + all.map( k => `    if (k == ${String( KIND[k] )}) return ${MEMBER[k]}( q, at );` ).join( "\n" ) + "\n    return false;\n}\n"
+        // the expression, a postfix of bits: a leaf of the island traced pushes its membership (another island's, false),
+        // an operator takes the two bits on top
+        + "bool rayInside( vec3 p ) {\n    uint s = 0u;\n    for (int i = 0; i < gCodeLength; i++) {\n        vec4 c = previewDatum( gCodeAt + i );\n        int op = int( c.x );\n"
+        + `        if (op == ${String( GENERIC_LEAF )}) { int j = int( c.y ); bool b = int( previewDatum( gLeafAt + j ).z ) == gIsland && rayMember( j, p ); s = (s << 1u) | (b ? 1u : 0u); continue; }\n`
+        + "        uint b = s & 1u, a = (s >> 1u) & 1u;\n"
+        + `        s = ((s >> 2u) << 1u) | (op == ${String( GENERIC_OP.union )} ? a | b : op == ${String( GENERIC_OP.intersection )} ? a & b : a & (1u - b));\n`
+        + "    }\n    return (s & 1u) == 1u;\n}\n";
+    const hit = "void rayHit( int j, vec3 o, vec3 d ) {\n    vec3 lo = previewLocal( j, o ), ld = rayLocalDir( j, d );\n    vec4 l = previewDatum( gLeafAt + j );\n    int k = int( l.x ), at = int( l.y );\n"
+        + all.map( k => `    if (k == ${String( KIND[k] )}) { ${HIT[k]} return; }` ).join( "\n" ) + "\n}\n";
+    // the islands' trace, its tables read from the texture, the header read first; the hit lists as long as any plan's
+    const trace = (TRACE_GLSL.slice( 0, TRACE_GLSL.indexOf( "void rayTrace(" ) ) + ISLAND_TRACE_GLSL)
+        .replace( /\[RAY_HITS\];/g, "[RAY_LIST];" )
+        .replace( /RAY_ISLAND_START\[([^\]]+)\]/g, "rayIslandStart( $1 )" ).replace( /RAY_ISLAND_LEAF\[([^\]]+)\]/g, "rayIslandLeaf( $1 )" )
+        .replace( "void rayTrace( vec3 o, vec3 d ) {\n", "void rayTrace( vec3 o, vec3 d ) {\nrayGeneric();\n" )
+        .replace( "float rayLength( vec3 o, vec3 d ) {\n", "float rayLength( vec3 o, vec3 d ) {\nrayGeneric();\n" )
+        .replace( "void raySort(", `${hit}void raySort(` );
+    const g = head + read + PreviewPlans.GLSL + "void rayConsider( int j, int f, float t, vec3 n );\n" + shapes + member + trace;
+    return textured( g, " + gRowsAt", " + gValuesAt" );
+}
+let genericKept : string | null = null;
+
+/**
  * A plan's GLSL with its numbers read from a texture (`RayPlan.texture`): each read of the two uniform arrays,
  * `uPreviewRows[i]` and `uPreviewValues[i]`, becomes a texel fetch of `uPreviewData` (`rows` first, then `values`), the
  * brackets matched so that an index may itself index an array. The spike's (`PreviewPlans.textured` at the tag).
  */
-function textured( glsl : string, rowVectors : number ) : string {
+// (`rowsAdd` and `valuesAdd`: what each index is moved by, as GLSL: the shelf's values follow its rows; the generic
+// program's rows and values follow its tree, where its header says)
+function textured( glsl : string, rowsAdd : string, valuesAdd : string ) : string {
     const decl = /uniform vec4 uPreviewRows\[\d+\];\nuniform vec4 uPreviewValues\[\d+\];\n/;
     if (!decl.test( glsl )) throw new Error( "RayPlans: a plan's GLSL has no uniform arrays to read from a texture" );
     let out = glsl.replace( decl, `uniform highp sampler2D uPreviewData;\nvec4 previewDatum( int i ) { return texelFetch( uPreviewData, ivec2( i % ${String( RAY_DATA_WIDTH )}, i / ${String( RAY_DATA_WIDTH )} ), 0 ); }\n` );
-    for (const [name, add] of [["uPreviewRows", ""], ["uPreviewValues", ` + ${String( rowVectors )}`]] as const) {
+    for (const [name, add] of [["uPreviewRows", rowsAdd], ["uPreviewValues", valuesAdd]] as const) {
         let from = out.indexOf( name + "[" );
         while (from >= 0) {
             let depth = 0, end = from + name.length;
@@ -994,4 +1125,15 @@ function lengthIn( plan : RayPlan, o : ArrayLike<number>, d : ArrayLike<number>,
  * surfaces drawn are the formulas'. (S. D. Roth, "Ray casting for modeling solids", Computer Graphics and Image
  * Processing 18(2), 1982.)
  */
-export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds, box, leafBoxes, shelf } );
+export const RayPlans = Object.freeze( { TRACE_GLSL, plan, faceNames, crossings, trace, inside, length, bounds, box, leafBoxes, shelf, genericData,
+    /** The generic program (`genericGlsl`, #650 slice 7c): one GLSL for every plan with a `code`, read from `genericData`'s texture. */
+    get GENERIC() : string { genericKept ??= genericGlsl(); return genericKept; },
+    /** The texels a row of the generic program's texture holds (`genericData`). */
+    GENERIC_WIDTH : RAY_DATA_WIDTH,
+    /**
+     * The generic program of some kinds only (`genericGlsl`): a plan with a leaf of another kind is drawn without it. For
+     * the specs of a view's own working, which compile it in seconds on a software GPU where `GENERIC` takes minutes.
+     */
+    genericOf( kinds : ReadonlyArray<CanonicalShape["kind"]> ) : string { return genericGlsl( kinds ); },
+    /** The postfix of a plan's expression (`RayPlan.code`), and its stack's depth; for the tests. */
+    postfix( form : CanonicalForm ) : { ops : Array<[number, number]>, depth : number } { const ops : Array<[number, number]> = []; return { depth : postfix( form, ops ), ops }; } } );

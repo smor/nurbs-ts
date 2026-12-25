@@ -19,6 +19,8 @@ WebGL2RenderingContext.prototype.shaderSource = function ( this : WebGL2Renderin
 const targets : Array<[number, boolean]> = [];
 const madeAfter = new WeakMap<WebGLSync, number>();
 let pictures = 0, finished = false;
+// the draws to the canvas cut to one pixel by the scissor (a back view's first draw of a program, #650 slice 7c)
+let dots = 0;
 const fenceSync = WebGL2RenderingContext.prototype.fenceSync;
 WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingContext, condition : GLenum, flags : GLbitfield ) {
     const sync = fenceSync.call( this, condition, flags );
@@ -34,11 +36,28 @@ WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2Render
 const drawArrays = WebGL2RenderingContext.prototype.drawArrays;
 WebGL2RenderingContext.prototype.drawArrays = function ( this : WebGL2RenderingContext, mode : GLenum, first : GLint, count : GLsizei ) {
     events.push( "draw" );
-    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) { pictures++; finished = false; }
+    if (this.getParameter( this.FRAMEBUFFER_BINDING ) == null) {
+        pictures++; finished = false;
+        const box = this.getParameter( this.SCISSOR_BOX ) as Int32Array;
+        if (this.isEnabled( this.SCISSOR_TEST ) && box[2] == 1 && box[3] == 1) dots++;
+    }
     else targets.push( [(this.getParameter( this.VIEWPORT ) as Int32Array)[2] ?? 0, finished] );
     drawArrays.call( this, mode, first, count );
 };
 
+// the texels handed WebGL for float textures (a plan's numbers: texImage2D with data, texSubImage2D), so that a spec can
+// bound what a value of the same tree uploads (#650 slice 7e)
+let texels = 0;
+const texImage2D = WebGL2RenderingContext.prototype.texImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT && a[8] != null) texels += (a[3] as number) * (a[4] as number);
+    texImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texImage2D;
+const texSubImage2D = WebGL2RenderingContext.prototype.texSubImage2D as ( ...a : Array<unknown> ) => void;
+WebGL2RenderingContext.prototype.texSubImage2D = function ( this : WebGL2RenderingContext, ...a : Array<unknown> ) {
+    if (a.length >= 9 && a[7] === this.FLOAT) texels += (a[4] as number) * (a[5] as number);
+    texSubImage2D.apply( this, a );
+} as typeof WebGL2RenderingContext.prototype.texSubImage2D;
 // compiles held unfinished while `holdCompile` says so (the specs' stand-in (rays.ts `holdFor`) for a GPU that compiles in the background,
 // KHR_parallel_shader_compile, while this thread is free): a program is reported not complete yet
 const COMPLETION_STATUS_KHR = 0x91B1;
@@ -53,6 +72,15 @@ WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2R
     if (pname == COMPLETION_STATUS_KHR) return !holdCompile && (realProgramParameter.call( this, program, this.LINK_STATUS ) as boolean | null) !== null;
     return realProgramParameter.call( this, program, pname );
 };
+// fences held unsignalled while `holdFences` says so (rays.ts `fencesHeld`: a GPU still drawing a picture)
+let holdFences = false;
+const realClientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+    return holdFences ? this.TIMEOUT_EXPIRED : realClientWaitSync.call( this, sync, flags, timeout );
+};
+scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, on : boolean }> ) => {
+    if (e.data.t === "fences") holdFences = e.data.on;
+} );
 scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, ms : number }> ) => {
     if (e.data.t !== "hold") return;
     holdCompile = true;
@@ -65,6 +93,6 @@ const scope = self as unknown as Parameters<typeof serveRayView>[0] & { postMess
 scope.addEventListener( "message", e => {
     if (e.data.t !== "probe") return;
     const { id, markers } = e.data;
-    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets } );
+    scope.postMessage( { t : "probe", id, sources : sources.map( s => markers.map( m => s.includes( m ) ) ), events, targets, dots, texels } );
 } );
 serveRayView( scope );

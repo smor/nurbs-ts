@@ -472,7 +472,7 @@ rays to Pappus's theorem on its meridian within 0.2 %; `testRayShelfDraw.cjs` dr
 them framed alone within the coverage rule, the texture's picture equal to the uniforms' pixel for pixel, and each pot's
 volume on the GPU within 0.2 % of Pappus. `tools/exact-view/shelf.cjs` times the preview worker's trees after an edit,
 the shelf's first picture, and runs the coverage of 73 pots on a real GPU (`--coverage`). Limits of the shelf by rays:
-the plan is made on the page's thread at each shelf edit (about 6 ms for the 73 pots in Node, their boxes kept; moving it into the preview worker waits for slice 7);
+the plan is made in the preview worker since slice 7e (below);
 an edit that changes a piece's number of control points, spans or leaves changes the program's key and compiles the
 whole shelf's program again (on a real GPU about 50 ms from the plan to its first full-size picture, which takes 0.2 to
 0.35 s of GPU; a whole-shelf frame at the screen's ratio then takes about 120 ms, 8 a second); the shelf's labels stay the overlay's and a drag on the
@@ -608,7 +608,145 @@ emptied): a program's first draw compiles it and holds the worker's thread, so a
 faster program's compile starts waits for that draw, up to about 5 s on the vine column (two holds of about 5.8 s each,
 the second not attributed yet); with the cache filled, none. A second context in the same worker does not help (its
 first draw held the thread 5.8 s too, three's checks of the program off or on); the fix is a second worker that makes
-that draw on a hidden canvas, slice 7c.
+that draw on a hidden canvas, slice 7c (below).
+
+Slice 7c (#650) draws **a part's first picture with no compile, and a program's first draw in a second worker**. One
+**generic program** (`RayPlans.GENERIC`) reads the part from a data texture (`RayPlans.genericData`): the plan's header,
+each leaf's kind, offset and island, the expression as a postfix of bits (`RayPlan.code`: a stack of at most 31 bits,
+`RAY_GENERIC_DEPTH`, so a tree nested at most 30 levels deep; a deeper tree has no code and keeps slice 7b's path), the islands' tables, then the rows and values.
+It is the reference program of every kind, compiled with every look feature, once, when the view is made
+(`RayViewOptions.generic`); the browser keeps it in its shader cache. Its pictures equal each part's own program's byte
+for byte (testRayDraw: twelve parts of every kind, the Booleans of several, a part dressed in looks; testRayShelfDraw: the
+shelf of three, plain and shaded), and so do its volumes. It costs about 1.2 times the reference program's GPU time (the
+vine column at 2.5 turns, full frame on a recent laptop GPU: 122 ms against 103 ms, the faster program 64 ms), so the part's
+own program replaces it as soon as it is compiled. The Rays adapter now draws in **two workers** (`createRayViewPair`, the owner's
+decision of 2026-12-22), each with its own canvas and context. The front one draws what is on screen: the generic program
+at once for a new part, or the part's own program once it has it. Once the input has rested for 1.5 s (`PAIR_IDLE_MS`), the
+back one compiles the part's own program (`fast`, else `glsl`) and its volume program, draws them once on its hidden
+canvas, then draws the latest numbers and camera; once the GPU has finished that picture, the page swaps the canvases at
+the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
+front. During that change of roles a drag's values of its tree go to the incoming worker alone (drawn by both, the two
+pictures shared the GPU), and its canvas comes on screen once it has drawn the last value given (waited for up to four
+times, so that a drag faster than its pictures still swaps, and never before the GPU has answered for the last picture
+asked of it: a worker's `settled` asked while a picture waits behind the one in flight is sent after that picture. A
+picture the GPU gave no answer for, past the fence's wait or with its context lost, drops the change at once, and it is
+asked again only once the input has rested, so that the front, which takes the values again, waits at most one fence's
+wait, 2 s, for it during a drag); a change
+dropped gives the front the latest value at once, and a volume asked during the change is measured by the incoming
+worker, which alone has the latest value. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
+as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
+volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has
+not rested (the editor asks it as a drag slows) is measured by the generic program's volume program, which gives the same
+number to the last bit; the part's own is compiled once the input has rested. The reason: a program's first draw (its
+pipeline built by the driver, after the link) runs on the GPU process's one main thread, which every context's commands
+wait for, so a compile in the back still holds the front's pictures while it lasts (measured on 2026-12-23 in a Chrome trace
+of the vine column at turns 1.5 to 2.5: a volume program's first draw held the GPU process 382 ms and the picture on screen
+403 ms; with an empty shader cache, the first program's two first draws held it 3.5 s each, which no change of ours can
+shorten). For the same reason the back's first draw of a program is one pixel of its hidden canvas (the pipeline built), and
+its whole picture is drawn once, as its canvas comes on screen; and a view draws nothing for a render asked when nothing
+changed since its last whole picture (a new tree's picture is drawn as its program is swapped in, and the render asked
+behind it drew it again; the same camera and size, which the page gives with each picture, count as no change). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
+shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
+swap is dropped when a later one overtook it, the tree changed, a worker broke, a context was lost or the programs were
+forgotten (a context given back) meanwhile. Each worker keeps the part's own program
+it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the
+worker that keeps it, alone, and shown once drawn, with no compile (a worker given another tree to compile lets that
+program go, and the pair forgets it held it). A lost context in the front worker shows the mesh until both are back. In
+the back worker alone, whose canvas no one sees, the front draws on and no wait is ended: a tree routed to the back is
+drawn by the front, which answers the wait for it; one the front cannot draw (Curvature, a plan with no tree, no generic
+program yet) waits for the back. No change of roles comes until the back is back, and once the input has rested its
+programs are forgotten and compiled anew (its generic program too: that compile's first draw holds the GPU's process, and
+so the front's pictures, for as long as it lasts, up to the cold-cache compile; waiting for the rest keeps it out of a
+drag). A part whose own program does not compile in the back (its view says why, `failure`) stays on the generic program,
+and a wait for its change of roles asked later ends at once (false). A first program the back draws again with no compile
+(a drag back to its tree) has its faster one compiled after the rest in the back or a view alone, never on a pair's
+front. Where the second worker cannot be made, cannot draw or breaks while starting, the first draws alone and the second canvas is removed, as in slice 7b
+(the generic program's picture first, then the part's first program compiled at once and swapped in, during a drag too,
+and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make
+the generic program's compile longer, for a shading chosen by hand), so a part shaded by curvature waits for its own
+program, drawn by the back worker; the generic program's 1.2 times GPU cost holds for the values a drag draws on a new
+tree until its own program is compiled; the part's own program pays the GPU driver's first-use cost on its first full
+pictures, so on a drag that reaches a new tree one of the next three values can come out 10 to 50 ms slower than 7b's
+same value, while the first value is drawn at once instead of 7b's 67 to 460 ms freeze (vine, 1.5 to 2.5 turns; the
+owner's decision of 2026-12-23 in #650 lands it as a known limit, since whichever worker uses a new program first pays
+it); on SwiftShader the generic program takes about 325 s to compile (once per browser run: the specs pay it,
+not the owner).
+
+Slice 7e (#650) moves **the shelf's plan into the preview worker**, **uploads only what a value changes** and **sends
+the worker only what a value changes in the document**. The editor's worker serves the engine through a port
+(`editor/shelfPlanning.ts`) that turns a shelf request carrying `raysShelf` (`{ maxVectors, have, trial }`, an extra the
+engine copies into its reply) into the shelf's plan before the reply leaves: each piece's key, its exact boxes, the
+layout, one tree and its plan, the numbers transferred, the programs only for a key the page does not hold (`have`). The
+trees stay in the worker, and the page plans no shelf, at a result or at Auto's trial (testEditorAuto counts the page's
+`RayPlans.plan` calls: none). The worker keeps each piece's boxes and its leaves' packing by the piece's key
+(`RayPlanOptions.pack`, three quarters of a plan's time), and the last plan when no piece changed; its plan equals a
+plan composed afresh number for number (testEditorRays, on the 73 pots too). A round of Auto's trial asks the same
+document again, and pays what a value that changes one piece pays (a review's finding): it asks as a trial
+(`ShelfPlanAsk.trial`), so the worker parses the document's largest node again, the engine solves one sketch again, its
+cached solve not looked up (the preview request's `afresh`: the sketch of the most entities and constraints, solved with
+its drawing's last diagnosis as a value's would be, the cache left as it was; testEnginePreview counts the solves: one),
+the worker reuses no plan and boxes and packs again the piece with the most leaves (a spec counts the plans composed:
+one per request, trials included), and the plan names that piece's numbers to upload again (`RayData.reupload`: its
+leaves' rows, numbers and culling boxes and its islands' boxes, `pieceSpans`). The page shows that plan as a value's is
+(presented, its numbers written and the piece's uploaded, the pieces dressed, their volumes asked) and times the round
+from its ask to the GPU's end of the picture on the canvas, as a drag's value is timed, with no frame drawn offscreen
+(testEditorAuto: each round presented, dressed and timed to the canvas, the same plan number for number). The same
+document, so the same picture. A single part's trial is 7c's: its tree asked and planned on the page, then its frame
+timed offscreen at the drag's ratio. Each probe is told to the page as a drag's value is. The document goes as a change
+of its text (`editor/docText.ts`): the page finds where the request's text (the editor's `JSON.stringify` of the
+document) parts from the text it sent last, and sends only that span; the worker keeps the last text and its document,
+with where each node lies in the text, and parses again only the nodes the span touches (any other change is parsed
+whole, and a worker that does not hold the base text refuses it, so the page sends the whole text). The change is found
+in the text, never in the objects, because the editor changes some documents in place (`G().nodes[id] = …`): a spec
+edits a document in place, replaces, adds and removes nodes, and holds the worker's document to the page's text
+character for character. In Node on the pottery, finding the change takes 0.12 ms and applying it 0.39 ms, against 7.4
+ms to clone the document. A value of the same tree is written into the texture each program reads (the part's own and
+the generic program's), in place, and only its changed texels are handed WebGL, as update ranges cut at the texture's
+rows; a texture not uploaded yet, a plan of another layout, or any texture after a lost context is restored, goes whole
+(testRayShelfDraw counts the texels handed WebGL, on the page and in the worker: 132 of 1,024 for the cup made 0.5 mm
+taller, and its pictures are those of a texture made anew, byte for byte, also for a plan of fewer numbers written into
+a texture of the same height). The View menu and the Rays note read what they show from a small status
+(`editor/viewStatus.ts`) that changes only when their words do: the rays' feed tells the page after each timed value, a
+trial's probe or a drag's value, and the editor used to render again whole at each (16 ms on the pottery's page),
+holding the page while the next value's tree and the frame's fence waited (testEditorAuto: 15 tells over a trial and a
+drag, 2 renders of the menu; testEditorView renders `editor/liveViewMenu.tsx` with React in Chrome: 15 tells, two
+changes of the words, the menu rendered three times). Auto's timed pictures and a drag's poll the GPU's fence alike, as
+7c does. (Seeing the fence sooner was tried four ways and dropped, measured 2026-12-24: polling every millisecond,
+waiting out a frame's expected time first, and five polls a millisecond apart around its expected end, from 4 ms or from
+6 ms; each made a single part's drag slower, the vine's or the TV support's by 0.5 to 1.5 ms, with its frames longer on
+the GPU's own clock: polls while the GPU draws slow it.)
+
+Measured on a recent laptop GPU on 2026-12-25, 3 alternated rounds of the shelf's trial (each round started at a load
+under 2 and kept only if no other work rose meanwhile): Auto's estimate of the shelf is 70, 89 and 74 ms, against 64, 61
+and 58 at 7c's tip and 40, 43 and 44 with this slice's trial before the review's fix. The shelf is further from the band
+than at 7c, and the measure is what changed, not a value: a value of the shelf is drawn at the screen's ratio (a drag on
+the shelf draws no picture of its own, `drawsDrag`), and the trial now times that picture on the canvas, where 7c's
+trial, and this slice's before the fix, timed a frame drawn offscreen at the drag's ratio, half as wide and half as
+high. On the GPU's own clock the offscreen frame of the 73 pots takes 17.6 ms, a picture on the canvas 22 to 25 ms.
+Every other picture took 63 to 68 ms at first: a timer query on each draw showed it came right behind a piece's volume
+pass (480 x 480 rays over its island, 40 to 45 ms), which `measureShelf` started at every value shown. The passes now
+wait until the shelf has shown no other value for `SHELF_VOLUME_IDLE_MS` (300 ms), so the volume is measured again only
+when a drag slows or stops (the owner's decision of 2026-12-22; testEditorRays shows six quick values and no pass, then
+the changed piece measured once): the trial's pictures are then all 22 to 25 ms, and the estimate 65 ms (one run). In
+`tools/exact-view/auto.cjs`, which opens the 97 outputs one after another, the shelf took 104 ms (67 with 7c's tip, 44
+with the trial before the fix) and stays on the mesh: 23 of 97 by rays with each of the three builds, the same 23. The
+work before the picture is this slice's: the hop to the worker 0.3 ms or less instead of about 5, the worker's work 5 to
+6 ms, the page's plan gone (8 to 11 ms) and the menu's render gone (8 to 10 ms of waiting). Two readings of this slice
+were wrong before: the first reused the last plan (each round asked the same document) and told the page once after its
+probes; the second paid the plan and the menu's render but not a value's picture on the canvas, its upload, its
+dressing, nor the engine's solve of the changed piece (each found by a review). The drags 7c traced, 3 alternated paced
+pairs each, are as fast or faster (median high end and p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the
+vine 1.5–2.1 16.8 and 20.5 against 17.0 and 21.9; the TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7
+first read 0.5 ms slower over 12 pairs (6.0 against 5.5 ms). Timed again beside a byte-identical copy of 7c's build, 12
+rounds: this tip 5.55 ms at the median high end and 7.40 at the median p90, 7c 5.55 and 7.15, the copy 6.10 and 7.45. A
+flywheel run is slow (its high end 6.3 to 7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6 ms or more in
+that run, whatever the build: 7c's fence poll then sees the frame a step of its timer later. Over every run timed, the
+slow runs were 10 of 30 for this tip, 7 of 30 for 7c and 6 of 18 for the copy of 7c; each commit of the slice, timed in
+turn, brought no more of them than 7c. Limits: the shelf is not under the 35 ms bar, nor within its band; the target of
+96 of 97 is not met; the messages to the ray workers still carry the whole plan, transferred (a copy of 0.3 MB on the
+page, under a millisecond); the packing kept by a piece's key holds the pieces of the last plan, one shelf per view; the
+worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

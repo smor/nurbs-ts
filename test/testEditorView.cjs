@@ -282,3 +282,44 @@ describe('the editor draws its 3D view through a view adapter, with the overlay 
 		} finally { await o.b.close(); }
 	});
 });
+// The View menu as main.tsx wires it (#650 slice 7e; editor/liveViewMenu.tsx over editor/viewStatus.ts): the rays' feed
+// tells the status after each timed value, and the menu, reading it through useSyncExternalStore, is rendered again only
+// when its words change. Rendered by React in Chrome, the real module with a counting stand-in for the overlay's menu.
+describe('the live View menu renders again only when its words change, through main.tsx\'s wiring (#650 slice 7e)', function () {
+	this.timeout(budget(120000));
+	it('15 tells of the status, two changes of its words: the menu rendered three times, its words the last told', async function () {
+		var esbuild = require('esbuild');
+		var stub = { name : 'counted-menu', setup : function (b) {
+			b.onResolve({ filter : /overlay\/ViewMenu\.js$/ }, function () { return { path : 'menu', namespace : 'counted-menu' }; });
+			b.onLoad({ filter : /.*/, namespace : 'counted-menu' }, function () {
+				return { contents : 'import { createElement } from "react"; export function ViewMenu(p) { window.__menuRenders = (window.__menuRenders || 0) + 1; return createElement("div", { id : "menu" }, p.status == null ? "" : p.status); }',
+					loader : 'js', resolveDir : path.join(ROOT, 'editor') };
+			});
+		} };
+		var entry = 'import { createElement } from "react"; import { createRoot } from "react-dom/client";\n'
+			+ 'import { LiveViewMenu, RaysNote } from "./liveViewMenu.tsx"; import { ViewStatus } from "./viewStatus.ts"; import { autoWords } from "./auto.ts";\n'
+			+ 'const status = new ViewStatus(), host = document.createElement("div"); document.body.appendChild(host);\n'
+			+ 'createRoot(host).render(createElement("div", null, createElement(LiveViewMenu, { adapters : [], active : { id : "auto" }, onChoose : () => {}, status }), createElement(RaysNote, { status })));\n'
+			+ 'const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));\n'
+			+ 'const a = { rays : true, ms : 30, estimated : true, timesDrag : true }, b = { rays : true, ms : 30, estimated : false, live : true, timesDrag : true };\n'
+			+ 'window.run = async () => { await frame(); const first = window.__menuRenders; let changed = 0;\n'
+			+ '  for (const s of [a, a, a, a, a, b, b, b, b, b, b, b, b, b, b]) { if (status.tell(null, s)) changed++; await frame(); }\n'
+			+ '  return { first, renders : window.__menuRenders, changed, changes : status.changes, words : document.getElementById("menu").textContent, last : autoWords(b), note : host.querySelector(".view-note") != null }; };\n';
+		var out = await esbuild.build({ stdin : { contents : entry, resolveDir : path.join(ROOT, 'editor'), loader : 'ts' }, bundle : true, format : 'iife', platform : 'browser', write : false, logLevel : 'error',
+			jsx : 'automatic', define : { 'process.env.NODE_ENV' : '"production"' }, plugins : [stub] });
+		var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nurbs-live-menu-')), file = path.join(dir, 'menu.html');
+		fs.writeFileSync(file, '<!doctype html><html><body><script>' + out.outputFiles[0].text.replace(/<\/script/g, '<\\/script') + '</script></body></html>');
+		var browser = await chrome.chrome();
+		try {
+			var p = await chrome.page(browser, url.pathToFileURL(file).href);
+			var r = await p.value('window.run()');
+			r.first.should.equal(1, 'rendered once at first');
+			r.changed.should.equal(2);
+			r.changes.should.equal(2);
+			r.renders.should.equal(r.first + 2, 'once more for each change of the words, not for each of the 15 tells');
+			r.words.should.equal(r.last);
+			r.note.should.equal(false, 'no note while the rays draw their own way');
+		} finally { await chrome.close(browser); fs.rmSync(dir, { recursive : true, force : true }); }
+	});
+});
+

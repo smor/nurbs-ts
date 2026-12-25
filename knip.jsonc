@@ -13,7 +13,7 @@
         "{editor,viewer,playground}/{main.ts,main.tsx,worker.ts}",
         // the editor's ray worker, bundled on its own by editor/build.mjs and dev.mjs (#650)
         "editor/rayWorker.ts",
-        "editor/{auto,autoView,components,history,meshes,previews,rays,sample,shelf,storage,values,wires}.ts",
+        "editor/{auto,autoView,components,history,meshes,previews,rays,sample,shelf,shelfPlanning,docText,storage,viewStatus,values,wires}.ts",
         "editor/controls/math.ts",
         "{editor,viewer,playground}/build.mjs",
         "scripts/**/*.mjs",

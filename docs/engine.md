@@ -149,6 +149,8 @@ dragged, and the page's thread solves no sketch (`editor/previewTrees.ts`).
 | `view`, `seq` | string, number | As in evaluate; the reply carries them |
 | `doc` | `GraphDocument` | The document |
 | `output` | string, optional | As in evaluate |
+| `outputs` | `"all"`, optional | Every output's tree at once, in the reply's `trees` (the shelf's, slice 6); `output` is then not read |
+| `afresh` | `true`, optional | Auto's trial (slice 7e): one sketch, the document's of the most entities and constraints, solved again as a value that changed it would be, its cached solve not looked up; the trees are the same, and the cache is left as it was |
 
 `EngineClient` fills in `kind`, `view`, `seq` and `id` (counted by the client) when they are not given. The client counts
 `seq` per view name, and the count outlives the view: a view closed and opened again under the same name goes on from
@@ -526,7 +528,8 @@ The quality profiles of #476 added `task` and `quality` to the evaluate and expo
 a request that names one, with `ENGINE_PROTOCOL` unchanged.
 
 The preview request of #650 (slice 4) added the `preview` kind, its reply and the `tree` field, only added, with
-`ENGINE_PROTOCOL` unchanged; `tree` is in `PROTOCOL_FIELDS`, so a request extra of that name is refused.
+`ENGINE_PROTOCOL` unchanged; `tree` is in `PROTOCOL_FIELDS`, so a request extra of that name is refused. Slice 7e added `afresh` to the preview request, only added, with `ENGINE_PROTOCOL` unchanged: before it, the field
+was an extra, copied into the reply and not read.
 
 ## Known limits
 
