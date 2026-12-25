@@ -17,8 +17,9 @@ at a load of 1.3 to 1.5:
 
 Levers A, B, C and F were measured and left out (below). The target is not met: Auto's estimate of the shelf stays about
 66 ms (the shelf probe, `auto.cjs`), so 23 of 97 outputs are drawn by rays, as at 7e; the GPU picture is no longer what
-holds the shelf past the bar. Whether any drag is slower is not settled yet: the TV support's and the vase's GPU times
-read higher in the drags (see "Drags measured").
+holds the shelf past the bar. No drag measured is slower: the TV support's and the vase's GPU times, which read higher in
+the first pairs, were measured again with more rounds and a new-text control, and are the same (see "Drags measured
+again").
 
 Before the lever: the shelf's frame was spent in **the pots' own traces, not in the island loop**. The program that draws
 Auto's trial is the shelf's own faster program. Of its 15.6 ms (offscreen, 815 x 399, the editor's camera, no looks),
@@ -77,8 +78,6 @@ degree-6 polynomial for each segment its band lets through, then runs the crossi
 
 - **The target**: 23 of 97 by rays under Auto, not 96; the 10 ms GPU guide not met (13.0 ms at the drag's ratio). Where
   the rest of the shelf trial's 66 ms goes is not traced yet (7e measured each canvas picture of the trial at 22 to 25 ms).
-- **"No drag slower" not proven**: the TV support's and the vase's GPU times are to be measured again in fair pairs (see
-  "Drags measured").
 - `auto.cjs` counts a part not judged within its wait by its first words (it gave 96 of 97 once): a small fix of its own.
 - The generic program's SwiftShader compile, A against B, was not measured (two runs timed out at a load of 5 to 8).
 - Lever E stays the owner's question; not raised, since the GPU picture is no longer the main cost.
@@ -136,3 +135,25 @@ judged within auto.cjs's 300 s wait and its first words ("Drawn by rays, from th
 auto.cjs should count a part not judged in time apart (a small fix of its own). Run 3 and A's run were not kept (load).
 So the GPU frame is not what holds the shelf past the bar now: 7e measured each canvas picture of the trial at 22–25 ms
 against an estimate of 65.
+
+## Drags measured again (2026-12-25, after the review)
+
+The first pairs left the TV support's GPU time 19 % higher in B and the vase's 0.6 ms higher. Measured again: A a build
+of 63bbc01e, N the same code with one never-true line added to its revolution code (new shader text, same work: this
+machine's driver no longer keeps new program texts), B the 1d1cfa36 build (a469c8d9 changes no shader). Rotated A/N/B,
+each round started at a load under 2 and kept by the others-CPU rule (all kept, loads 1.1 to 1.9 at the start).
+Median high end / p90 / GPU by timer query:
+
+| drag | rounds | A | N | B |
+|---|---|---|---|---|
+| TV support 2.5–3.5 | 6 | 9.2 / 10.7 / 4.3 | 9.5 / 11.1 / 4.5 | 8.8 / 10.9 / 4.3 |
+| vase belly 26–30 | 3 | 135.9 / 2,343 / 17.2 | 136.9 / 2,332 / 17.6 | 135.3 / 2,325 / 17.4 |
+
+The TV support's GPU time per round runs from 2.3 to 5.0 ms in A, 4.0 to 5.5 in N and 2.3 to 4.8 in B: the GPU's fast
+and slow states, which three rounds could not average out. The bench page (timer queries on the part's own frame, 6
+alternated rounds of 30 frames, load 1.8 to 2.8 at the end): TV support faster program A 3.63–4.42 ms (median 3.97), B
+3.59–4.58 (median 4.0), own program 50.7 against 50.7; vase faster program A 3.53–5.00, B 3.40–4.67, own program
+7.25–7.28 against 6.97–7.12. So no slowdown on these parts: B's medians are within A's and the new-text control's
+spread, and the bench's frames are the same or faster. How sure: within about 0.3 ms on the TV support's frame and 0.2 ms
+on the vase's (the medians' gaps), not finer; the flywheel's 0.2 ms (5.3 against 5.5, 6 rounds) is as large as its
+same-bytes copy's gap the other way (6.1).

@@ -463,7 +463,7 @@ describe('a meridian segment whose box the ray misses gives no crossing (#650 sl
 		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug', share : 0.5, slow : true },
 		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater', share : 0.5, slow : true },
 	].forEach(function (c, ci) {
-		// (a pot's seventy-odd segments make its case take 4 to 6 s at a load of 7: tagged slow)
+		// (a pot's seventy-odd segments make its case take 3.6 s on a quiet machine: tagged slow)
 		it('on ' + c.name + ', no point of a refused segment is within ten times a crossing\'s tolerance of the ray' + (c.slow ? ' @slow' : ''), function () {
 			var g = new lib.Graph(), tree = g.previewTree(c.doc, c.output == null ? {} : { output : c.output });
 			tree.leaves.length.should.equal(1);
