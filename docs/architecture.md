@@ -723,26 +723,30 @@ and 58 at 7c's tip and 40, 43 and 44 with this slice's trial before the review's
 than at 7c, and the measure is what changed, not a value: a value of the shelf is drawn at the screen's ratio (a drag on
 the shelf draws no picture of its own, `drawsDrag`), and the trial now times that picture on the canvas, where 7c's
 trial, and this slice's before the fix, timed a frame drawn offscreen at the drag's ratio, half as wide and half as
-high. On the GPU's own clock the offscreen frame of the 73 pots takes 17.6 ms; the canvas's pictures during the trial
-take 22 to 25 ms and 62 to 68 ms in turn, the same with no piece uploaded again (one run of each, so the upload is not
-the cause; why every other picture takes 63 ms was not traced in this pass). In `tools/exact-view/auto.cjs`, which opens
-the 97 outputs one after another, the shelf took 104 ms (67 with 7c's tip, 44 with the trial before the fix) and stays
-on the mesh: 23 of 97 by rays with each of the three builds, the same 23. The work before the picture is this slice's:
-the hop to the worker 0.3 ms or less instead of about 5, the worker's work 5 to 6 ms, the page's plan gone (8 to 11 ms)
-and the menu's render gone (8 to 10 ms of waiting). Two readings of this slice were wrong before: the first reused the
-last plan (each round asked the same document) and told the page once after its probes; the second paid the plan and the
-menu's render but not a value's picture on the canvas, its upload, its dressing, nor the engine's solve of the changed
-piece (each found by a review). The drags 7c traced, 3 alternated paced pairs each, are as fast or faster (median high
-end and p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the vine 1.5–2.1 16.8 and 20.5 against 17.0 and
-21.9; the TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7 first read 0.5 ms slower over 12 pairs (6.0
-against 5.5 ms). Timed again beside a byte-identical copy of 7c's build, 12 rounds: this tip 5.55 ms at the median high
-end and 7.40 at the median p90, 7c 5.55 and 7.15, the copy 6.10 and 7.45. A flywheel run is slow (its high end 6.3 to
-7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6 ms or more in that run, whatever the build: 7c's fence poll
-then sees the frame a step of its timer later. Over every run timed, the slow runs were 10 of 30 for this tip, 7 of 30
-for 7c and 6 of 18 for the copy of 7c; each commit of the slice, timed in turn, brought no more of them than 7c. Limits:
-the shelf is not under the 35 ms bar, nor within its band; the target of 96 of 97 is not met; the messages to the ray
-workers still carry the whole plan, transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by
-a piece's key holds the pieces of the last plan, one shelf per view; the worker keeps one document text per view.
+high. On the GPU's own clock the offscreen frame of the 73 pots takes 17.6 ms, a picture on the canvas 22 to 25 ms.
+Every other picture took 63 to 68 ms at first: a timer query on each draw showed it came right behind a piece's volume
+pass (480 x 480 rays over its island, 40 to 45 ms), which `measureShelf` started at every value shown. The passes now
+wait until the shelf has shown no other value for `SHELF_VOLUME_IDLE_MS` (300 ms), so the volume is measured again only
+when a drag slows or stops (the owner's decision of 2026-12-22; testEditorRays shows six quick values and no pass, then
+the changed piece measured once): the trial's pictures are then all 22 to 25 ms, and the estimate 65 ms (one run). In
+`tools/exact-view/auto.cjs`, which opens the 97 outputs one after another, the shelf took 104 ms (67 with 7c's tip, 44
+with the trial before the fix) and stays on the mesh: 23 of 97 by rays with each of the three builds, the same 23. The
+work before the picture is this slice's: the hop to the worker 0.3 ms or less instead of about 5, the worker's work 5 to
+6 ms, the page's plan gone (8 to 11 ms) and the menu's render gone (8 to 10 ms of waiting). Two readings of this slice
+were wrong before: the first reused the last plan (each round asked the same document) and told the page once after its
+probes; the second paid the plan and the menu's render but not a value's picture on the canvas, its upload, its
+dressing, nor the engine's solve of the changed piece (each found by a review). The drags 7c traced, 3 alternated paced
+pairs each, are as fast or faster (median high end and p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the
+vine 1.5–2.1 16.8 and 20.5 against 17.0 and 21.9; the TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7
+first read 0.5 ms slower over 12 pairs (6.0 against 5.5 ms). Timed again beside a byte-identical copy of 7c's build, 12
+rounds: this tip 5.55 ms at the median high end and 7.40 at the median p90, 7c 5.55 and 7.15, the copy 6.10 and 7.45. A
+flywheel run is slow (its high end 6.3 to 7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6 ms or more in
+that run, whatever the build: 7c's fence poll then sees the frame a step of its timer later. Over every run timed, the
+slow runs were 10 of 30 for this tip, 7 of 30 for 7c and 6 of 18 for the copy of 7c; each commit of the slice, timed in
+turn, brought no more of them than 7c. Limits: the shelf is not under the 35 ms bar, nor within its band; the target of
+96 of 97 is not met; the messages to the ray workers still carry the whole plan, transferred (a copy of 0.3 MB on the
+page, under a millisecond); the packing kept by a piece's key holds the pieces of the last plan, one shelf per view; the
+worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into

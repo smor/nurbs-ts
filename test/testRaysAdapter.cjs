@@ -18,6 +18,13 @@ var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
 var SKETCHED = 'test/fixtures/samples/sketched-plate.graph.json';
 /** The longest the first program may take to reach the canvas on SwiftShader, in ms (2.7 s measured, #650). */
 var COMPILE_MS = 60000;
+/**
+ * The longest a change of roles between the two ray workers may take on SwiftShader, in ms (#650 slice 7c): it waits for
+ * the programs compiled before it, one after another in the browser's one shader compiler (the first worker's generic
+ * program, then the part's own programs and the volume's in the back worker). The first one at rest, measured 2026-12-25:
+ * 34 s on a quiet machine, 48 to 52 s with two other specs running, past COMPILE_MS in the gate's parallel slow run.
+ */
+var PAIR_FLIP_MS = 3 * COMPILE_MS;
 /** The grid of pixels both picks are read at: 32 columns by 24 rows over the view. */
 var COLUMNS = 32, ROWS = 24;
 /** How far round a pixel the mesh's pick is read for an outline (an edge of the part, or between two of its faces), in pixels. */
@@ -516,8 +523,10 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 			return now;
 		};
 		// the first tree, at rest: its faster program compiled in the back worker, whose canvas takes over
+		var shownAt = Date.now();
 		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
-		var first = await until(function (s) { return s.front == 1; }, COMPILE_MS);
+		var first = await until(function (s) { return s.front == 1; }, PAIR_FLIP_MS);
+		console.log('      the first tree at rest: ' + (Date.now() - shownAt) + ' ms to the change of roles, ' + JSON.stringify(first));
 		first.front.should.equal(1, 'the first tree\'s own program on screen, by the second worker');
 		first.workers[1].marked[1].should.be.above(0, 'its faster program');
 		first.workers[1].marked[4].should.be.above(0, 'and its volume program, at rest, before its canvas took over');
@@ -525,7 +534,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		// worker during the drag, whose canvas takes over
 		await p.value('window.ra.moving(true)');
 		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
-		var during = await until(function (s) { return s.front == 0; }, COMPILE_MS);
+		var during = await until(function (s) { return s.front == 0; }, PAIR_FLIP_MS);
 		console.log('      a drag to a new tree: ' + JSON.stringify(during));
 		during.front.should.equal(0, 'the new tree\'s first program on screen, by the first worker, during the drag');
 		during.workers[0].marked[2].should.be.above(0, 'its first program compiled');
@@ -547,7 +556,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		// back to the first tree, still dragging: the second worker draws its program kept aside, with no compile
 		var compiled = during.workers.map(function (w) { return w.marked[0] + w.marked[1]; });
 		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
-		var back = await until(function (s) { return s.front == 1; }, COMPILE_MS);
+		var back = await until(function (s) { return s.front == 1; }, PAIR_FLIP_MS);
 		console.log('      back to the first tree: ' + JSON.stringify(back));
 		back.front.should.equal(1, 'the worker that kept the first tree\'s program takes over');
 		back.workers.map(function (w) { return w.marked[0] + w.marked[1]; }).should.eql(compiled, 'no program of the first tree compiled again');
@@ -556,7 +565,7 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		// at rest, the second tree again: its volume asked is measured by its own volume program, compiled now, with the same
 		// number as the generic program's during the drag
 		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
-		await until(function (s) { return s.front == 0; }, COMPILE_MS);
+		await until(function (s) { return s.front == 0; }, PAIR_FLIP_MS);
 		await new Promise(function (r) { setTimeout(r, 2000); });
 		var rested = await p.value('window.ra.volume(64)');
 		var after = await until(function () { return true; }, 0);

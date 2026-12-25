@@ -13,8 +13,11 @@ fix 44), on the mesh. The target of 96 of 97 is **not met**.
 What changed is the measure, not a value. A value of the shelf is drawn at the screen's ratio: a drag on the shelf draws
 no picture of its own (`drawsDrag`), each value is a result shown. 7c's trial, and this slice's before the fix, timed a
 frame drawn offscreen at the drag's ratio (half as wide, half as high: 17.6 ms of GPU for the 73 pots). The trial now
-shows its plan as a value's is and times it to the end of the picture on the canvas; those pictures take 22 to 25 ms
-and 62 to 68 ms of GPU in turn (the same with no piece uploaded again; why every other one takes 63 ms is not traced).
+shows its plan as a value's is and times it to the end of the picture on the canvas; those pictures took 22 to 25 ms
+and 62 to 68 ms of GPU in turn. Traced with a timer query per draw: each 63 ms picture came right behind a piece's volume
+pass (480 x 480 rays, 40 to 45 ms of GPU), started at every value. The passes now wait until the shelf's values pause
+(`SHELF_VOLUME_IDLE_MS`, 300 ms: the owner's decision of 2026-12-22, the volume measured again only when a drag slows or
+stops); the trial's pictures are then all 22 to 25 ms, and its estimate 65 ms (one run, after the three rounds below).
 Slice 7f, making the GPU picture cheaper, is where the shelf's time can come down.
 
 **The levers** (per probe, before the 10 ms margin; probes went from 40 to 55 ms at 7c to 29 to 33 ms, the first probe
@@ -143,6 +146,12 @@ dropped before review (not allowed: the trial must time what a value costs).
   - testEditorView, "the live View menu renders again only when its words change, through main.tsx's wiring": the real
     `LiveViewMenu` rendered by React in Chrome, 15 tells and two changes of the words: three renders.
   - testEditorAuto 37 of 37; testEnginePreview 6 of 6.
+- testEditorRays, "measures no volume while the shelf's values come quickly…": six values faster than the pause, no
+  volume pass; the changed piece measured once after the last (fails with the passes started at once). 21 of 21.
+- testRaysAdapter's two-worker spec (7c's) failed once in the gate: its first change of roles was not seen within 60 s.
+  It waits for the programs compiled before it, one after another in SwiftShader's compiler: 34 s alone, 48 to 52 s
+  with two other specs running (three runs, each ending in the same state, the same counts). No race found: its waits
+  for a change of roles now have their own bound (`PAIR_FLIP_MS`, 180 s); no assertion changed.
 
 ## Measures after the review's B1 (recent laptop GPU, 2026-12-25)
 
