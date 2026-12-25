@@ -47,8 +47,8 @@ shelf's plan is made in the preview worker, a shelf value uploads only its chang
 worker as a change of its text (the owner's decision of 2026-12-23), and the View menu renders again only when its words
 change. The shelf's trial is 40 to 43 ms (57 to 61 at 7c), at the 43 ms band's edge, but 46 ms in `auto.cjs`: 23 of 97
 by rays, the target of 96 not met. Seeing the fence sooner was tried four ways and dropped (each slowed a single part's
-drag); the trial and the drags poll it alike, as at 7c. The flywheel's drag is 0.5 ms slower over 12 pairs, its cause
-not found. The GPU frame (17.6 ms for the 73 pots) is the owner's question.
+drag); the trial and the drags poll it alike, as at 7c. The flywheel's first 0.5 ms was the GPU's state in each run: bisected
+with a byte-identical copy of 7c's build as a control, the copy was the slower, and this tip equals 7c (5.55 ms). The GPU frame (17.6 ms for the 73 pots) is the owner's question.
 
 ## Phase 7c built (2026-12-23)
 

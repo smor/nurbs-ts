@@ -128,22 +128,36 @@ the median p90. (The trace sees a frame's end through its own fence, polled in s
 | vine 1.5–2.5 | 3 | 21.1, p90 46.6 | 19.2, p90 33.5 |
 | vine 1.5–2.1 | 3 | 17.0, p90 21.9 | 16.8, p90 20.5 |
 | TV support 2.5–3.5 | 3 | 8.1, p90 9.8 | 7.6, p90 9.8 |
-| flywheel lv 5–7 | 12 | 5.5, p90 7.2 | 6.0, p90 7.7 |
+| flywheel lv 5–7 | 12 | 5.5, p90 7.2 | 6.0, p90 7.7 (12 more rounds: 5.55 and 7.40 against 5.55 and 7.15, below) |
 
-**The flywheel is slower by 0.5 ms, and its cause is not found.** It was already so at 60bd64ee, before the View menu
-lever, and a second set of 12 pairs (with the fence experiments, whose added polls a flywheel frame never reached) gave
-the same: 5.5 against 6.35 at the median high. Traced to its stage, over the 276 values of each side:
-- the worker's tree, the plan, the hop and the worker's draw are within 0.1 ms (tree 0.97 against 1.06 ms on average,
-  0.9 at the median both);
-- the GPU's own time is the same: timer queries 2.48 against 2.55 ms on average, 2.43 against 2.48 at the median;
-- the time from the draw's issue to the GPU's end is longer: 4.47 against 4.88 ms on average. The runs fall in two
-  groups, a fast one (that span about 4.1 ms, the high end 5.3 to 5.7) and a slow one (about 5.5 ms, the high end 6.7 to
-  7.1): A had 2 slow runs of 12, B 5. The GPU starts or ends the same work later in those runs; nothing in 7e runs on a
-  flywheel value's draw (its numbers are uniforms, no texture is written, the program is the same, 28 draws each side).
-- Mann-Whitney on the 12 high ends: U = 103 of 144 for B above A (107 needed at p < 0.05, two-sided); with the second
-  set, the same direction each time.
-Not written off: what is left to try is a GPU-process trace of a slow run against a fast one, or the flywheel timed on
-each of 7e's commits to find the one that brings the slow runs.
+**The flywheel: no slowdown of this slice's; the 0.5 ms was the GPU's state in each run.** The 12 pairs above read B
+0.5 ms slower. Bisected (2026-12-25), each build timed in turn in 6 rounds, with a byte-identical copy of 7c's build
+(A0, built from 41d8e874, which changes only the plans) as a control:
+
+| build | high end per run (ms) | runs at 6.3 ms or more |
+|---|---|---|
+| A, 7c's tip | 5.4 6.0 5.5 7.2 5.7 6.9 | 2 |
+| A0, the same bytes | 5.6 5.4 5.5 5.5 5.8 5.5 | 0 |
+| 123df775 | 5.5 6.3 5.3 5.5 6.4 5.6 | 1 |
+| 0c4d0a18 | 5.5 6.8 6.5 5.9 5.7 5.5 | 2 |
+| 834dd818 | 5.8 6.8 5.4 5.4 5.4 5.5 | 1 |
+| this tip | 5.8 5.5 7.1 5.4 5.4 5.7 | 1 |
+
+No commit brings the slow runs. Then 12 rounds of A, A0 and this tip, in rotated order:
+
+| build | median high end | median p90 | median timer query | slow runs |
+|---|---|---|---|---|
+| A, 7c's tip | 5.55 | 7.15 | 2.40 | 3 of 12 |
+| A0, the same bytes | 6.10 | 7.45 | 2.65 | 6 of 12 |
+| this tip | 5.55 | 7.40 | 2.40 | 4 of 12 |
+
+Mann-Whitney on the high ends: this tip above A, U = 64 of 144 (72 is a tie); A0 above A, 85.5. The same bytes differ
+from A by more than this tip does. What makes a run slow, over the 60 runs of the 12 pairs above and the bisect: the GPU's own time in
+that run. Each of the 14 slow runs had a timer query of 2.6 ms or more, and none of the 46 fast runs had more than 2.6.
+7c's fence poll checks at each turn for a millisecond, then by a chained timer: a frame of the GPU's slower state ends
+past the poll near 4 ms and is seen at the next one, about 5.5 ms after its issue. Over every run so far, the slow runs
+were 7 of 30 for A, 6 of 18 for A0 and 10 of 30 for this tip. The poll's step is 7c's; the schemes that shortened it
+slowed other drags (above).
 
 Earlier measures of this slice, kept for the record (each dropped): at 60bd64ee (before the View menu lever) the
 shelf's trial gave 47, 53 and 50 ms against 59 or 60, its frames 19.2 to 30.6 ms. With the View menu lever and a fence

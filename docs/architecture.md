@@ -704,12 +704,14 @@ An earlier reading of this slice gave the shelf 41 or 42 ms; its trial reused th
 document) and told the page once after its probes, so it timed neither the plan nor the menu's render that a real value
 paid (a review found it). The drags 7c traced, 3 alternated paced pairs each, are as fast or faster (median high end and
 p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the vine 1.5–2.1 16.8 and 20.5 against 17.0 and 21.9; the
-TV support 7.6 and 9.8 against 8.1 and 9.8), but for the flywheel lv 5–7: over 12 pairs, 6.0 and 7.7 ms against 5.5
-and 7.2, the time from the draw's issue to the GPU's end longer while the GPU's own time is the same (timer queries
-2.55 against 2.48 ms on average), its cause not found. Limits: the shelf is not under the 35 ms bar, and only at the
-band's edge; the target of 96 of 97 is not met; the flywheel's drag is 0.5 ms slower; the messages to the ray workers
-still carry the whole plan, transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a
-piece's key holds the pieces of the last plan, one shelf per view; the worker keeps one document text per view.
+TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7 first read 0.5 ms slower over 12 pairs (6.0 against 5.5
+ms); timed again beside a byte-identical copy of 7c's build, 12 rounds, it is 5.55 ms for this tip and for 7c, and 6.10
+for the copy. A flywheel run is slow (its high end 6.3 to 7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6
+ms or more in that run, whatever the build: 7c's fence poll then sees the frame a step of its timer later. Each commit
+of the slice, timed in turn, brings no more of these runs than 7c. Limits: the shelf is not under the 35 ms bar, and
+only at the band's edge; the target of 96 of 97 is not met; the messages to the ray workers still carry the whole plan,
+transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a piece's key holds the pieces of
+the last plan, one shelf per view; the worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
