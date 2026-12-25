@@ -67,3 +67,31 @@ degree-6 polynomial for each segment its band lets through, then runs the crossi
 Tasks 2 to 6 of the plan: no lever lands, so no spec, no #371 pairs and no `auto.cjs` runs were made for this slice. 7e's
 review found that Auto's shelf trial leaves out work a real value pays; its fix will raise the trial's numbers, and the
 band is to be judged only after it.
+
+## 2026-12-25: levers F and D (the coordinator's decision: F first, then D, in this slice)
+
+Bench medians, the shelf at 815 x 399, the editor's camera, timer queries; the load was between 1.6 and 3.8 during these
+runs, so they are a guide, to be confirmed by the fair pairs.
+
+**F, the edge rays in a second pass (not built).** Pass 1 left the edge pixels by the depth it did not write; pass 2,
+the same program, ran only on them (the others failing its depth test before they are shaded). The pictures were the
+same byte for byte (own program, all four outputs). But the edge pixels cost about as much packed together as spread
+out: pass 2 alone about 9.5 ms (the timer reads both passes of one render pass as one, so it is read as the two-pass
+frame less pass 1 alone), against 10.7 ms for the edge rays in one pass. Pass 1 with the edge rays left out by a
+uniform costs 11.7 ms (the edge code still compiled in), by a constant 4.6 to 6.2; the best F could give is then about
+1 to 2 ms, for a second program to compile per shelf and depth buffers on the targets. The edge rays are dear because
+they are many (5,772 edge pixels, 4 more rays each, against 11,465 hit pixels), not because they hold their neighbours
+back. Patch kept in the scratchpad (`7f-F-twopass.patch`).
+
+**D, a revolution's segment solved only where the ray meets its box (built, c966c259).** Counted in Node with the twin
+(every edge pixel, every third pixel elsewhere): a ray that meets a pot ran the band's test on 80 segments, let 29
+through and solved them; an edge ray 72, 12. With the box test, 4.5 and 3.0. The pictures are the same byte for byte as
+7e's, own and generic programs, all four outputs. Frames: own 15.4-17.3 ms (7e) to 13.3-13.9; generic 90.7 to 64.5.
+
+What is left of the frame (each loop run twice in a variant that changes no result, to read its cost): the band's
+segment loop under 0.5 ms, the point test's segment loop under 0.5 ms, the remaining degree-6 solves 2.4 ms, the point
+test's cubic solves 1.1 ms, the island loop on every pixel 2.1 ms. So the segments listed by height (the plan's first
+form of D) would save under 1 ms; not built.
+
+Later small change, not in 7f: the generic program's tile lists (first/last island per tile, byte-identical), -18 % on
+the generic program's frame, +0.5 ms on the own program; patch in the scratchpad (`7f-tiles-range.patch`).
