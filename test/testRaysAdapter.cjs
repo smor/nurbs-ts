@@ -18,6 +18,13 @@ var BRACKET = 'test/fixtures/samples/wall-bracket.graph.json';
 var SKETCHED = 'test/fixtures/samples/sketched-plate.graph.json';
 /** The longest the first program may take to reach the canvas on SwiftShader, in ms (2.7 s measured, #650). */
 var COMPILE_MS = 60000;
+/**
+ * The longest a change of roles between the two ray workers may take on SwiftShader, in ms (#650 slice 7c): it waits for
+ * the programs compiled before it, one after another in the browser's one shader compiler (the first worker's generic
+ * program, then the part's own programs and the volume's in the back worker). The first one at rest, measured 2026-12-25:
+ * 34 s on a quiet machine, 48 to 52 s with two other specs running, past COMPILE_MS in the gate's parallel slow run.
+ */
+var PAIR_FLIP_MS = 3 * COMPILE_MS;
 /** The grid of pixels both picks are read at: 32 columns by 24 rows over the view. */
 var COLUMNS = 32, ROWS = 24;
 /** How far round a pixel the mesh's pick is read for an outline (an edge of the part, or between two of its faces), in pixels. */
@@ -412,6 +419,161 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await a.p.close(); await b.p.close();
 	});
 
+	// Two workers (#650 slice 7c, D-05, the owner's decision of 2026-12-22): the part's first picture by the generic program
+	// in the front worker, with no compile there; the part's own program compiled and first drawn in the back worker alone
+	// (its compile held a while: the front draws every value meanwhile); then the page shows the back worker's canvas, with
+	// the same bytes, and the next values are drawn there. The generic program here is of the bracket's kinds only (boxes
+	// and cylinders, `RayPlans.genericOf`), which SwiftShader compiles in seconds; testRayDraw holds the whole one to each
+	// part's own program, byte for byte
+	it('in two workers, the front draws the generic program\'s first picture and every value while the back compiles the part\'s own program, then the back\'s canvas takes over with the same bytes and the next values @slow', async function () {
+		var generic = { glsl : lib.RayPlans.genericOf(['box', 'cylinder']), width : lib.RayPlans.GENERIC_WIDTH };
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		var max = await p.value('window.ra.made(null, "worker", ' + JSON.stringify(generic) + ')');
+		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
+		await p.value('window.ra.turn()');
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : max });
+		var mark = '// own ' + process.pid + ' ' + Date.now();
+		var raw = Object.assign(rawOf(plan), { glsl : mark + '\n' + plan.glsl, code : Array.from(plan.code) }, plan.fast != null ? { fast : mark + '\n' + plan.fast } : {});
+		var markers = [ mark, 'rayGeneric' ];
+		var start = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		start.canvases.should.equal(2, 'two canvases for the rays');
+		start.front.should.equal(0);
+		// the back's compiles held: its own program waits; the front draws the first picture and each value
+		// (held for longer than every wait below: let go only by the explicit release)
+		await p.value('window.ra.hold(1, ' + (4 * COMPILE_MS) + ')');
+		await p.value('window.ra.show(' + JSON.stringify(raw) + ')');
+		var done = await p.value('window.ra.drawn(' + COMPILE_MS + ')');
+		done.drawing.should.be.true('the first picture is on screen');
+		var first = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		first.front.should.equal(0, 'drawn by the front worker');
+		first.workers[0].marked[0].should.equal(0, 'the front worker compiled no program of the part\'s own');
+		first.workers[0].marked[1].should.be.above(0, 'it drew the generic program');
+		var drawsBefore = first.workers[0].pictures, values = 5;
+		for (var k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		var during = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		during.front.should.equal(0, 'still the front worker while the back one compiles');
+		(during.workers[0].pictures - drawsBefore).should.be.aboveOrEqual(values, 'the front drew every value');
+		// the hold let go: the back worker compiles the part's own program, draws it once, and takes over (the screen read
+		// before, the generic program's picture)
+		var shot0 = await shot(p);
+		await p.value('window.ra.hold(1, 0)');
+		var t0 = Date.now(), now = during;
+		while (now.front != 1 && Date.now() - t0 < COMPILE_MS) { await new Promise(function (r) { setTimeout(r, 200); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
+		console.log('      two workers: the back took over ' + (Date.now() - t0) + ' ms after its compile was let go; ' + JSON.stringify(now));
+		now.front.should.equal(1, 'the back worker\'s canvas is on screen');
+		now.shown.should.equal('block');
+		now.workers[1].marked[0].should.be.above(0, 'the back worker compiled the part\'s own program');
+		now.workers[0].marked[0].should.equal(0, 'and the front none of it');
+		var shot1 = await shot(p), same = 0;
+		for (var i = 0; i < shot0.length; i += 4) if (shot0[i] == shot1[i] && shot0[i + 1] == shot1[i + 1] && shot0[i + 2] == shot1[i + 2]) same++;
+		console.log('      the screen before and after: ' + (shot0.length / 4 - same) + ' pixels differ');
+		same.should.equal(shot0.length / 4, 'the change of workers shows nothing');
+		(await p.value('window.ra.state()')).canvases.should.equal(1, 'one canvas on screen for the rays');
+		// the next values: drawn by the new front, none by the old
+		var after0 = now.workers[0].pictures, after1 = now.workers[1].pictures;
+		for (k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		var next = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+		(next.workers[1].pictures - after1).should.be.aboveOrEqual(values, 'the new front drew every value');
+		(next.workers[0].pictures - after0).should.equal(0, 'the old front drew none');
+		// a lost context in the back worker alone (its canvas hidden) leaves the front drawing the rays, value after value; in
+		// the front worker too, it shows the mesh, and once both are back the rays are drawn again
+		await p.value('window.ra.workerOne(0, "lose")');
+		var backLost = await p.value('window.ra.state()');
+		backLost.drawing.should.be.true('the rays still drawn while the back worker\'s context is lost');
+		should(backLost.fallback).be.null();
+		var lostAt = (await p.value('window.ra.pair(' + JSON.stringify(markers) + ')')).workers[1].pictures;
+		for (k = 0; k < values; k++) await p.value('window.ra.orbitDrawn(0.01)');
+		((await p.value('window.ra.pair(' + JSON.stringify(markers) + ')')).workers[1].pictures - lostAt).should.be.aboveOrEqual(values, 'the front drew every value');
+		await p.value('window.ra.workerOne(1, "lose")');
+		// (the loss told once the worker has seen it: waited for as long as a compile may hold the GPU's process)
+		var lost = await p.value('window.ra.state()'), tl = Date.now();
+		while (lost.drawing && Date.now() - tl < COMPILE_MS) { await new Promise(function (r) { setTimeout(r, 200); }); lost = await p.value('window.ra.state()'); }
+		lost.drawing.should.be.false('the mesh while the front worker\'s context is lost too');
+		lost.fallback.should.equal('the GPU dropped the rays\' drawing context: the mesh is drawn until it is back');
+		await p.value('window.ra.workerOne(0, "restore")');
+		(await p.value('window.ra.state()')).drawing.should.be.false('the mesh until both are back');
+		await p.value('window.ra.workerOne(1, "restore")');
+		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('drawn again once both contexts are back');
+		(await p.value('window.ra.state()')).canvases.should.equal(1);
+		await p.close();
+	});
+
+	// A drag across two trees in two workers (#650 slice 7c): the new tree is drawn at once by the generic program, its
+	// first program is compiled by the back worker during the drag (not its faster one: that waits for the rest), and its
+	// canvas takes over; back to the first tree, the worker that kept its program aside takes over again with no compile.
+	it('in two workers, a drag to a new tree has its first program compiled in the back at once, and a drag back to the tree before is drawn by its program kept aside, with no compile @slow', async function () {
+		var generic = { glsl : lib.RayPlans.genericOf(['box', 'cylinder']), width : lib.RayPlans.GENERIC_WIDTH };
+		var p = await chrome.page(browser, page);
+		await p.send('Emulation.setDeviceMetricsOverride', { width : W, height : H, deviceScaleFactor : 1, mobile : false });
+		var max = await p.value('window.ra.made(null, "worker", ' + JSON.stringify(generic) + ')');
+		await p.value('window.ra.solid(' + JSON.stringify(spec) + ')');
+		await p.value('window.ra.turn()');
+		var plan = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : max });
+		plan.fast.should.be.a.String();
+		var tag = process.pid + ' ' + Date.now();
+		var rawOfTree = function (n) {
+			return Object.assign(rawOf(plan), { key : plan.key + ' tree ' + n + ' ' + tag, glsl : '// first ' + n + ' ' + tag + '\n' + plan.glsl, fast : '// faster ' + n + ' ' + tag + '\n' + plan.fast, code : Array.from(plan.code), bounds : plan.bounds });
+		};
+		var one = rawOfTree(1), two = rawOfTree(2);
+		var markers = [ '// first 1 ' + tag, '// faster 1 ' + tag, '// first 2 ' + tag, '// faster 2 ' + tag, '#define RAY_VOLUME' ];
+		var until = async function (test, ms) {
+			var t0 = Date.now(), now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')');
+			while (!test(now) && Date.now() - t0 < ms) { await new Promise(function (r) { setTimeout(r, 100); }); now = await p.value('window.ra.pair(' + JSON.stringify(markers) + ')'); }
+			return now;
+		};
+		// the first tree, at rest: its faster program compiled in the back worker, whose canvas takes over
+		var shownAt = Date.now();
+		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
+		var first = await until(function (s) { return s.front == 1; }, PAIR_FLIP_MS);
+		console.log('      the first tree at rest: ' + (Date.now() - shownAt) + ' ms to the change of roles, ' + JSON.stringify(first));
+		first.front.should.equal(1, 'the first tree\'s own program on screen, by the second worker');
+		first.workers[1].marked[1].should.be.above(0, 'its faster program');
+		first.workers[1].marked[4].should.be.above(0, 'and its volume program, at rest, before its canvas took over');
+		// a drag reaches the second tree: drawn at once by the generic program; its first program compiled in the other
+		// worker during the drag, whose canvas takes over
+		await p.value('window.ra.moving(true)');
+		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
+		var during = await until(function (s) { return s.front == 0; }, PAIR_FLIP_MS);
+		console.log('      a drag to a new tree: ' + JSON.stringify(during));
+		during.front.should.equal(0, 'the new tree\'s first program on screen, by the first worker, during the drag');
+		during.workers[0].marked[2].should.be.above(0, 'its first program compiled');
+		during.workers[0].marked[3].should.equal(0, 'not its faster one, during the drag');
+		during.workers[1].marked[2].should.equal(0, 'nothing of it compiled in the worker on screen');
+		// (its first draw on the back's hidden canvas is one pixel, the pipeline built: during a drag the back's pictures
+		// share the GPU with the front's; the whole picture is drawn as its canvas comes on screen)
+		during.workers[0].dots.should.be.above(first.workers[0].dots, 'the back\'s first draw of the new tree is one pixel');
+		// (its volume program waits for the volume to be asked: a program's first draw holds the GPU process's main thread,
+		// which the front's values wait for too)
+		during.workers[0].marked[4].should.equal(first.workers[0].marked[4], 'no volume program compiled in the back during the drag');
+		// the volume asked during the drag (the editor asks it when the drag slows): measured by the generic program's volume
+		// program, already compiled, which gives the part's own program's number to the last bit (testRayDraw), not by a
+		// volume program of the part's own compiled then
+		var dragged = await p.value('window.ra.volume(64)');
+		dragged.should.be.a.Number().and.above(0);
+		var asked = await until(function () { return true; }, 0);
+		asked.workers[0].marked[4].should.equal(first.workers[0].marked[4], 'no volume program compiled for a volume asked during the drag');
+		// back to the first tree, still dragging: the second worker draws its program kept aside, with no compile
+		var compiled = during.workers.map(function (w) { return w.marked[0] + w.marked[1]; });
+		await p.value('window.ra.show(' + JSON.stringify(one) + ')');
+		var back = await until(function (s) { return s.front == 1; }, PAIR_FLIP_MS);
+		console.log('      back to the first tree: ' + JSON.stringify(back));
+		back.front.should.equal(1, 'the worker that kept the first tree\'s program takes over');
+		back.workers.map(function (w) { return w.marked[0] + w.marked[1]; }).should.eql(compiled, 'no program of the first tree compiled again');
+		(await p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true();
+		await p.value('window.ra.moving(false)');
+		// at rest, the second tree again: its volume asked is measured by its own volume program, compiled now, with the same
+		// number as the generic program's during the drag
+		await p.value('window.ra.show(' + JSON.stringify(two) + ')');
+		await until(function (s) { return s.front == 0; }, PAIR_FLIP_MS);
+		await new Promise(function (r) { setTimeout(r, 2000); });
+		var rested = await p.value('window.ra.volume(64)');
+		var after = await until(function () { return true; }, 0);
+		after.workers[0].marked[4].should.be.above(asked.workers[0].marked[4], 'its own volume program compiled at rest');
+		rested.should.equal(dragged, 'the same volume, to the last bit');
+		await p.close();
+	});
+
 	// A worker that breaks after it has drawn (a call throws there, #650 slice 7b): every answer it owes is given, and the
 	// rays go on on the page, never left frozen on its last picture.
 	it('when a call throws in the worker after it has drawn, the rays go on on the page and nothing waits for the worker @slow', async function () {
@@ -420,10 +582,10 @@ describe('the Rays adapter draws a part by rays over the mesh, and the mesh stan
 		await o.p.value('window.ra.show(' + JSON.stringify(raw) + ')');
 		(await o.p.value('window.ra.drawn(' + COMPILE_MS + ')')).drawing.should.be.true('the worker\'s rays reach the screen');
 		(await o.p.value('window.ra.state()')).inWorker.should.be.true();
-		await o.p.value('window.ra.breakWorker()');
-		await o.p.value('window.ra.orbit(0.02)');
-		// (Auto's measure asked of the broken worker: answered, not left waiting)
-		var timed = await o.p.value('Promise.race([window.ra.frameTimes(1).then(r => r.frames), new Promise(r => setTimeout(() => r("waited"), 5000))])');
+		// (Auto's measure asked of the worker as it breaks, before the page knows: answered, not left waiting. Asked once the
+		// page has gone on without the worker, it would be the page's view's frame, which waits for that view's program:
+		// with two workers, #650 slice 7c, the page may know before the frame is asked)
+		var timed = await o.p.value('(async () => { window.ra.breakWorker(); const t = window.ra.frameTimes(1).then(r => r.frames); await window.ra.orbit(0.02); return Promise.race([t, new Promise(r => setTimeout(() => r("waited"), 5000))]); })()');
 		var done = await o.p.value('window.ra.drawn(' + COMPILE_MS + ')'), st = await o.p.value('window.ra.state()');
 		console.log('      broken: a frame asked answered ' + JSON.stringify(timed) + '; drawn ' + done.drawing + ' in ' + Math.round(done.ms) + ' ms, in a worker ' + st.inWorker + ', ' + st.canvases + ' rays canvas');
 		timed.should.not.equal('waited', 'a frame asked of the broken worker is answered');

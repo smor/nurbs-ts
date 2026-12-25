@@ -41,6 +41,30 @@ function maxHits( v : ArrayLike<number>, start : number ) : number {
 }
 
 /**
+ * Whether a ray (taken from p, `hits`: a, b2, m2 its terms, pz and dz its height and rise) may cross a meridian segment
+ * whose points lie between the radii rmin and R and the heights zmin and zmax, its box (the hull of its control points):
+ * whether, at some u where the ray's height is within the box's heights, its squared distance from the axis,
+ * m2 + 2 b2 u + a u^2 (a parabola in u), is within the box's squared radii. Both are grown, the heights by
+ * `RAY_SEGMENT_MARGIN` of the size and the squared radii by twice that of the size squared, a hundred times the most
+ * a crossing may lie off its point (`RAY_RIM` of the size in height, twice it of the size squared in squared radius,
+ * `rayRevolutionTake`) and far beyond float32's error on these terms (m2 and b2^2 / a are at most twice the size squared
+ * for a ray that reaches the box: the ray's point nearest the shape's middle is no farther from it than any other). A
+ * segment this refuses gives no crossing, so its roots need not be found (#650 slice 7f: of the twenty-nine segments the
+ * shelf's pots' band let through on a ray that meets a pot, this lets four or five). A ray along the axis's direction
+ * or level (a or dz zero) is left to the band: the parabola is then a constant or every height is the ray's.
+ */
+function within( rmin : number, R : number, zmin : number, zmax : number, size : number, pz : number, dz : number, a : number, b2 : number, m2 : number ) : boolean {
+    if (a == 0 || dz == 0) return true;
+    const margin = RAY_SEGMENT_MARGIN * size, ul = (zmin - margin - pz) / dz, uh = (zmax + margin - pz) / dz;
+    const ua = Math.min( ul, uh ), ub = Math.max( ul, uh ), um = -b2 / a;
+    const fa = m2 + ua * (2 * b2 + a * ua), fb = m2 + ub * (2 * b2 + a * ub), fm = m2 + um * (2 * b2 + a * um);
+    const lo = um > ua && um < ub ? Math.min( fa, fb, fm ) : Math.min( fa, fb ), hi = Math.max( fa, fb );
+    // (written so that a number that is not one, from a ray nearly level, refuses nothing)
+    const r = Math.max( 0, rmin );
+    return !(hi < r * r - 2 * margin * size || lo > R * R + 2 * margin * size);
+}
+
+/**
  * Every crossing of the ray o + t d (formula frame) with a revolution. The ray is taken from its point p nearest the
  * shape's middle (0, 0, zc), t0 along it, which stays well defined whatever the ray's direction (a ray along the axis
  * included) and keeps a far camera's digits (Haines et al., "Precision improvements for ray/sphere intersection", Ray
@@ -120,7 +144,7 @@ function hits( v : ArrayLike<number>, start : number, o : ArrayLike<number>, d :
         if (a > 0) {
             if (disc < 0) continue;
             const w = Math.sqrt( disc ), za = pz + dz * (-b2 - w) / a, zb = pz + dz * (-b2 + w) / a;
-            if (Math.max( za, zb ) < at( v, sg + 2 ) - margin || Math.min( za, zb ) > at( v, sg + 3 ) + margin) continue;
+            if (Math.max( za, zb ) < at( v, sg + 2 ) - margin || Math.min( za, zb ) > at( v, sg + 3 ) + margin || !within( at( v, sg ), R, at( v, sg + 2 ), at( v, sg + 3 ), size, pz, dz, a, b2, m2 )) continue;
         } else if (m2 > R * R) continue;
         const bz = ( k : number, w : number ) => at( v, sg + 4 + 2 * k + w );
         CanonicalRegion.power( bz( 0, 1 ) - pz * at( v, sg + 12 ), bz( 1, 1 ) - pz * at( v, sg + 13 ), bz( 2, 1 ) - pz * at( v, sg + 14 ), bz( 3, 1 ) - pz * at( v, sg + 15 ), P );
@@ -204,6 +228,15 @@ for (int h = 0; h < 2; h++) {
 }
 return other;
 }
+bool rayRevolutionWithin( float rmin, float R, float zmin, float zmax, float size, float pz, float dz, float a, float b2, float m2 ) {
+if (a == 0.0 || dz == 0.0) return true;
+float margin = RAY_SEGMENT_MARGIN * size, ul = (zmin - margin - pz) / dz, uh = (zmax + margin - pz) / dz;
+float ua = min( ul, uh ), ub = max( ul, uh ), um = -b2 / a;
+float fa = m2 + ua * (2.0 * b2 + a * ua), fb = m2 + ub * (2.0 * b2 + a * ub), fm = m2 + um * (2.0 * b2 + a * um);
+float lo = um > ua && um < ub ? min( min( fa, fb ), fm ) : min( fa, fb ), hi = max( fa, fb );
+float r = max( rmin, 0.0 );
+return !(hi < r * r - 2.0 * margin * size || lo > R * R + 2.0 * margin * size);
+}
 void rayHitRevolution( int j, int at, vec3 lo, vec3 ld ) {
 vec4 head = uPreviewValues[at];
 int n = int( head.x );
@@ -220,7 +253,9 @@ for (int i = 0; i < 4096; i++) {
     if (a > 0.0) {
         if (disc < 0.0) continue;
         float w = sqrt( disc ), za = p0.z + ld.z * (-b2 - w) / a, zb = p0.z + ld.z * (-b2 + w) / a;
-        if (max( za, zb ) < box.z - margin || min( za, zb ) > box.w + margin) continue;
+        // (the box's test in the band's condition: as a test of its own after it, the shader took a third longer to
+        // compile, measured on the vine column's program, 7.3 s against 10.5)
+        if (max( za, zb ) < box.z - margin || min( za, zb ) > box.w + margin || !rayRevolutionWithin( box.x, R, box.z, box.w, size, p0.z, ld.z, a, b2, m2 )) continue;
     } else if (m2 > R * R) continue;
     vec4 A = uPreviewValues[sg + 1], B = uPreviewValues[sg + 2], w = uPreviewValues[sg + 3];
     vec4 X = vec4( A.x, A.z, B.x, B.z ), Z = vec4( A.y, A.w, B.y, B.w ) - p0.z * w;
@@ -269,4 +304,4 @@ for (int i = 0; i < 4096; i++) {
 }
 `;
 
-export const CanonicalRevolution = Object.freeze( { pack, inside, maxHits, hits, GLSL } );
+export const CanonicalRevolution = Object.freeze( { pack, inside, maxHits, hits, within, GLSL } );

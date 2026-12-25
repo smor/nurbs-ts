@@ -449,6 +449,68 @@ describe('rays within 1e-4 of level on a revolution (#650)', function () {
 	});
 });
 
+// A revolution's segment whose box the ray's path misses (CanonicalRevolution.within, #650 slice 7f) is not solved: it
+// must be one that gives no crossing, or a picture would change. Every point of such a segment is held to lie farther from
+// the ray's path than ten times the most a crossing may lie off its point (RAY_RIM of the size in height, twice it of the
+// size squared in squared radius, `rayRevolutionTake`), on rays from every side, near-level ones included; on a pot, the
+// box refuses more than half the segments the band lets through.
+describe('a meridian segment whose box the ray misses gives no crossing (#650 slice 7f)', function () {
+	this.timeout(budget(120000));
+	var C = require('../dist/core/Constants.js');
+	[
+		{ name : 'the catalogue\'s torus', doc : primitive('torus') },
+		{ name : 'the catalogue\'s conical tube', doc : primitive('conical tube') },
+		{ name : 'the pottery\'s jug', doc : fixture(POTTERY), output : 'EBA_jug', share : 0.5, slow : true },
+		{ name : 'the pottery\'s krater', doc : fixture(POTTERY), output : 'EIA2_krater', share : 0.5, slow : true },
+	].forEach(function (c, ci) {
+		// (a pot's seventy-odd segments make its case take 3.6 s on a quiet machine: tagged slow)
+		it('on ' + c.name + ', no point of a refused segment is within ten times a crossing\'s tolerance of the ray' + (c.slow ? ' @slow' : ''), function () {
+			var g = new lib.Graph(), tree = g.previewTree(c.doc, c.output == null ? {} : { output : c.output });
+			tree.leaves.length.should.equal(1);
+			var v = lib.Canonical.pack(tree.leaves[0].shape).values, n = v[0], size = v[1], zc = v[2];
+			var rim = C.RAY_RIM * size, grow = 1 + C.RAY_SEGMENT_MARGIN, margin = C.RAY_SEGMENT_MARGIN * size;
+			var banded = 0, refused = 0, near = 0, R0 = 0, lo = Infinity, hi = -Infinity;
+			for (var i = 0; i < n; i++) { var sg = lib.CanonicalRegion.segmentAt(v, 0, i); R0 = Math.max(R0, v[sg + 1]); lo = Math.min(lo, v[sg + 2]); hi = Math.max(hi, v[sg + 3]); }
+			var rays = [];
+			for (var k = 0; k < 3000; k++) {
+				// from a sphere round the shape towards a point of its box; a third of them within 1e-4 of level
+				var dir = V.normalized([jitter(700 + ci, k, 1) - 0.5, jitter(700 + ci, k, 2) - 0.5, k % 3 == 0 ? 2e-4 * (jitter(700 + ci, k, 3) - 0.5) : jitter(700 + ci, k, 3) - 0.5]);
+				var to = [R0 * (2 * jitter(700 + ci, k, 4) - 1), R0 * (2 * jitter(700 + ci, k, 5) - 1), lo + (hi - lo) * jitter(700 + ci, k, 6)];
+				rays.push({ o : V.sub(to, V.mul(4 * size, dir)), d : dir });
+			}
+			rays.forEach(function (r) {
+				// the ray's terms as `hits` takes them, from its point nearest the shape's middle
+				var o = r.o, d = r.d, t0 = -(o[0] * d[0] + o[1] * d[1] + (o[2] - zc) * d[2]) / V.dot(d, d);
+				var px = o[0] + t0 * d[0], py = o[1] + t0 * d[1], pz = o[2] + t0 * d[2];
+				var a = d[0] * d[0] + d[1] * d[1], b2 = px * d[0] + py * d[1], m2 = px * px + py * py, dz = d[2];
+				for (var i = 0; i < n; i++) {
+					var sg = lib.CanonicalRegion.segmentAt(v, 0, i), R = grow * v[sg + 1], disc = b2 * b2 - a * (m2 - R * R);
+					// the band's test first, as `hits` runs it
+					if (a > 0) {
+						if (disc < 0) continue;
+						var w = Math.sqrt(disc), za = pz + dz * (-b2 - w) / a, zb = pz + dz * (-b2 + w) / a;
+						if (Math.max(za, zb) < v[sg + 2] - margin || Math.min(za, zb) > v[sg + 3] + margin) continue;
+					} else if (m2 > R * R) continue;
+					banded++;
+					if (lib.CanonicalRevolution.within(v[sg], R, v[sg + 2], v[sg + 3], size, pz, dz, a, b2, m2)) continue;
+					refused++;
+					for (var q = 0; q <= 400; q++) {
+						var p = lib.CanonicalRegion.point(v, sg, q / 400), rr = p[0] / p[2], z = p[1] / p[2];
+						// the ray's squared distance from the axis at the point's height, and its heights at the point's distance
+						if (dz != 0) { var u = (z - pz) / dz; if (Math.abs(m2 + 2 * b2 * u + a * u * u - rr * rr) <= 10 * 2 * rim * size) near++; }
+						var e = b2 * b2 - a * (m2 - rr * rr);
+						if (a > 0 && e >= 0) [-1, 1].forEach(function (sgn) { var u = (-b2 + sgn * Math.sqrt(e)) / a; if (Math.abs(pz + dz * u - z) <= 10 * rim) near++; });
+					}
+				}
+			});
+			console.log('      ' + c.name + ': ' + refused + ' of the ' + banded + ' segments the band lets through are refused by their box');
+			// (a pot's meridian has some seventy segments, most out of a ray's way; a catalogue shape's few long ones seldom are)
+			if (c.share != null) refused.should.be.above(c.share * banded);
+			near.should.equal(0);
+		});
+	});
+});
+
 // Pipes (plan 03-03): a circle swept along a rail (a curve through the feature's points), drawn by rays as a canal
 // surface: sphere tracing on the distance to the rail less the radius, the rail's foot found per Bezier segment
 // (CanonicalTube). The five pipes of the Samples menu, and a straight and a bent one. The built pipe is a swept surface

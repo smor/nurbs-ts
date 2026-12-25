@@ -108,7 +108,7 @@ const failureOf = ( err : unknown ) : { failure? : EngineFailure } => {
 const DEFINED = {
     evaluate : new Set( ["kind", "view", "seq", "doc", "output", "shelf", "have", "task", "quality"] ),
     export : new Set( ["kind", "id", "doc", "output", "format", "name", "task", "quality"] ),
-    preview : new Set( ["kind", "view", "seq", "doc", "output", "outputs"] ),
+    preview : new Set( ["kind", "view", "seq", "doc", "output", "outputs", "afresh"] ),
 };
 const RESERVED = new Set( PROTOCOL_FIELDS );
 
@@ -229,6 +229,7 @@ export class Engine {
             if (typeof request.seq != "number" || !Number.isFinite( request.seq )) return { refused : "preview request: seq is not a finite number" };
             if (request.output !== undefined && !isName( request.output )) return { refused : "preview request: output is not a non-empty string" };
             if (request.outputs !== undefined && request.outputs !== "all") return { refused : `preview request: outputs ${JSON.stringify( request.outputs )} is not "all"` };
+            if (request.afresh !== undefined && request.afresh !== true) return { refused : `preview request: afresh ${JSON.stringify( request.afresh )} is not true` };
         } else if (kind == "evaluate") {
             if (!isName( request.view )) return { refused : "evaluate request: view is not a non-empty string" };
             if (typeof request.seq != "number" || !Number.isFinite( request.seq )) return { refused : "evaluate request: seq is not a finite number" };
@@ -254,14 +255,14 @@ export class Engine {
         const { view, seq, doc, output } = q, t = performance.now();
         let reply : EngineReply;
         try {
-            const resolve = this.options.resolve;
+            const resolve = this.options.resolve, again = q.afresh === true ? { afresh : true } : {};
             if (q.outputs == "all") {
                 // every output's tree, the document read once (the shelf's)
-                const trees = this.graph.previewTrees( doc, resolve !== undefined ? { resolve } : {} );
+                const trees = this.graph.previewTrees( doc, { ...(resolve !== undefined ? { resolve } : {}), ...again } );
                 const first = Object.values( trees )[0] ?? { unsupported : "the document has no output", feature : "" };
                 reply = { kind : "preview", view, seq, ok : true, ms : performance.now() - t, tree : first, trees };
             } else {
-                const tree = this.graph.previewTree( doc, { ...(output !== undefined ? { output } : {}), ...(resolve !== undefined ? { resolve } : {}) } );
+                const tree = this.graph.previewTree( doc, { ...(output !== undefined ? { output } : {}), ...(resolve !== undefined ? { resolve } : {}), ...again } );
                 reply = { kind : "preview", view, seq, ok : true, ms : performance.now() - t, tree };
             }
         } catch (err) {

@@ -123,6 +123,19 @@ a geometric property and read the real output (AGENTS.md).
   picture; no drag is slower. Test: the generic and specialised pictures equal byte for byte (per shape kind, and the
   shelf); `latency.cjs` before and after, alternated.
 
+### Slice 7e: The shelf by rays under the bar
+
+XV-32 (96 or more of the 97 menu outputs by rays under Auto) moves here from slice 7b (#650, comment 7965809817).
+
+- [ ] **XV-39**: A shelf value uploads only what it changes: the page sends the ray worker the plan's changed numbers
+  alone, and the view writes only the changed texels of its data textures (the part's own and the generic program's),
+  not the whole plan of 73 pieces. Test: a spec on SwiftShader counts the texels handed to WebGL for a shelf whose one
+  piece changed (bounded by that piece's numbers), with the pictures byte for byte the same as a plan uploaded whole.
+- [ ] **XV-40**: The shelf's ray plan is built in the preview worker, from the trees it has just made, not on the page:
+  the page receives the plan (its numbers transferred) and builds none, at a shelf result and at Auto's trial rounds.
+  Test: a spec counts the page's `RayPlans.plan` calls for the shelf (none); the plan equals the page's former one
+  number for number; Auto's trial of the shelf on a real GPU (by hand, `tools/exact-view/auto.cjs`).
+
 ### Slice 7d: Previews over the rays
 
 - [ ] **XV-35**: The ray view draws everything a document previews beside its solids (points, curves, meshes, surfaces,
@@ -165,7 +178,8 @@ a geometric property and read the real output (AGENTS.md).
 | XV-17 to XV-19 | Phase 5 | Pending |
 | XV-20 to XV-23 | Phase 6 | Built (`claude/650-shelf`; XV-20's 73-pot coverage on a real GPU not run) |
 | XV-24 to XV-26, XV-34 | Phase 7 | Built (`claude/650-auto`; the editor count by hand on a real GPU, 07-SUMMARY.md) |
-| XV-32, XV-33 | Phase 7b | Pending |
+| XV-33 | Phase 7b | Pending |
+| XV-32, XV-39, XV-40 | Phase 7e | Pending |
 | XV-37, XV-38 | Phase 7c | Pending |
 | XV-35, XV-36 | Phase 7d | Pending |
 | XV-27, XV-28 | Phase 8 | Pending |

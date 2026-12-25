@@ -577,3 +577,128 @@ describe('a leaf the rays skip has nothing to give them (#650, slice 7b)', funct
 		(function () { lib.RayRoots.glslFor(7); }).should.throw(/degree 7/);
 	});
 });
+
+// Slice 7c (#650): one generic program draws every plan, reading the plan's tree (`RayPlan.code`) from a float texture
+// with its rows and values (`RayPlans.genericData`). Its tables are read here as the shader reads them (texels of 4
+// floats: the header, each leaf's kind, offset and island, the postfix, the islands' starts and leaves), and its postfix
+// is run as the shader runs it, on a uint's bits, against `Canonical.evaluate` on random leaf bits
+describe('the generic program reads each plan\'s tree from its texture (#650, slice 7c)', function () {
+	var KINDS = { box : 0, cylinder : 1, cone : 2, prism : 3, extrusion : 4, polyhedron : 5, revolution : 6, tube : 7 };
+	var primitive = function (shape) { return { version : 1, features : { p : { type : 'primitive', shape : shape } }, output : 'p' }; };
+	var TV = 'test/fixtures/samples/rays/support-tv-vivatech.graph.json';
+	var CASES = [
+		{ name : 'the wall bracket', file : BRACKET }, { name : 'the batten bracket at rw2', file : HOLES, output : 'rw2' },
+		{ name : 'the TV stand\'s assemblage', file : TV, output : 'assemblage' }, { name : 'the TV stand\'s façade', file : TV, output : 'facade' },
+		{ name : 'the 507 flywheel', file : 'test/fixtures/507/A-pin-overhanging-window.graph.json', output : 'flywheel' },
+		{ name : 'six windows, one-by-one-6', file : 'test/fixtures/507/D-six-windows.graph.json', output : 'one-by-one-6' },
+		{ name : 'the sketched plate', file : 'test/fixtures/samples/sketched-plate.graph.json' }, { name : 'the catalogue\'s snub cube', doc : primitive('snubCube') },
+	];
+	// the shader's reading of a texture of texels (generic data), and of its header (rayGeneric)
+	var texel = function (data, i) { return [ data[4 * i], data[4 * i + 1], data[4 * i + 2], data[4 * i + 3] ]; };
+	var headerOf = function (data) {
+		var a = texel(data, 0), b = texel(data, 1), c = texel(data, 2);
+		return { leaves : a[0], hits : a[1], windows : a[2], islands : a[3], rowsAt : b[0], valuesAt : b[1], leafAt : b[2], codeAt : b[3], codeLength : c[0], startAt : c[1], listAt : c[2], islandAt : c[3] };
+	};
+	// the shader's rayInside on given leaf bits, island `island` traced: a postfix of bits in a uint (32 bits)
+	var run = function (data, h, bits, island) {
+		var s = 0;
+		for (var i = 0; i < h.codeLength; i++) {
+			var c = texel(data, h.codeAt + i), op = c[0];
+			if (op == 0) { var j = c[1], b = texel(data, h.leafAt + j)[2] == island && bits[j]; s = ((s << 1) | (b ? 1 : 0)) >>> 0; continue; }
+			var bb = s & 1, aa = (s >>> 1) & 1;
+			s = (((s >>> 2) << 1) | (op == 1 ? aa | bb : op == 2 ? aa & bb : aa & (1 - bb))) >>> 0;
+		}
+		return (s & 1) == 1;
+	};
+	var check = function (plan, n, islands) {
+		var g = lib.RayPlans.genericData(plan), data = g.data, h = headerOf(data);
+		g.width.should.equal(lib.RayPlans.GENERIC_WIDTH);
+		h.leaves.should.equal(n);
+		h.hits.should.equal(Math.max(1, plan.hits));
+		h.windows.should.equal(plan.windows);
+		h.islands.should.equal(islands == null ? 1 : islands.length);
+		h.rowsAt.should.equal(plan.code.length / 4, 'the rows follow the tree');
+		h.valuesAt.should.equal(h.rowsAt + plan.rows.length / 4, 'the values follow the rows');
+		for (var k = 0; k < plan.rows.length; k++) data[4 * h.rowsAt + k].should.equal(plan.rows[k]);
+		for (k = 0; k < plan.values.length; k++) data[4 * h.valuesAt + k].should.equal(plan.values[k]);
+		plan.kinds.forEach(function (kind, j) {
+			var l = texel(data, h.leafAt + j);
+			l[0].should.equal(KINDS[kind]);
+			l[1].should.equal(plan.offsets[j]);
+		});
+		// each island's leaves, by its start in the list; a part is one island whose box holds every ray
+		var groups = islands || [ { leaves : plan.kinds.map(function (_, j) { return j; }) } ];
+		groups.forEach(function (gr, i) {
+			var from = texel(data, h.startAt + i)[0], to = texel(data, h.startAt + i + 1)[0], list = [];
+			for (var q = from; q < to; q++) list.push(texel(data, h.listAt + q)[0]);
+			list.should.eql(gr.leaves);
+			gr.leaves.forEach(function (j) { texel(data, h.leafAt + j)[2].should.equal(i); });
+			var lo = texel(data, h.valuesAt + h.islandAt + 2 * i), hi = texel(data, h.valuesAt + h.islandAt + 2 * i + 1);
+			if (islands == null) { lo.slice(0, 3).should.eql([ -1e30, -1e30, -1e30 ].map(Math.fround)); hi.slice(0, 3).should.eql([ 1e30, 1e30, 1e30 ].map(Math.fround)); }
+			else { lo.slice(0, 3).should.eql(gr.box.min.map(Math.fround)); hi.slice(0, 3).should.eql(gr.box.max.map(Math.fround)); }
+		});
+		// the postfix on 200 random sets of bits, on each island, against the expression; another island's leaves false
+		var agree = 0;
+		for (var r = 0; r < 200; r++) groups.forEach(function (gr, i) {
+			var bits = plan.kinds.map(function (_, j) { return jitter(7, r, j) < 0.5; }), own = bits.map(function (b, j) { return b && gr.leaves.indexOf(j) >= 0; });
+			run(data, h, bits, i).should.equal(lib.Canonical.evaluate(plan.form, own), 'random bits ' + r + ', island ' + i);
+			agree++;
+		});
+		return agree;
+	};
+
+	CASES.forEach(function (c) {
+		it('on ' + c.name + ', the tables read back as the plan\'s kinds, offsets, rows and values, and the postfix gives the expression\'s answer on 200 random sets of leaf bits', function () {
+			var tree = new lib.Graph().previewTree(c.doc || fixture(c.file), c.output == null ? {} : { output : c.output });
+			var plan = lib.RayPlans.plan(tree, { maxVectors : 1e6 });
+			should(plan.unsupported).equal(undefined);
+			plan.code.should.be.instanceOf(Float32Array);
+			check(plan, tree.leaves.length, null).should.equal(200);
+		});
+	});
+
+	it('a shelf\'s islands are read back with their leaves and boxes, and each island judged by its own leaves alone', function () {
+		var box = function (x) { return { name : 'b' + x, shape : { kind : 'box', min : [ x, 0, 0 ], max : [ x + 10, 10, 10 ] }, matrix : lib.Canonical.IDENTITY }; };
+		var cyl = function (x) { return { name : 'c' + x, shape : { kind : 'cylinder', from : [ x + 5, 5, -1 ], to : [ x + 5, 5, 11 ], radius : 2 }, matrix : lib.Canonical.IDENTITY }; };
+		var tree = { leaves : [ box(0), cyl(0), box(100), cyl(100), box(200) ], form : { op : 'union', of : [ { op : 'difference', of : [ 0, 1 ] }, { op : 'difference', of : [ 2, 3 ] }, 4 ] }, parameters : {} };
+		var plan = lib.RayPlans.plan(tree, { maxVectors : 1e6, islands : true, dataTexture : true });
+		should(plan.unsupported).equal(undefined);
+		plan.islands.length.should.equal(3);
+		check(plan, 5, plan.islands).should.equal(600);
+	});
+
+	it('a form whose postfix keeps 31 bits at once has a code; one that keeps 32 has none, and the plan still has its own program', function () {
+		var nest = function (depth) {
+			var leaves = [], form = 0;
+			for (var k = 0; k <= depth; k++) leaves.push({ name : 'b' + k, shape : { kind : 'box', min : [ 0, 0, k ], max : [ 10, 10, k + 1 ] }, matrix : lib.Canonical.IDENTITY });
+			// each level a union whose second operand holds the rest: a right-leaning tree, the postfix's worst case
+			var f = depth;
+			for (k = depth - 1; k >= 0; k--) f = { op : k % 2 ? 'union' : 'difference', of : [ k, f ] };
+			form = f;
+			return { leaves : leaves, form : form, parameters : {} };
+		};
+		var ok = lib.RayPlans.plan(nest(30), { maxVectors : 1e6 }), deep = lib.RayPlans.plan(nest(31), { maxVectors : 1e6 });
+		lib.RayPlans.postfix(nest(30).form).depth.should.equal(31);
+		lib.RayPlans.postfix(nest(31).form).depth.should.equal(32);
+		ok.code.should.be.instanceOf(Float32Array);
+		check(ok, 31, null).should.equal(200);
+		should(deep.code).equal(undefined);
+		should(lib.RayPlans.genericData(deep)).equal(null);
+		deep.glsl.should.be.a.String();
+	});
+
+	it('the generic program declares what a view reads (rayTrace, RAY_UNBOUNDED, rayLength under RAY_VOLUME) and reads its numbers from the texture alone', function () {
+		var g = lib.RayPlans.GENERIC;
+		g.should.match(/uniform highp sampler2D uPreviewData;/);
+		g.should.match(/void rayTrace\( vec3 o, vec3 d \)/);
+		g.should.match(/const float RAY_UNBOUNDED = /);
+		g.should.match(/#ifdef RAY_VOLUME\nfloat rayLength\( vec3 o, vec3 d \)/);
+		g.should.match(/#define RAY_ISLANDS/);
+		g.should.not.match(/uPreviewRows|uPreviewValues/);
+		// every kind's membership and crossings, the generic solver only
+		[ 'previewBox', 'previewCylinder', 'previewCone', 'previewPrism', 'rayExtrusion', 'rayPolyhedron', 'rayRevolution', 'rayTube',
+		  'rayHitBox', 'rayHitRound', 'rayHitPrism', 'rayHitExtrusion', 'rayHitPolyhedron', 'rayHitRevolution', 'rayHitTube' ].forEach(function (f) { g.should.containEql(f + '('); });
+		g.should.not.match(/raySolve[36]\(|rayLeafMet/);
+		lib.RayPlans.GENERIC.should.equal(g, 'the same text every time: one program');
+	});
+});

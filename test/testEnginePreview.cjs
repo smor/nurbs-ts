@@ -10,6 +10,7 @@ var budget = require('./support/budget.cjs');
 var ROOT = path.join(__dirname, '..');
 var doc = function (file) { return JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8')); };
 var strip = function (t) { return JSON.parse(JSON.stringify(t)); };
+var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
 var PLATE = 'editor/samples/sketched-plate.graph.json', BRACKET = 'test/fixtures/samples/wall-bracket.graph.json', VINE = 'editor/samples/vine-column.graph.json';
 
 describe('the engine\'s preview request (#650)', function () {
@@ -69,6 +70,35 @@ describe('the engine\'s preview request (#650)', function () {
 		replies.map(function (m) { return m.kind; }).should.eql([ 'refused', 'refused' ]);
 		replies[0].error.should.match(/seq/);
 		replies[1].error.should.match(/"tree" is used by the protocol/);
+	});
+
+	// Auto's trial (#650 slice 7e) asks the same document again and again, and is to cost what a value that changes one
+	// piece costs: with `afresh`, the engine solves one sketch again as such a value would (the one of the most entities
+	// and constraints), not taking its cache's solve; the trees are the same, and the cache is left as it was.
+	it('a preview with afresh solves one sketch again, the trees the same and the cache as it was; without it, none @slow', async function () {
+		this.timeout(budget(120000));
+		var d = doc(POTTERY), engine = new lib.Engine();
+		var ask = async function (afresh) {
+			var replies = [], before = lib.Model.sketchSolves;
+			await engine.handle(Object.assign({ kind : 'preview', view : 'shelf', seq : 1, doc : d, outputs : 'all' }, afresh ? { afresh : true } : {}), function (m) { replies.push(m); });
+			replies.length.should.equal(1);
+			replies[0].ok.should.equal(true, replies[0].error);
+			should(replies[0].afresh).equal(undefined, 'a field of the request, not an extra copied into the reply');
+			return { trees : strip(replies[0].trees), solved : lib.Model.sketchSolves - before };
+		};
+		var first = await ask(false);
+		Object.keys(first.trees).length.should.equal(Object.keys(d.outputs).length);
+		first.solved.should.be.above(1, 'the first preview solves every sketch');
+		var again = await ask(false), trial = await ask(true), after = await ask(false);
+		again.solved.should.equal(0, 'the same document again: every solve from the cache');
+		trial.solved.should.equal(1, 'a trial: one sketch solved again');
+		after.solved.should.equal(0, 'the cache left as it was');
+		trial.trees.should.eql(first.trees, 'the same trees');
+		// (the request's field is the protocol's: refused when it is not true, never copied into the reply as an extra)
+		var refused = [];
+		await engine.handle({ kind : 'preview', view : 'x', seq : 1, doc : d, outputs : 'all', afresh : 1 }, function (m) { refused.push(m); });
+		refused[0].kind.should.equal('refused');
+		refused[0].error.should.match(/afresh/);
 	});
 
 	it('starts and stops no evaluation: an evaluation of the same view runs to its view mesh with previews sent between', async function () {
