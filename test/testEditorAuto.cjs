@@ -743,6 +743,75 @@ describe('under Auto, the rays\' feed draws each part as its chooser judges it (
 		c.verdict(samples[0]).kind.should.not.equal('trial', 'judged');
 	});
 
+	// The shelf's source keeps one ask waiting behind the one in flight, and a later ask takes the waiting one's place
+	// (`ShelfSource`, resolved with null). A trial's round must not take the place of a value's ask: the value would never
+	// be shown and the rays stay off (a review's finding on #718).
+	it('a trial round never takes the place of a value\'s ask waiting at the shelf\'s source: the value is shown, the rays on', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), samples = 0, sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { samples++; return sample(k, ms, from); };
+		var inner = shelfTrees(), busy = false, waiting = null, dropped = [];
+		// the contract of editor/previewTrees.ts's shelfSource, over the test's source, each answer 15 ms later
+		var source = function (text, max, trial) {
+			return new Promise(function (done) {
+				var ask = function (q) {
+					busy = true;
+					inner(q.text, q.max, q.trial).then(function (a) { setTimeout(function () {
+						busy = false; q.done(a);
+						var next = waiting; waiting = null; if (next != null) ask(next);
+					}, 15); });
+				};
+				var q = { text : text, max : max, trial : trial === true, done : done };
+				if (!busy) { ask(q); return; }
+				if (waiting != null) { dropped.push({ trial : waiting.trial, by : q.trial }); waiting.done(null); }
+				waiting = q;
+			});
+		};
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		rays.maxVectors = function () { return 64; };
+		feed.shelfFrom(source, { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} });
+		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(require('perf_hooks').performance.now()); }, 5); }); };
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		var flying = function () { return inner.trials[inner.trials.length - 1]; };
+		for (var i = 0; i < 200 && !(busy && inner.trials.length >= 3 && flying() === true); i++) await new Promise(function (ok) { setTimeout(ok, 1); });
+		flying().should.equal(true, 'a round of the trial asked');
+		// a value while a round is asked (it waits, then is asked), and another while that one is asked: the trial's next
+		// rounds come meanwhile
+		var values = inner.trials.filter(function (t) { return !t; }).length;
+		feed.result({ seq : 2, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
+		feed.update('auto', true, false);
+		for (var w = 0; w < 200 && inner.trials.filter(function (t) { return !t; }).length == values; w++) await new Promise(function (ok) { setTimeout(ok, 1); });
+		flying().should.equal(false, 'the value asked');
+		feed.result({ seq : 3, ok : true, shelf : true }, recordOf(docOf(BATTENS)));
+		feed.update('auto', true, false);
+		for (var j = 0; j < 100 && (busy || waiting != null || !rays.active); j++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		await new Promise(function (ok) { setTimeout(ok, 100); });
+		dropped.filter(function (d) { return !d.trial && d.by; }).length.should.equal(0, 'no value\'s ask dropped for a round\'s');
+		rays.active.should.equal(true, 'the rays on, the last value shown');
+		feed.shelfShown.should.equal(3, 'the last value shown');
+	});
+
+	// A picture of the shelf the GPU does not finish within the fence's wait (`finished` gives null, the context kept):
+	// counted as AUTO_NO_ANSWER_MS, as a single part's frame that does not answer, so the shelf is judged and never stays on
+	// trial (a review's finding on #718).
+	it('a shelf round whose picture the GPU does not finish counts as no answer: the shelf judged, on the mesh', async function () {
+		var rays = gpu(5), c = new E.AutoChooser(), samples = [], sample = c.sample.bind(c);
+		c.sample = function (k, ms, from) { samples.push({ k : k, ms : ms }); return sample(k, ms, from); };
+		var feed = new E.RaysFeed(rays, trees(), trees(), function () {}, c, quietNow), doc = docOf(BATTENS);
+		rays.onChange = function () { queueMicrotask(function () { feed.retry(); }); };
+		rays.maxVectors = function () { return 64; };
+		rays.losses = function () { return 0; };
+		feed.shelfFrom(shelfTrees(), { dress : function () { return { looks : null, box : null }; }, onVolumes : function () {} });
+		rays.finished = function () { return new Promise(function (ok) { setTimeout(function () { ok(null); }, 5); }); };
+		feed.result({ seq : 1, ok : true, shelf : true }, recordOf(doc));
+		feed.update('auto', true, false);
+		for (var i = 0; i < 100 && c.verdict(samples.length ? samples[0].k : '').kind != 'mesh'; i++) await new Promise(function (ok) { setTimeout(ok, 20); });
+		samples.length.should.be.above(0, 'timed');
+		samples.forEach(function (x) { x.ms.should.be.aboveOrEqual(E.AUTO_NO_ANSWER_MS, 'no answer'); });
+		c.verdict(samples[0].k).kind.should.equal('mesh', 'judged: the mesh');
+	});
+
 	// The changed piece's spans (`pieceSpans`): each piece's leaves' rows, numbers and culling boxes and its islands' boxes;
 	// over every piece, disjoint, and covering every number of the plan but the boxes of the islands pieces share.
 	it('each piece\'s spans of the shelf\'s plan are its own: disjoint, and together every number of the plan but shared islands\' boxes', function () {

@@ -47,7 +47,9 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 	// The coverage compares two of the three (the jug, its neighbour in the frame left out, and the necked amphora):
 	// each pot's built mesh at 0.001 mm is most of its 40 s.
 	var POTTERY = 'editor/samples/ceramics/italy-by-period.graph.json';
-	var SHELF_POTS = process.env.RAYS_SHELF_ALL === '1' ? null : ['EBA_cup', 'EBA_jug', 'EBA_amphora'];
+	// (the uploads' specs keep their shelf of three whatever RAYS_SHELF_ALL says)
+	var THREE_POTS = ['EBA_cup', 'EBA_jug', 'EBA_amphora'];
+	var SHELF_POTS = process.env.RAYS_SHELF_ALL === '1' ? null : THREE_POTS;
 	var shelfFew = function (options) {
 		var doc = docOf(POTTERY), names = SHELF_POTS || Object.keys(doc.outputs);
 		var all = new lib.Graph().previewTrees(doc), trees = {};
@@ -127,8 +129,8 @@ describe('the shelf by rays draws each pot as its built part and measures it (#6
 	var tallerPlans = function (options) {
 		var taller = function (doc) { doc.nodes.EBA_cup_section.sketch.params.H += 0.5; return doc; };
 		var doc = docOf(POTTERY), all0 = new lib.Graph().previewTrees(doc), all1 = new lib.Graph().previewTrees(taller(docOf(POTTERY))), t0 = {}, t1 = {};
-		SHELF_POTS.forEach(function (n) { t0[n] = all0[n]; t1[n] = all1[n]; });
-		return [shelfSupport.shelfOf(t0, SHELF_POTS, doc.view.shelf, options).plan, shelfSupport.shelfOf(t1, SHELF_POTS, doc.view.shelf, options).plan];
+		THREE_POTS.forEach(function (n) { t0[n] = all0[n]; t1[n] = all1[n]; });
+		return [shelfSupport.shelfOf(t0, THREE_POTS, doc.view.shelf, options).plan, shelfSupport.shelfOf(t1, THREE_POTS, doc.view.shelf, options).plan];
 	};
 	it('a value of the same shelf uploads only the texels it changes by the part\'s own program, and draws the bytes of a texture made anew @slow', async function () {
 		this.timeout(budget(600000));

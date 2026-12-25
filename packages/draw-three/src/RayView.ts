@@ -947,6 +947,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
     // whether the program shown has been drawn once and finished by the GPU; and the promise of the latest program's, kept
     // until it settles (it is past `pending` while its first picture is being finished)
     let shownDrawn = false, settling : { key : string, done : Promise<boolean> } | null = null;
+    // the part's own program swapped in over the generic program's or its first program's picture, its first picture not
+    // finished by the GPU yet (`startUpgrade`)
+    let swapping : object | null = null;
     // the faster program (`RayData.fast`) compiling in the background for the program shown, to be swapped in; the keys
     // whose faster program compiled (a plan of one goes to it at once) or did not (the first program is kept); the
     // promise of the latest key's kept program (`kept`)
@@ -1269,8 +1272,13 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             program.faces = on.faces;
             swap( program );
             if (fastOne) fastReady.add( key );
+            // (the program swapped in is kept only once the GPU has finished its first picture: `keeping` says so meanwhile,
+            // while the picture on screen is still the one before, of the same tree)
+            swapping = program;
             draw( "shaded", null );
-            const done = (await finished()) && shown === program;
+            const finishedOk = await finished();
+            if (swapping === program) swapping = null;
+            const done = finishedOk && shown === program;
             if (done) options.swapped?.();
             return done;
         } );
@@ -1393,6 +1401,13 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             }
             // (the back view of a pair showing the generic program for this key still compiles the part's own)
             if (shown != null && shown.key == key && !(backing() && shown.generic === true)) {
+                // (a view alone back on the tree its generic program shows, whose own program's compile was dropped when another
+                // tree was given: drawn by the generic program again and its own program asked again, as at its first plan)
+                if (myRole == "whole" && shown.generic === true && upgrade == null && gen != null && gen.ok !== false && data.code != null && !curvature && !fastFailed.has( key ) && (keeping == null || keeping.key != key)) {
+                    if (pending != null && pending.program !== shown) letGo( pending.program );
+                    pending = null;
+                    return genericUpdate( data, key, curvature, f, env, gen );
+                }
                 // (a pending plan of the program on screen, the generic program's for another tree: not let go, it is shown)
                 if (pending != null) { if (pending.program !== shown) letGo( pending.program ); pending = null; }
                 if (shown.generic === true) genericOwn( data ); else setOwn( shown.own, data );
@@ -1520,7 +1535,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             if (keeping == null || keeping.key != latest) return Promise.resolve( false );
             return keeping.done.then( ok => ok && shown?.key == latest );
         },
-        keeping() { return view.current() && shown != null && (shown.fast || fastFailed.has( shown.key )); },
+        keeping() { return view.current() && shown != null && swapping !== shown && (shown.fast || fastFailed.has( shown.key )); },
         programs() { return { latest, shown : shown?.key ?? null, drawn : shownDrawn, keeping : view.keeping(), failure, generic : shown?.generic === true }; },
         role( r ) { myRole = r; },
         generic() { if (gen == null && !warmed) warm(); return gen?.ready ?? Promise.resolve( false ); },
@@ -1661,7 +1676,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             if (volumeProgram != null) release( volumeProgram.material, volumeProgram.own );
             dropUpgrade();
             fastReady.clear();
-            shown = null; pending = null; settling = null; keeping = null; shownDrawn = false; latest = ""; latestFeatures = ""; volumeProgram = null;
+            shown = null; pending = null; settling = null; keeping = null; shownDrawn = false; swapping = null; latest = ""; latestFeatures = ""; volumeProgram = null;
             // the environment is a render target's picture, which a lost context does not keep (a texture with its data, as
             // the looks', three uploads again): it is drawn again at the next update
             environment?.dispose(); pmrem?.dispose();

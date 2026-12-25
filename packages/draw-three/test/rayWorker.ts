@@ -72,6 +72,15 @@ WebGL2RenderingContext.prototype.getProgramParameter = function ( this : WebGL2R
     if (pname == COMPLETION_STATUS_KHR) return !holdCompile && (realProgramParameter.call( this, program, this.LINK_STATUS ) as boolean | null) !== null;
     return realProgramParameter.call( this, program, pname );
 };
+// fences held unsignalled while `holdFences` says so (rays.ts `fencesHeld`: a GPU still drawing a picture)
+let holdFences = false;
+const realClientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+    return holdFences ? this.TIMEOUT_EXPIRED : realClientWaitSync.call( this, sync, flags, timeout );
+};
+scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, on : boolean }> ) => {
+    if (e.data.t === "fences") holdFences = e.data.on;
+} );
 scope0().addEventListener( "message", ( e : MessageEvent<{ t : string, ms : number }> ) => {
     if (e.data.t !== "hold") return;
     holdCompile = true;

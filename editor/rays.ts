@@ -531,14 +531,21 @@ export class RaysFeed {
     // not the program the part keeps (its faster one compiling) or the shelf changed meanwhile
     private async shelfRound( source : ShelfSource, doc : string, max : number, seq : number, key : string ) : Promise<ProbeRound> {
         const t = performance.now(), finished = this.rays.finished;
+        // (asked only for the shelf still shown, with no value of it asked meanwhile: the source keeps one ask waiting, and
+        // a round asked after a value's would take its place, the value then never shown)
+        if (!this.on || !this.shelf || this.keptShelf?.seq != seq || this.shelfAsking >= 0 || this.rays.maxVectors() != max || this.shownKey != key) return "again";
         const b = await source( doc, max, true );
         // (an ask superseded by a newer one, the shelf's result asked again meanwhile: taken again)
         if (b == null) return "again";
         if ("error" in b || "unsupported" in b) return false;
         if (!this.on || !this.shelf || this.keptShelf?.seq != seq || this.rays.maxVectors() != max || this.shownKey != key) return "again";
         if (this.showShelfPlan( b.plan, seq ) != key || finished == null) return false;
+        const shown = performance.now(), losses = this.rays.losses?.() ?? 0;
         const at = await finished.call( this.rays );
-        if (at == null || this.shownKey != key) return "again";
+        if (this.shownKey != key) return "again";
+        // (no end of the picture: a lost context ends the trial, `watch` judging it; a GPU that did not finish within the
+        // fence's wait counts as AUTO_NO_ANSWER_MS in place of the picture, as a single part's frame that does not answer)
+        if (at == null) return (this.rays.losses?.() ?? 0) != losses || this.rays.drawing?.() !== true ? false : { ms : shown - t + AUTO_NO_ANSWER_MS };
         if (this.rays.drawing?.() !== true || this.rays.keeping?.() === false) return "again";
         return { ms : at - t };
     }

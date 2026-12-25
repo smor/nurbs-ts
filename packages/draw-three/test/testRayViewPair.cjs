@@ -71,7 +71,8 @@ var viewOf = function (log) {
 		motifs : function () { return Promise.resolve({}); },
 		failure : function () { return v.failedKey != null && v.failedKey === v.latest ? 'did not compile' : null; },
 		picture : function () { return Promise.resolve(null); },
-		shading : function () {}, volume : function () { return Promise.resolve({ volume : 1, by : v, of : v.latest }); },
+		// (a shading given: the program being compiled is another variant's, so its wait ends unfinished, as RayView's)
+		shading : function (mode) { v.shade = mode; v.pending = null; }, volume : function () { return Promise.resolve({ volume : 1, by : v, of : v.latest }); },
 		pick : function () { return null; }, pickAt : function () { return Promise.resolve(null); },
 		forget : function () { v.own = null; v.ownShown = false; v.forgot++; }, colors : function () {}, looks : function () {}, highlight : function () {},
 		uniformVectors : function () { return 1024; }, image : function () { throw new Error('no'); }, dispose : function () {},
@@ -265,6 +266,65 @@ describe('two ray workers drawn as one: what the pair asks of each, and what it 
 		(got.by === o.views[1]).should.be.true('measured by the incoming view');
 		o.views[1].asked[o.views[1].asked.length - 1].val.should.equal(1, 'which was given the latest value');
 		o.views[1].settledHold.resolve();
+		o.p.moving(false);
+	});
+
+	// The end of the latest picture (`settled`, Auto's timing and a drag's) asked during a change of roles is the incoming
+	// view's, which alone was given the latest value and drew it (a review's finding on #718).
+	it('during a change of roles, settled() is the end of the incoming view\'s picture, which has the latest value', async function () {
+		var o = await pairOf();
+		var v0 = o.views[0], v1 = o.views[1], asked = [];
+		v0.settled0 = v0.settled; v1.settled0 = v1.settled;
+		v0.settled = function () { asked.push(0); return v0.settled0(); };
+		v1.settled = function () { asked.push(1); return v1.settled0(); };
+		await swapping(o);
+		o.p.update(valueOf('A', 1)); o.p.render();
+		asked.length = 0;
+		var end = o.p.settled();
+		asked.should.eql([1], 'the incoming view fenced');
+		v1.settledHold.resolve();
+		(await end).should.equal(0);
+		o.p.moving(false);
+	});
+
+	// A camera or a size given after the incoming view's picture was answered for, before its canvas comes on screen: its
+	// new picture is waited for too, so the canvas never shows before the picture it is to show (a review's finding).
+	it('a camera given during a change of roles, after the incoming picture is answered for: its picture is waited for before the swap', async function () {
+		var o = await pairOf();
+		var v1 = o.views[1], fenced = 0;
+		v1.settled0 = v1.settled;
+		v1.settled = function () { fenced++; return v1.settled0(); };
+		await swapping(o);
+		// (the incoming picture's fence asked, held)
+		var before = fenced;
+		before.should.equal(1);
+		// (the camera lands between the answer and the next frame, `requestAnimationFrame`)
+		var raf = global.requestAnimationFrame, moved = false;
+		global.requestAnimationFrame = function (f) { if (!moved) { moved = true; o.p.camera({ position : [9, 9, 9], target : [0, 0, 0], near : 1, far : 100 }); o.p.render(); } return raf(f); };
+		v1.settledHold.resolve(); v1.settledHold = null;
+		(await until(function () { return o.p.flips() == 1; }, 2000)).should.be.true('the workers changed roles');
+		global.requestAnimationFrame = raf;
+		moved.should.be.true();
+		(fenced - before).should.equal(1, 'the camera\'s picture fenced too before the swap');
+		o.p.moving(false);
+	});
+
+	// A shading chosen while the back compiles the part's program (Curvature, a variant of its own): the wait for the
+	// program before ends unfinished, and the back is asked for the new variant, so the shading chosen comes on screen
+	// (a review's finding on #718).
+	it('Curvature chosen while the back compiles: the back is asked again for its variant, which comes on screen', async function () {
+		var o = await pairOf();
+		var v1 = o.views[1];
+		o.p.moving(true);
+		o.p.update(valueOf('A', 0));
+		(await until(function () { return v1.waits.A != null; }, 400)).should.be.true('A compiled in the back at once');
+		o.p.shading('curvature');
+		await tick(5);
+		v1.finish('A');
+		(await until(function () { return v1.waits.A != null; }, 1000)).should.be.true('the back asked again, for the variant chosen');
+		v1.compiles.A.should.equal(2);
+		v1.finish('A');
+		(await until(function () { return o.p.flips() == 1; }, 2000)).should.be.true('on screen');
 		o.p.moving(false);
 	});
 

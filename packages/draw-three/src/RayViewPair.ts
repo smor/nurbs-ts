@@ -187,6 +187,8 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
     // tree for it); at once, its first program, during a drag that reached a new tree (as a view alone compiles it then,
     // but without holding the front's thread); else its faster program once the input has rested
     let timer : ReturnType<typeof setTimeout> | null = null;
+    // how many shadings and looks were given: each may ask the views for another variant of the part's program
+    let variants = 0;
     const look = () => {
         timer = null;
         if (stopped() || latestData == null) return;
@@ -209,13 +211,16 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
             if (frontHas) { timer = setTimeout( look, PAIR_POLL_MS ); return; }
             role = "back-first";
         }
-        const b = assign( key, role, data );
+        const b = assign( key, role, data ), variant = variants;
         void b.drawn().then( ok => {
             if (backKey == key && b === back()) backKey = null;
             if (b !== back() || latestKey() != key) return;
             if (ok) { void flip( key ); return; }
             // (the back's context lost meanwhile: the wait goes on until it is back, `lose`)
             if (lost[1 - f]) return;
+            // (a shading or looks given meanwhile asked another variant of the program, which ended this wait unfinished: the
+            // back is asked for that variant)
+            if (variant != variants && b.failure() == null) { schedule(); return; }
             // (its own program did not compile: the front keeps the generic program, which is then the one kept, and a later
             // wait for this tree ends at once)
             if (b.failure() != null) refused = key;
@@ -385,15 +390,28 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
         role( _r : RayRole ) { /* the pair gives its views their roles */ },
         generic() { return front().generic(); },
         programs() : RayPrograms { return front().programs(); },
-        camera( c ) { latestCamera = c; both( v => { v.camera( c ); } ); },
-        size( width, height, pixelRatio ) { latestSize = [width, height, pixelRatio]; both( v => { v.size( width, height, pixelRatio ); } ); },
+        // (a camera or a size that changes the picture, given during a change of roles: the incoming view draws another
+        // picture, which its canvas waits for before it comes on screen, `flip`)
+        camera( c ) {
+            const changed = latestCamera == null || JSON.stringify( [c.position, c.target, c.up ?? null, c.near, c.far] ) != JSON.stringify( [latestCamera.position, latestCamera.target, latestCamera.up ?? null, latestCamera.near, latestCamera.far] );
+            latestCamera = c;
+            if (changed && incoming != null) incomingGiven++;
+            both( v => { v.camera( c ); } );
+        },
+        size( width, height, pixelRatio ) {
+            const changed = latestSize == null || latestSize[0] != width || latestSize[1] != height || latestSize[2] != pixelRatio;
+            latestSize = [width, height, pixelRatio];
+            if (changed && incoming != null) incomingGiven++;
+            both( v => { v.size( width, height, pixelRatio ); } );
+        },
         render() { if (toIncoming() && incoming != null) incoming.render(); else { front().render(); incoming?.render(); } },
         frameTime( width, height ) : Promise<FrameTime> { return front().frameTime( width, height ); },
-        settled() { return front().settled(); },
+        // (the end of the latest picture: during a change of roles, the incoming view's, which alone was given it)
+        settled() { return (toIncoming() && incoming != null ? incoming : front()).settled(); },
         motifs() { return front().motifs(); },
         image() : DrawImage { throw new Error( "a worker's ray view gives its pictures by `picture`" ); },
         picture( output : RayOutput ) { return front().picture( output ); },
-        shading( mode, o ) { shade = mode; both( v => { v.shading( mode, o ); } ); if (!single) schedule(); },
+        shading( mode, o ) { shade = mode; variants++; both( v => { v.shading( mode, o ); } ); if (!single) schedule(); },
         // (during a change of roles, by the incoming view, which alone is given the latest values)
         volume( n : number, box? : RayBox, island? : number ) : Promise<RayVolume | null> { return (toIncoming() && incoming != null ? incoming : front()).volume( n, box, island ); },
         pick( x, y ) : RayPick | null { return front().pick( x, y ); },
@@ -407,7 +425,7 @@ export function createRayViewPair( canvases : readonly [HTMLCanvasElement, HTMLC
             both( v => { v.forget(); } );
         },
         colors( c, b ) { both( v => { v.colors( c, b ); } ); },
-        looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) { both( v => { v.looks( looks, box, leafBoxes ); } ); if (!single) schedule(); },
+        looks( looks : ReadonlyArray<DrawLook> | null, box : RayBox | null, leafBoxes? : ReadonlyArray<RayBox | null> ) { variants++; both( v => { v.looks( looks, box, leafBoxes ); } ); if (!single) schedule(); },
         highlight( leaf, face ) { both( v => { v.highlight( leaf, face ); } ); },
         uniformVectors() { return front().uniformVectors(); },
         dispose() {

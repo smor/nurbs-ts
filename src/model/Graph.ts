@@ -556,7 +556,7 @@ export class Graph {
      * over them, or why a preview cannot be drawn by formula. Nothing is built and no Boolean is run.
      */
     public previewTree( doc : GraphDocument | ModelDocument, options : GraphOptions = {} ) : ModelPreview {
-        if (doc.version === 1) return this.model.previewTree( doc );
+        if (doc.version === 1) return this.model.previewTree( doc, options.afresh === true );
         const tree = this.model.previewTree( Graph.compileTyped( doc, options ).model, options.afresh === true );
         // an integer node's value is whole, as `evaluate` checks it: a preview is never drawn at values the exact part refuses
         if (tree.unsupported == null) Graph.wholeIntegers( doc, tree.parameters );

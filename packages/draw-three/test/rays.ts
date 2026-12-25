@@ -36,7 +36,12 @@ WebGL2RenderingContext.prototype.fenceSync = function ( this : WebGL2RenderingCo
     return sync;
 };
 const clientWaitSync = WebGL2RenderingContext.prototype.clientWaitSync;
+// fences held unsignalled while `holdFences` says so (the specs' stand-in for a GPU still drawing a picture), on the page
+// and in the workers (`fencesHeld`)
+let holdFences = false;
+const fencesHeld = ( on : boolean ) => { holdFences = on; for (const w of workers) w.postMessage( { t : "fences", on } ); };
 WebGL2RenderingContext.prototype.clientWaitSync = function ( this : WebGL2RenderingContext, sync : WebGLSync, flags : GLbitfield, timeout : GLuint64 ) {
+    if (holdFences) return this.TIMEOUT_EXPIRED;
     const status = clientWaitSync.call( this, sync, flags, timeout );
     if (status != this.TIMEOUT_EXPIRED && status != this.WAIT_FAILED && pictures > 0 && madeAfter.get( sync ) == pictures) finished = true;
     return status;
@@ -575,6 +580,43 @@ const base64 = ( data : Uint8Array ) => {
         const generic = v.programs().generic === true;
         const after = base64( (await pictureOf( v, "shaded" )).data );
         return { drawn, generic, same : after == before };
+    },
+    // a plan with no faster program drawn by the generic program, then its own program swapped in: whether the
+    // view says it keeps it while the GPU has not finished that program's first picture (its fences held), then once it has
+    // (a review's finding on #718)
+    async genericSwapKeeping( a : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        const d = dataOf( a );
+        delete (d as { fast? : string }).fast;
+        v.update( d );
+        await v.drawn();
+        fencesHeld( true );
+        const t0 = performance.now();
+        while (v.programs().generic === true && performance.now() - t0 < 60000) await new Promise( r => setTimeout( r, 0 ) );
+        const swapped = v.programs().generic !== true, during = v.keeping();
+        fencesHeld( false );
+        const kept = await v.kept(), after = v.keeping();
+        return { swapped, during, kept, after };
+    },
+    // as genericBackInTurn, then the part kept on its own program: its upgrade, dropped when the other tree was given, asked
+    // again when the first came back before the other was shown (a review's finding on #718)
+    async genericBackKept( a : RawRays, b : RawRays, c : PreviewCamera ) {
+        const v = gview!;
+        v.role( "whole" );
+        v.camera( c );
+        holdFor( HELD_COMPILE_MS, v );
+        v.update( dataOf( a ) );
+        await v.drawn();
+        const before = base64( (await pictureOf( v, "shaded" )).data );
+        v.update( dataOf( b ) );
+        v.update( dataOf( a ) );
+        const drawn = await v.drawn();
+        const kept = await v.kept(), keeping = v.keeping(), generic = v.programs().generic === true;
+        await v.settled();
+        const after = base64( (await pictureOf( v, "shaded" )).data );
+        return { drawn, kept, keeping, generic, same : after == before };
     },
     // a plan whose program does not compile (`broken`, with no tree for the generic program), then a plan drawn by the
     // generic program; then, in one turn, another tree (whose generic plan is pending), the broken plan, and the first again;

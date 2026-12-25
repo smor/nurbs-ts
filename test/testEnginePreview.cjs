@@ -101,6 +101,23 @@ describe('the engine\'s preview request (#650)', function () {
 		refused[0].error.should.match(/afresh/);
 	});
 
+	// `Graph.previewTree` reads a compiled model document (version 1) too: `afresh` is passed on for it as for a graph
+	// document (a review's finding on #718).
+	it('Graph.previewTree solves one sketch again with afresh for a model document too, the tree the same', function () {
+		this.timeout(budget(60000));
+		var d = doc(POTTERY), output = Object.keys(d.outputs)[0], model = lib.Graph.compile(d, { output : output }), g = new lib.Graph();
+		model.version.should.equal(1);
+		var count = function (f) { var before = lib.Model.sketchSolves, t = f(); return { t : strip(t), solved : lib.Model.sketchSolves - before }; };
+		var first = count(function () { return g.previewTree(model); });
+		should.not.exist(first.t.unsupported);
+		first.solved.should.be.above(0, 'its sketches solved');
+		count(function () { return g.previewTree(model); }).solved.should.equal(0, 'the same again: from the cache');
+		var trial = count(function () { return g.previewTree(model, { afresh : true }); });
+		trial.solved.should.equal(1, 'with afresh: one sketch solved again');
+		trial.t.should.eql(first.t, 'the same tree');
+		count(function () { return g.previewTree(model); }).solved.should.equal(0, 'the cache as it was');
+	});
+
 	it('starts and stops no evaluation: an evaluation of the same view runs to its view mesh with previews sent between', async function () {
 		var client = lib.EngineClient.local(), view = client.view('both');
 		var run = view.run({ doc : doc(BRACKET) });

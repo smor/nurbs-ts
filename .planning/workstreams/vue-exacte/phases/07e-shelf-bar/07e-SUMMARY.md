@@ -153,6 +153,30 @@ dropped before review (not allowed: the trial must time what a value costs).
   with two other specs running (three runs, each ending in the same state, the same counts). No race found: its waits
   for a change of roles now have their own bound (`PAIR_FLIP_MS`, 180 s); no assertion changed.
 
+## CodeRabbit's review of #718 (2026-12-25)
+
+Nine findings, each fixed with a spec that fails before the fix:
+- A trial round asked the shelf's source before checking it was still current, and the source keeps one ask waiting:
+  a round could take the place of a value's waiting ask, the value never shown and the rays left off. The round now asks
+  only for the shelf still shown with no value of it asked (testEditorAuto, "a trial round never takes the place…").
+- A shelf picture the GPU did not finish within the fence's wait was taken as superseded, and the trial could end with
+  no verdict. It now counts as AUTO_NO_ANSWER_MS, as a single part's frame does; a lost context ends the trial, as
+  before (testEditorAuto, "…does not finish counts as no answer").
+- `Graph.previewTree` dropped `afresh` for a model document (version 1) (testEnginePreview).
+- The pair fenced the outgoing front in `settled()` during a change of roles, though only the incoming view was given
+  the latest picture; it now fences the view that drew it (testRayViewPair).
+- A camera or a size given during a change of roles, after the incoming picture was answered for, was not waited for
+  before the swap; such a change now counts as a new picture to wait for (testRayViewPair).
+- A shading or looks given while the back compiled ended its wait unfinished, and the back was not asked for the new
+  variant: Curvature could stay off screen. The back is now asked again (testRayViewPair).
+- A view alone back on a tree whose own program's compile was dropped by another tree stayed on the generic program,
+  never kept; its own program is now asked again (testRayDraw).
+- An own program swapped in over the generic picture was said kept before the GPU finished its first picture; it is now
+  kept only after (testRayDraw, with the GPU's fences held). `drawn()` still answers for the plan's picture: the generic
+  picture before it is of the same tree, byte for byte.
+- testRayShelfDraw's upload specs read the shelf selection that `RAYS_SHELF_ALL=1` empties; they keep their own three
+  pots.
+
 ## Measures after the review's B1 (recent laptop GPU, 2026-12-25)
 
 The same rules as below. A = 7c's tip, C = this slice before the fix (f61b916c), B = with the fix. Three rounds of

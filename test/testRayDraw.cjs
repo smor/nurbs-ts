@@ -351,6 +351,34 @@ describe('the ray view draws the built part\'s pixels from the operands\' formul
 		r.same.should.be.true('the same picture, byte for byte');
 	});
 
+	// the part's own program swapped in over the generic program's picture is kept only once the GPU has finished its own
+	// first picture (a review's finding on #718): with the GPU's fences held, the view does not say it keeps it
+	it('a view made with the generic program keeps a part\'s own program only once the GPU has finished its first picture @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericSwapKeeping(' + JSON.stringify(genericRawOf(egg, 'swap ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the own program swapped in: ' + JSON.stringify(r));
+		r.swapped.should.be.true('its own program swapped in');
+		r.during.should.be.false('not kept while its first picture is not finished');
+		r.kept.should.be.true('kept once it is');
+		r.after.should.be.true();
+	});
+
+	// the same, then kept: the first tree's own program, whose compile was dropped when the other tree was given, is asked
+	// again when the first comes back before the other is shown, and the part is kept on it (a review's finding on #718)
+	it('a view made with the generic program, given another tree and the first again in one turn, is then kept on the first\'s own program, with the same bytes @slow', async function () {
+		await withGeneric();
+		var egg = lib.RayPlans.plan(new lib.Graph().previewTree(primitive('egg'), {}), { maxVectors : vectors - OWN });
+		var bracket = lib.RayPlans.plan(new lib.Graph().previewTree(docOf(BRACKET), {}), { maxVectors : vectors - OWN });
+		var r = await page.value('window.rays.genericBackKept(' + JSON.stringify(genericRawOf(egg, 'kept ' + Date.now())) + ',' + JSON.stringify(genericRawOf(bracket, 'kept ' + Date.now())) + ',' + JSON.stringify(boxCamera(egg.bounds)) + ')');
+		console.log('      the bracket and the egg again in one turn, then kept: ' + JSON.stringify(r));
+		r.drawn.should.be.true();
+		r.kept.should.be.true('kept on its own program');
+		r.keeping.should.be.true();
+		r.generic.should.be.false('drawn by its own program');
+		r.same.should.be.true('the same picture, byte for byte');
+	});
+
 	// a tree whose program did not compile, given while the generic program's plan of another tree is pending: the generic
 	// program, kept for the next part, is not released with that plan (it would be compiled again, and draw nothing meanwhile)
 	it('a view made with the generic program, given a tree whose program failed while its plan of another tree is pending, keeps the generic program, with no compile @slow', async function () {
