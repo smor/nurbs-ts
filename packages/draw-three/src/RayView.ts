@@ -798,8 +798,18 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         if (environment == null) { pmrem = new THREE.PMREMGenerator( renderer ); environment = pmrem.fromScene( new RoomEnvironment(), 0.04 ).texture; scene.environment = environment; }
         return environment;
     };
+    // whether the canvas may show something other than what the view was last given: set by every call that can change
+    // the picture, a program swapped, the motifs' atlas repainted and a context given back; cleared by a whole picture
+    // drawn on the canvas. A render asked when it is clear draws nothing: a new tree's picture is drawn as its program is
+    // swapped in, and the render asked behind it drew the same picture again (measured 2026-12-23 on the vine column in
+    // two workers: the front's second picture of the new tree, 28 ms of GPU, held the next value 50 ms on the worker's
+    // thread)
+    let canvasStale = true;
+    // the camera and size last given (`camera`, `size`)
+    let cameraKey : string | null = null, sizeKey : string | null = null;
     // the SVG motifs the looks draw, in this renderer's atlas (SvgMotifs.ts); one read later is drawn at the next render
-    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { options.changed?.(); }, options.svgHost );
+    // (the atlas repainted, a motif loaded with no new version: the canvas waits for that render too)
+    const svgAtlas = createSvgAtlas( renderer.capabilities.maxTextureSize, () => { canvasStale = true; options.changed?.(); }, options.svgHost );
     // the canvas's size in CSS pixels: an element's own, or (an OffscreenCanvas, in a worker) the size last given (`size`)
     const given = { width : canvas.width, height : canvas.height };
     const css = () : { width : number, height : number } => "clientWidth" in canvas ? { width : canvas.clientWidth, height : canvas.clientHeight } : given;
@@ -929,14 +939,6 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
         link.error = logs.length > 0 ? logs.join( "\n" ) : "the shader did not link";
     };
 
-    // whether the canvas may show something other than what the view was last given: set by every call that can change
-    // the picture, a program swapped and a context given back; cleared by a whole picture drawn on the canvas. A render
-    // asked when it is clear draws nothing: a new tree's picture is drawn as its program is swapped in, and the render
-    // asked behind it drew the same picture again (measured 2026-12-23 on the vine column in two workers: the front's second
-    // picture of the new tree, 28 ms of GPU, held the next value 50 ms on the worker's thread)
-    let canvasStale = true;
-    // the camera and size last given (`camera`, `size`)
-    let cameraKey : string | null = null, sizeKey : string | null = null;
     const draw = ( output : RayOutput, to : THREE.WebGLRenderTarget | null ) => {
         // (the SVG motifs' numbers changed since the looks' texture was made: made again)
         if (svgAtlas.version() != lookVersion) { relook( lookFaces ); refeature(); }
@@ -1246,11 +1248,14 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
 
     // the part's own program put aside (`left`) drawn again for its tree: its numbers, swapped in at the next turn, drawn and
     // finished by the GPU (no compile: three and the driver keep its program); kept when it is the faster one
-    const reuse = ( program : Program, data : RayData, key : string ) : "program" => {
+    // (a first program put aside before its faster one was compiled: the faster one asked again once the input has rested,
+    // as after a first compile; its upgrade was dropped when another tree was given)
+    const reuse = ( program : Program, data : RayData, key : string, curvature : boolean, f : LookFeatures, env : THREE.Texture | null ) : "program" => {
         left = null;
         setOwn( program.own, data );
         program.faces = data.faces;
         const p : { program : Program, done : Promise<boolean>, key : string, reused : true } = { program, done : Promise.resolve( false ), key, reused : true };
+        let asked : Promise<boolean> | null = null;
         p.done = Promise.resolve().then( async () => {
             if (pending !== p) return false;
             pending = null;
@@ -1260,12 +1265,22 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             draw( "shaded", null );
             if (!(await finished()) || shown !== program) return false;
             shownDrawn = true;
+            if (!program.fast && data.fast != null && !fastFailed.has( key )) {
+                stirred = Math.max( stirred, performance.now() );
+                asked = rest( () => shown !== program, () => latest == key ).then( ok => {
+                    // (not on a pair's front: its faster program is the back's to compile, `RayViewPair`, never on the
+                    // thread that draws what is on screen)
+                    if (!ok || myRole == "front") return false;
+                    startUpgrade( data, key, curvature, f, env );
+                    return upgrade != null ? upgrade.done : false;
+                } );
+            }
             return true;
         } );
         pending = p;
         settling = { key, done : p.done };
         if (keeping != null && shown != null && keeping.key == shown.key) shownKeeping = keeping;
-        keeping = { key, done : p.done.then( ok => ok && (program.fast || fastFailed.has( key )) ) };
+        keeping = { key, done : p.done.then( ok => ok && (program.fast || fastFailed.has( key ) || (asked ?? Promise.resolve( false )).then( up => up || (shown === program && fastFailed.has( key )) )) ) };
         return "program";
     };
 
@@ -1337,7 +1352,9 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             placeLooks( data.bounds ?? null );
             failure = failed.get( key ) ?? null;
             if (failure != null) {
-                if (pending != null) { release( pending.program.material, pending.program.own ); pending = null; }
+                // (a pending plan of the generic program, which is kept for the next part, or of the program on screen: not
+                // released)
+                if (pending != null) { if (pending.program !== shown) letGo( pending.program ); pending = null; }
                 dropUpgrade();
                 settling = { key : key, done : Promise.resolve( false ) };
                 keeping = settling;
@@ -1345,7 +1362,8 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             }
             // (the back view of a pair showing the generic program for this key still compiles the part's own)
             if (shown != null && shown.key == key && !(backing() && shown.generic === true)) {
-                if (pending != null) { letGo( pending.program ); pending = null; }
+                // (a pending plan of the program on screen, the generic program's for another tree: not let go, it is shown)
+                if (pending != null) { if (pending.program !== shown) letGo( pending.program ); pending = null; }
                 if (shown.generic === true) genericOwn( data ); else setOwn( shown.own, data );
                 shown.faces = data.faces;
                 if (upgrade != null) { setOwn( upgrade.program.own, data ); upgrade.program.faces = data.faces; }
@@ -1359,7 +1377,7 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
                 if (pending != null && pending.program === aside) { setOwn( aside.own, data ); aside.faces = data.faces; return "program"; }
                 if (pending != null) letGo( pending.program );
                 pending = null;
-                return reuse( aside, data, key );
+                return reuse( aside, data, key, curvature, f, env );
             }
             // the generic program, where this view has one that can draw the plan (#650 slice 7c): no compile; the part's
             // own program after it (`whole`), or by the other view of a pair (`front`)
@@ -1543,13 +1561,15 @@ export function createRayView( canvas : HTMLCanvasElement | OffscreenCanvas, opt
             // process's main thread, which every context's draws wait for: measured 2026-12-23 on the vine column in two
             // workers, a volume program's compile and first draw asked as a drag slowed held the picture on screen 380 ms)
             const borrow = !generic && g != null && g.ok === true && data.code != null && !restful() && (volumeProgram == null || volumeProgram.key != data.key);
+            // (the program's key, with its looks' features, for "another plan given meanwhile"; the plan's own for its numbers)
+            const drawnAs = latest;
             if (borrow) {
                 genericOwn( data );
                 const key = data.key;
-                void rest( () => latest != key ).then( ok => { if (ok && latestData != null && latestData.key == key && failure == null && (volumeProgram == null || volumeProgram.key != key)) volumeOf( latestData ); } );
+                void rest( () => latest != drawnAs ).then( ok => { if (ok && latestData != null && latestData.key == key && failure == null && (volumeProgram == null || volumeProgram.key != key)) volumeOf( latestData ); } );
             }
             const v = generic || borrow ? { key : data.key, mesh : g.volume, own : g.program.own, ready : g.ready } : volumeOf( data );
-            const stale = () => generic ? shown !== g.program || g.program.key != latest : borrow ? latest != v.key : volumeProgram !== v;
+            const stale = () => generic ? shown !== g.program || g.program.key != latest : borrow ? latest != drawnAs : volumeProgram !== v;
             if (!(await v.ready) || stale() || latestData?.key != v.key) return null;
             // drawn once the GPU has finished the picture before it (a fence): sent right behind it, the driver may run the
             // two as one batch, and the picture is then seen only once the volume is done too (measured on the vine column

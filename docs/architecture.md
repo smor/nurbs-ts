@@ -627,7 +627,13 @@ canvas, then draws the latest numbers and camera; once the GPU has finished that
 the next frame (the class `rays-view` moves to the canvas on screen, `rays-back` to the other), and the drags go to the new
 front. During that change of roles a drag's values of its tree go to the incoming worker alone (drawn by both, the two
 pictures shared the GPU), and its canvas comes on screen once it has drawn the last value given (waited for up to four
-times, so that a drag faster than its pictures still swaps); a change dropped gives the front the latest value at once. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
+times, so that a drag faster than its pictures still swaps, and never before the GPU has answered for the last picture
+asked of it: a worker's `settled` asked while a picture waits behind the one in flight is sent after that picture. A
+picture the GPU gave no answer for, past the fence's wait or with its context lost, drops the change at once, and it is
+asked again only once the input has rested, so that the front, which takes the values again, waits at most one fence's
+wait, 2 s, for it during a drag); a change
+dropped gives the front the latest value at once, and a volume asked during the change is measured by the incoming
+worker, which alone has the latest value. The first draw that holds a thread holds the back worker's, whose canvas no one sees. A new tree given before the
 input has rested (a drag, a typed value) has its first program (`glsl`, role `back-first`) compiled in the back at once,
 as slice 7b compiles a new tree's first program at once, but without holding the front's thread; its faster one and its
 volume program wait for the rest. A volume asked before the part's own volume program is compiled and while the input has
@@ -642,11 +648,20 @@ its whole picture is drawn once, as its canvas comes on screen; and a view draws
 changed since its last whole picture (a new tree's picture is drawn as its program is swapped in, and the render asked
 behind it drew it again; the same camera and size, which the page gives with each picture, count as no change). The front stays the front until the canvases swap (what is shown, hidden, picked and timed is its); the adapter
 shows and hides the rays through the pair (`RayViewPair.display`), which applies it to whichever canvas is on screen; a
-swap is dropped when a later one overtook it, the tree changed, a worker broke or a context was lost meanwhile. Each worker keeps the part's own program
+swap is dropped when a later one overtook it, the tree changed, a worker broke, a context was lost or the programs were
+forgotten (a context given back) meanwhile. Each worker keeps the part's own program
 it last showed aside while the generic program draws another tree (`left`), and a drag back to that tree is given to the
 worker that keeps it, alone, and shown once drawn, with no compile (a worker given another tree to compile lets that
-program go, and the pair forgets it held it). A lost context in either worker shows the mesh until both are back; where
-the second worker cannot be made or cannot draw, the first draws alone and the second canvas is removed, as in slice 7b
+program go, and the pair forgets it held it). A lost context in the front worker shows the mesh until both are back. In
+the back worker alone, whose canvas no one sees, the front draws on and no wait is ended: a tree routed to the back is
+drawn by the front, which answers the wait for it; one the front cannot draw (Curvature, a plan with no tree, no generic
+program yet) waits for the back. No change of roles comes until the back is back, and once the input has rested its
+programs are forgotten and compiled anew (its generic program too: that compile's first draw holds the GPU's process, and
+so the front's pictures, for as long as it lasts, up to the cold-cache compile; waiting for the rest keeps it out of a
+drag). A part whose own program does not compile in the back (its view says why, `failure`) stays on the generic program,
+and a wait for its change of roles asked later ends at once (false). A first program the back draws again with no compile
+(a drag back to its tree) has its faster one compiled after the rest in the back or a view alone, never on a pair's
+front. Where the second worker cannot be made, cannot draw or breaks while starting, the first draws alone and the second canvas is removed, as in slice 7b
 (the generic program's picture first, then the part's first program compiled at once and swapped in, during a drag too,
 and its faster one after the rest). Limits: the generic program has no Curvature (07c-CONTEXT D-03: its probes would make
 the generic program's compile longer, for a shading chosen by hand), so a part shaded by curvature waits for its own
@@ -704,12 +719,14 @@ An earlier reading of this slice gave the shelf 41 or 42 ms; its trial reused th
 document) and told the page once after its probes, so it timed neither the plan nor the menu's render that a real value
 paid (a review found it). The drags 7c traced, 3 alternated paced pairs each, are as fast or faster (median high end and
 p90: the vine 1.5–2.5 19.2 and 33.5 ms against 21.1 and 46.6; the vine 1.5–2.1 16.8 and 20.5 against 17.0 and 21.9; the
-TV support 7.6 and 9.8 against 8.1 and 9.8), but for the flywheel lv 5–7: over 12 pairs, 6.0 and 7.7 ms against 5.5
-and 7.2, the time from the draw's issue to the GPU's end longer while the GPU's own time is the same (timer queries
-2.55 against 2.48 ms on average), its cause not found. Limits: the shelf is not under the 35 ms bar, and only at the
-band's edge; the target of 96 of 97 is not met; the flywheel's drag is 0.5 ms slower; the messages to the ray workers
-still carry the whole plan, transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a
-piece's key holds the pieces of the last plan, one shelf per view; the worker keeps one document text per view.
+TV support 7.6 and 9.8 against 8.1 and 9.8). The flywheel lv 5–7 first read 0.5 ms slower over 12 pairs (6.0 against 5.5
+ms); timed again beside a byte-identical copy of 7c's build, 12 rounds, it is 5.55 ms for this tip and for 7c, and 6.10
+for the copy. A flywheel run is slow (its high end 6.3 to 7.2 ms instead of 5.2 to 5.9) when the GPU's own time is 2.6
+ms or more in that run, whatever the build: 7c's fence poll then sees the frame a step of its timer later. Each commit
+of the slice, timed in turn, brings no more of these runs than 7c. Limits: the shelf is not under the 35 ms bar, and
+only at the band's edge; the target of 96 of 97 is not met; the messages to the ray workers still carry the whole plan,
+transferred (a copy of 0.3 MB on the page, under a millisecond); the packing kept by a piece's key holds the pieces of
+the last plan, one shelf per view; the worker keeps one document text per view.
 
 Known limits of the rays: no looks (each part is drawn in the view's plain colour, lit from the eye, not in the room
 environment of the mesh view: #650's slice 5); no zebra or curvature (slice 5); a face the built part splits into
